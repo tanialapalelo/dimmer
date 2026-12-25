@@ -69,7 +69,7 @@ export function Settings({ pushKey }: { pushKey: string }) {
           </>
         )}
         <button className="secondary" onClick={makeLink}>{link ? 'Make a new link' : 'Make a restore link'}</button>
-        <p>Lost a phone, or shared the link by mistake?</p>
+        <p>Lost a phone, or shared the link by mistake? A phone without a connection keeps showing the last board until it goes online.</p>
         <button className="secondary" onClick={signOutOthers}>Sign out other phones</button>
       </section>
       <p role="status">{status}</p>

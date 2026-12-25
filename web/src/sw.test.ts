@@ -109,9 +109,10 @@ function browser(site: Record<string, string>) {
   const handlers: Record<string, Handler> = {}
   const store = new Map<string, Response>()
   const path = (r: string | { url: string }) => new URL(typeof r === 'string' ? r : r.url, 'https://dimmer.test').pathname
-  const net = { up: true, status: 200, requests: [] as string[] }
-  const fetch = async (r: string | { url: string }) => {
+  const net = { up: true, status: 200, requests: [] as string[], signals: [] as (AbortSignal | undefined)[] }
+  const fetch = async (r: string | { url: string }, init?: { signal?: AbortSignal }) => {
     net.requests.push(path(r))
+    net.signals.push(init?.signal)
     if (!net.up) throw new TypeError('offline')
     const body = site[path(r)]
     const type = path(r).startsWith('/assets/') ? 'text/javascript' : 'text/html'
@@ -191,6 +192,38 @@ describe('opening without a connection', () => {
     await b.get('/other', 'navigate')
     b.net.up = false
     expect(await (await b.get('/', 'navigate'))!.text()).toContain('a.js')
+  })
+
+  it('waits as long as it takes when there is nothing saved', async () => {
+    const b = browser({ '/': page('a.js'), '/assets/a.js': 'app a' })
+    await b.get('/', 'navigate')
+    expect(b.net.signals[0]).toBeUndefined()
+    await b.get('/', 'navigate')
+    expect(b.net.signals.at(-1)).toBeInstanceOf(AbortSignal)
+  })
+
+  it('still gets new versions in browsers without AbortSignal.timeout', async () => {
+    const site: Record<string, string> = { '/': page('a.js'), '/assets/a.js': 'app a' }
+    const b = browser(site)
+    await b.install()
+    Object.assign(site, { '/': page('b.js'), '/assets/b.js': 'app b' })
+    const original = AbortSignal.timeout
+    Object.assign(AbortSignal, { timeout: undefined })
+    try {
+      expect(await (await b.get('/', 'navigate'))!.text()).toContain('b.js')
+    } finally {
+      Object.assign(AbortSignal, { timeout: original })
+    }
+  })
+
+  it('saves one version at a time', async () => {
+    const site: Record<string, string> = { '/': page('a.js'), '/assets/a.js': 'app a' }
+    const b = browser(site)
+    const first = b.get('/', 'navigate')
+    Object.assign(site, { '/': page('b.js'), '/assets/b.js': 'app b' })
+    await Promise.all([first, b.get('/', 'navigate')])
+    const saved = await b.store.get('/')!.clone().text()
+    expect([...b.store.keys()]).toContain(saved.includes('a.js') ? '/assets/a.js' : '/assets/b.js')
   })
 
   it('leaves the API and other sites alone', async () => {

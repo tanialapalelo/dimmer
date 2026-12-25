@@ -7,7 +7,7 @@ const LABELS = { done: 'Done', low: 'Low energy' }
 self.addEventListener('install', (event) => {
   self.skipWaiting()
   // Without this copy Dimmer still works online, so a failure is no problem.
-  event.waitUntil(fetch('/').then(keepApp).catch(() => {}))
+  event.waitUntil(fetch('/').then(keep).catch(() => {}))
 })
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
@@ -29,19 +29,27 @@ async function keepApp(response) {
   }
 }
 
+// One at a time, so two versions never mix.
+let keeping = Promise.resolve()
+function keep(response) {
+  keeping = keeping.then(() => keepApp(response)).catch(() => {})
+  return keeping
+}
+
 // The newest page when the network answers in time, otherwise the saved one.
 async function openPage(event) {
+  const saved = await (await caches.open(CACHE)).match('/')
   let response
   try {
-    response = await fetch(event.request, { signal: AbortSignal.timeout(5000) })
+    // Without a saved page, a slow answer is still better than none.
+    response = await fetch(event.request, saved ? { signal: AbortSignal.timeout?.(5000) } : undefined)
     if (response.status < 500) {
-      event.waitUntil(keepApp(response.clone()).catch(() => {}))
+      event.waitUntil(keep(response.clone()))
       return response
     }
   } catch {
     // No connection, or one too slow to wait for.
   }
-  const saved = await (await caches.open(CACHE)).match('/')
   return saved ?? response ?? Response.error()
 }
 
@@ -103,7 +111,7 @@ async function answer(id, choice) {
       body: JSON.stringify({ answer: choice, timezone: timeZone }),
       // The browser stops a service worker that waits too long, and then
       // nobody would hear that the tap was lost.
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout?.(15000),
     })
     // Signed out, or the goal is gone: trying again can't help.
     if (response.status === 401 || response.status === 404) return showFailure(id, choice, false)

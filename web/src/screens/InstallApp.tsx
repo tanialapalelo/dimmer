@@ -18,8 +18,12 @@ export function InstallNotice() {
   if (state !== 'ready' || later) return null
 
   function notNow() {
-    localStorage.setItem(LATER, '1')
     setLater(true)
+    try {
+      localStorage.setItem(LATER, '1')
+    } catch {
+      // Storage is full: the offer comes back next time.
+    }
   }
   return (
     <section className="notice stack" aria-label="Install">
@@ -43,8 +47,8 @@ export function InstallSettings() {
           <button className="secondary" onClick={() => void askToInstall()}>Install Dimmer</button>
         </>
       )}
-      {state === 'iphone' && <p>Make a restore link below and copy it. Then tap Share, choose Add to Home Screen, open Dimmer from there and paste the link.</p>}
-      {state === 'manual' && <p>Open your browser's menu and choose Install app or Add to Home screen.</p>}
+      {state === 'iphone' && <p>Make a restore link below and copy it. Then tap Share (it may be under the … button), choose Add to Home Screen, open Dimmer from there and paste the link.</p>}
+      {state === 'manual' && <p>If Dimmer isn't on your home screen yet, open your browser's menu and choose Install app or Add to Home screen.</p>}
     </section>
   )
 }

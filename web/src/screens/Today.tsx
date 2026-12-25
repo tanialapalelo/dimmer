@@ -10,7 +10,14 @@ const LEVELS: { value: Level; label: string; color: string }[] = [
   { value: 'full', label: 'Full', color: '#ffc24a' },
 ]
 
-export function Today({ goals, pushKey, reload }: { goals: Goal[]; pushKey: string; reload: () => Promise<void> }) {
+interface Props {
+  goals: Goal[]
+  checking: boolean // the goals may have changed since they were saved here
+  pushKey: string
+  reload: () => Promise<void>
+}
+
+export function Today({ goals, checking, pushKey, reload }: Props) {
   const [level, setLevel] = useState<Level>('medium')
   const [picked, setPicked] = useState<string>()
   const [error, setError] = useState('')
@@ -69,7 +76,9 @@ export function Today({ goals, pushKey, reload }: { goals: Goal[]; pushKey: stri
           {goal.doneToday && <p className="soft">{stepCount(goal.steps)} so far</p>}
         </div>
         {error && <p role="alert">{error}</p>}
-        <button className="primary" disabled={busy} onClick={toggleDone}>{goal.doneToday ? 'Undo' : 'Done'}</button>
+        <button className="primary" disabled={busy || checking} onClick={toggleDone}>
+          {checking ? 'Updating…' : goal.doneToday ? 'Undo' : 'Done'}
+        </button>
         {active.length > 1 && <button className="secondary" onClick={pickNext}>Pick another goal</button>}
         <Reminders pushKey={pushKey}><InstallNotice /></Reminders>
       </section>

@@ -135,6 +135,25 @@ describe('goal form', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save goal' })).toBeEnabled())
   })
 
+  it('keeps the first goal open until its photo is saved', async () => {
+    let list: unknown[] = []
+    let failPhoto: () => void = () => {}
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': () => ({ body: list }), 'POST /api/goals': () => { list = [goal('g', 'Run a race')]; return { status: 201, body: list[0] } } })
+    const fetchGoals = globalThis.fetch
+    vi.stubGlobal('fetch', (path: string, init: RequestInit) =>
+      path.endsWith('/photo') ? new Promise((_, reject) => { failPhoto = () => reject(new TypeError('offline')) }) : fetchGoals(path, init))
+    render(<App />)
+    await fillGoal()
+    await user.upload(screen.getByLabelText('Photo'), new File(['x'], 'me.jpg', { type: 'image/jpeg' }))
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    await waitFor(() => expect(list).toHaveLength(1))
+    document.dispatchEvent(new Event('visibilitychange')) // a refresh now sees one goal
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    failPhoto()
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Your first goal' })).toBeVisible()
+  })
+
   it('does not create the goal twice when only the photo failed', async () => {
     let photoWorks = false
     const calls = fakeServer({
@@ -265,6 +284,18 @@ describe('settings', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Sent')
   })
 
+  it('shows that turning on reminders takes a moment', async () => {
+    vi.mocked(push.reminderState).mockResolvedValue('off')
+    let finish: (state: push.ReminderState) => void = () => {}
+    vi.spyOn(push, 'enableReminders').mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Job')] } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+    expect(screen.getByRole('button', { name: 'Turning on…' })).toBeDisabled()
+    finish('on')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Turning on…' })).toBeNull())
+  })
+
   it('signs out other phones and shows the new link', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Job')] }, 'POST /api/sign-out-others': { body: { restore: 'new' } } })
     render(<App />)
@@ -293,16 +324,16 @@ describe('without a connection', () => {
   })
 
   it("does not carry yesterday's Done into today", async () => {
-    localStorage.setItem('dimmer-board', JSON.stringify({ date: '2020-01-01', me: me.body, goals: [goal('a', 'Job', { doneToday: true })] }))
+    localStorage.setItem('dimmer-board-1', JSON.stringify({ date: '2020-01-01', me: me.body, goals: [goal('a', 'Job', { doneToday: true })] }))
     fakeServer({})
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'Job medium' })).toBeVisible()
   })
 
   it('notices by itself that the server is back', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     try {
-      localStorage.setItem('dimmer-board', JSON.stringify({ date: '2020-01-01', me: me.body, goals: [goal('a', 'Job')] }))
+      localStorage.setItem('dimmer-board-1', JSON.stringify({ date: '2020-01-01', me: me.body, goals: [goal('a', 'Job')] }))
       fakeServer({})
       render(<App />)
       await screen.findByText(/No connection/)
@@ -315,27 +346,68 @@ describe('without a connection', () => {
     }
   })
 
+  it('waits for the server before Done can be tapped', async () => {
+    localStorage.setItem('dimmer-board-1', JSON.stringify({ date: new Date().toDateString(), me: me.body, goals: [goal('a', 'Job')] }))
+    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Job medium' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Updating…' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull()
+  })
+
+  it('starts a new day when the app stayed open overnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 5, 21) })
+    try {
+      fakeServer(online)
+      render(<App />)
+      await screen.findByRole('heading', { name: 'Done for today' })
+      vi.setSystemTime(new Date(2027, 0, 6, 8))
+      fakeServer({})
+      document.dispatchEvent(new Event('visibilitychange'))
+      await screen.findByText(/No connection/)
+      expect(screen.getByRole('heading', { name: 'Job medium' })).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('lets a slow answer finish before trying again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+    try {
+      localStorage.setItem('dimmer-board-1', JSON.stringify({ date: '2020-01-01', me: me.body, goals: [goal('a', 'Job')] }))
+      fakeServer({})
+      render(<App />)
+      await screen.findByText(/No connection/)
+      let tries = 0
+      vi.stubGlobal('fetch', () => { tries++; return new Promise(() => {}) })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(tries).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('never saves an offline board as if it were new', async () => {
     fakeServer(online)
     render(<App />)
     await screen.findByRole('heading', { name: 'Done for today' })
-    localStorage.setItem('dimmer-board', 'untouched')
+    localStorage.setItem('dimmer-board-1', 'untouched')
     fakeServer({})
     window.dispatchEvent(new Event('online'))
     await screen.findByText(/No connection/)
-    expect(localStorage.getItem('dimmer-board')).toBe('untouched')
+    expect(localStorage.getItem('dimmer-board-1')).toBe('untouched')
   })
 
   it('forgets the board once this phone is signed out', async () => {
-    localStorage.setItem('dimmer-board', JSON.stringify({ date: '2020-01-01', me: me.body, goals: [goal('a', 'Job')] }))
+    localStorage.setItem('dimmer-board-1', JSON.stringify({ date: '2020-01-01', me: me.body, goals: [goal('a', 'Job')] }))
     fakeServer({ 'GET /api/me': { status: 401, body: {} } })
     render(<App />)
     expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
-    expect(localStorage.getItem('dimmer-board')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-1')).toBeNull()
   })
 
   it('ignores a damaged saved board', async () => {
-    localStorage.setItem('dimmer-board', '{"goals":')
+    localStorage.setItem('dimmer-board-1', '{"goals":')
     fakeServer({})
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent("Dimmer can't be reached")
@@ -355,6 +427,25 @@ describe('installing', () => {
     await user.click(screen.getByRole('button', { name: 'Join' }))
     expect(await screen.findByRole('heading', { name: 'Job medium' })).toBeVisible()
     expect(calls.find((c) => c.route === 'POST /api/restore')!.body).toEqual({ restore: 'secret' })
+  })
+
+  it('finds the restore link inside a longer message', async () => {
+    const calls = fakeServer({ 'GET /api/me': { status: 401, body: {} }, 'POST /api/restore': {} })
+    render(<App />)
+    await user.type(await screen.findByLabelText('Invite code or restore link'), 'Here: https://dimmer.test/restore#se-cr_et see you!')
+    await user.click(screen.getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/restore')?.body).toEqual({ restore: 'se-cr_et' }))
+  })
+
+  it('closes the offer even when storage is full', async () => {
+    vi.mocked(install.useInstall).mockReturnValue('ready')
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Job')] } })
+    render(<App />)
+    const button = await screen.findByRole('button', { name: 'Not now' })
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    await user.click(button)
+    full.mockRestore()
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
   })
 
   it('installs from the board, or not now', async () => {

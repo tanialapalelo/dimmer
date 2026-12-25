@@ -38,6 +38,8 @@ async function call<T = void>(method: string, path: string, body?: unknown): Pro
     response = await fetch(path, {
       method,
       headers: body === undefined || body instanceof Blob ? {} : { 'Content-Type': 'application/json' },
+      // Loading may be tried again freely. Saving may not, so it is never cut off.
+      signal: method === 'GET' ? AbortSignal.timeout?.(10_000) : undefined,
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     })
   } catch {

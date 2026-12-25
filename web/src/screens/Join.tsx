@@ -15,7 +15,7 @@ export function Join({ onJoined }: { onJoined: () => Promise<void> }) {
     setError('')
     try {
       // An installed app on iPhone can't open links, so a restore link works here too.
-      const link = code.trim().split('/restore#')[1]
+      const link = /\/restore#([\w-]+)/.exec(code)?.[1]
       if (link) await api.restore(link)
       else await api.join(code.trim(), Intl.DateTimeFormat().resolvedOptions().timeZone)
       await onJoined()
@@ -31,7 +31,7 @@ export function Join({ onJoined }: { onJoined: () => Promise<void> }) {
       <form className="stack" onSubmit={submit}>
         <h1>Dimmer</h1>
         <p>One small step a day toward your goals, sized to your energy.</p>
-        {iphone && <p className="notice">On iPhone, install Dimmer first: tap Share, then Add to Home Screen, and join from there. Reminders only work that way.</p>}
+        {iphone && <p className="notice">On iPhone, install Dimmer first: tap Share (it may be under the … button), then Add to Home Screen, and join from there. Reminders only work that way.</p>}
         <label className="field">
           Invite code or restore link
           <input value={code} onChange={(e) => setCode(e.target.value)} required autoComplete="off" autoCapitalize="none" spellCheck={false} />

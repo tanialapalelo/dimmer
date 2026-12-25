@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type Goal, type Me } from './lib/api'
 import { refreshReminders } from './lib/push'
-import { forgetBoard, saveBoard, savedBoard } from './lib/saved'
+import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
 import { Board } from './screens/Board'
 import { GoalForm } from './screens/GoalForm'
 import { Join } from './screens/Join'
@@ -12,7 +12,10 @@ import { Today } from './screens/Today'
 type Tab = 'Today' | 'Board' | 'Settings'
 const TABS: Tab[] = ['Today', 'Board', 'Settings']
 
-type State = { name: 'loading' } | { name: 'out' } | { name: 'unreachable' } | { name: 'in'; me: Me; goals: Goal[]; offline?: boolean }
+type State = { name: 'loading' } | { name: 'out' } | { name: 'unreachable' } | In
+
+/** date is the day doneToday is about; link is set while the server hasn't confirmed the goals. */
+interface In { name: 'in'; me: Me; goals: Goal[]; date: string; link?: 'checking' | 'offline' }
 
 function restoreToken(): string | null {
   return window.location.pathname === '/restore' && window.location.hash.length > 1 ? window.location.hash.slice(1) : null
@@ -21,7 +24,7 @@ function restoreToken(): string | null {
 /** What to show before the server answers: the board from the last visit, if any. */
 function firstState(): State {
   const saved = restoreToken() ? null : savedBoard()
-  return saved ? { name: 'in', ...saved } : { name: 'loading' }
+  return saved ? { name: 'in', ...saved, date: today(), link: 'checking' } : { name: 'loading' }
 }
 
 async function readState(): Promise<State> {
@@ -30,7 +33,7 @@ async function readState(): Promise<State> {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     // Follow the phone first: the server decides what "today" is from it.
     if (me.timezone !== here) await api.setTimezone(here).catch(() => {})
-    return { name: 'in', me, goals: await api.goals() }
+    return { name: 'in', me, goals: await api.goals(), date: today() }
   } catch (error) {
     return { name: error instanceof ApiError && error.status === 401 ? 'out' : 'unreachable' }
   }
@@ -39,6 +42,8 @@ async function readState(): Promise<State> {
 export function App() {
   const [state, setState] = useState<State>(firstState)
   const [tab, setTab] = useState<Tab>('Today')
+  // Keeps the first form open until its photo is saved too, even if a refresh already sees the goal.
+  const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
 
   // Counts loads, so a slow older answer never covers a newer one.
@@ -46,24 +51,24 @@ export function App() {
   const show = useCallback((next: State, turn: number) => {
     if (turn !== latest.current) return
     // With a board already on screen, a failed refresh is no reason to hide it.
-    setState((old) => (next.name === 'unreachable' && old.name === 'in' ? { ...old, offline: true } : next))
+    setState((old) => (next.name === 'unreachable' && old.name === 'in' ? { ...old, link: 'offline' } : next))
     if (next.name === 'out') forgetBoard()
     if (next.name === 'in') refreshReminders(next.me.pushKey).catch(() => {})
   }, [])
   const load = useCallback(() => {
     const turn = ++latest.current
+    setState((old) => (old.name === 'in' && old.date !== today() ? { ...old, goals: nextDay(old.goals), date: today(), link: 'checking' } : old))
     return readState().then((next) => show(next, turn))
   }, [show])
 
   const reload = useCallback(async () => {
     const turn = ++latest.current
     const goals = await api.goals()
-    if (turn === latest.current) setState((old) => (old.name === 'in' ? { ...old, goals, offline: false } : old))
+    if (turn === latest.current) setState((old) => (old.name === 'in' ? { ...old, goals, date: today(), link: undefined } : old))
   }, [])
 
   useEffect(() => {
-    // An offline board may be from before midnight; only the server's is saved.
-    if (state.name === 'in' && !state.offline) saveBoard(state.me, state.goals)
+    if (state.name === 'in' && !state.link) saveBoard(state.me, state.goals)
   }, [state])
 
   useEffect(() => {
@@ -84,11 +89,22 @@ export function App() {
 
   // Browsers don't always tell when the connection returns, and never when it
   // was the server that was away.
-  const offline = state.name === 'in' && state.offline === true
+  const offline = state.name === 'in' && state.link === 'offline'
   useEffect(() => {
     if (!offline) return
-    const timer = setInterval(() => void load(), 10_000)
-    return () => clearInterval(timer)
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout>
+    const tryLater = () => {
+      timer = setTimeout(async () => {
+        if (document.visibilityState === 'visible') await load() // may be slow: never start a second one
+        if (!stopped) tryLater()
+      }, 10_000)
+    }
+    tryLater()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
   }, [offline, load])
 
   if (token) {
@@ -107,10 +123,10 @@ export function App() {
   }
 
   const { me, goals } = state
-  if (goals.length === 0) {
+  if (goals.length === 0 || starting) {
     return (
-      <main className="page narrow">
-        <GoalForm heading="Your first goal" onSaved={async () => { await reload(); setTab('Today') }} />
+      <main className="page narrow" onSubmit={() => setStarting(true)}>
+        <GoalForm heading="Your first goal" onSaved={async () => { await reload(); setStarting(false); setTab('Today') }} />
       </main>
     )
   }
@@ -118,7 +134,7 @@ export function App() {
     <>
       <main className="page">
         {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
-        {tab === 'Today' && <Today goals={goals} pushKey={me.pushKey} reload={reload} />}
+        {tab === 'Today' && <Today goals={goals} checking={state.link === 'checking'} pushKey={me.pushKey} reload={reload} />}
         {tab === 'Board' && <Board goals={goals} reload={reload} />}
         {tab === 'Settings' && <Settings pushKey={me.pushKey} />}
       </main>

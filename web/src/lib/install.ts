@@ -48,6 +48,9 @@ export function useInstall(): InstallState {
 export async function askToInstall(): Promise<void> {
   const asking = prompt
   prompt = null // a prompt works only once; the browser sends a new one if needed
-  await asking?.prompt()
-  changed()
+  try {
+    await asking?.prompt()
+  } finally {
+    changed()
+  }
 }
