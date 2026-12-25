@@ -1,0 +1,264 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"image"
+	"image/jpeg"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/tanialapalelo/dimmer/internal/account"
+	"github.com/tanialapalelo/dimmer/internal/goals"
+	"github.com/tanialapalelo/dimmer/internal/httpapi"
+	"github.com/tanialapalelo/dimmer/internal/push"
+	"github.com/tanialapalelo/dimmer/internal/reminder"
+	"github.com/tanialapalelo/dimmer/internal/testdb"
+)
+
+const code = "test-invite-code"
+
+type noPush struct{}
+
+func (noPush) Send(context.Context, push.Subscription, push.Message) error { return nil }
+
+func newServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	pool := testdb.New(t)
+	g := goals.New(pool, time.Now)
+	srv := httptest.NewServer(httpapi.New(httpapi.Deps{
+		DB: pool, Accounts: account.New(pool, code, time.Now), Goals: g, Subscriptions: push.NewStore(pool),
+		Reminders: reminder.New(pool, g, noPush{}, time.Now), PushKey: "public-key",
+		Static: fstest.MapFS{"index.html": {Data: []byte("<title>Dimmer</title>")}},
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+type client struct {
+	t       *testing.T
+	base    string
+	cookie  *http.Cookie
+	headers map[string]string
+}
+
+func (c *client) do(method, path string, body any) (*http.Response, []byte) {
+	c.t.Helper()
+	var r io.Reader
+	switch b := body.(type) {
+	case nil:
+	case []byte:
+		r = bytes.NewReader(b)
+	case string:
+		r = strings.NewReader(b)
+	default:
+		data, err := json.Marshal(b)
+		if err != nil {
+			c.t.Fatal(err)
+		}
+		r = bytes.NewReader(data)
+	}
+	req, err := http.NewRequest(method, c.base+path, r)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if c.cookie != nil {
+		req.AddCookie(c.cookie)
+	}
+	for k, v := range c.headers {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, _ := io.ReadAll(resp.Body)
+	return resp, data
+}
+
+func (c *client) want(status int, method, path string, body any) []byte {
+	c.t.Helper()
+	resp, data := c.do(method, path, body)
+	if resp.StatusCode != status {
+		c.t.Fatalf("%s %s: got %d %s, want %d", method, path, resp.StatusCode, data, status)
+	}
+	return data
+}
+
+func join(t *testing.T, srv *httptest.Server) (*client, string) {
+	t.Helper()
+	c := &client{t: t, base: srv.URL}
+	resp, data := c.do("POST", "/api/join", map[string]string{"code": code, "timezone": "Asia/Jakarta"})
+	if resp.StatusCode != http.StatusOK || len(resp.Cookies()) != 1 {
+		t.Fatalf("join: %d %s", resp.StatusCode, data)
+	}
+	c.cookie = resp.Cookies()[0]
+	var out struct{ Restore string }
+	if err := json.Unmarshal(data, &out); err != nil {
+		t.Fatal(err)
+	}
+	return c, out.Restore
+}
+
+var goal = map[string]any{"title": "Run", "why": "Health", "stepLow": "Walk", "stepMedium": "3 km", "stepFull": "6 km", "days": []int{1, 3}, "remindAt": "07:00"}
+
+func addGoal(c *client) string {
+	c.t.Helper()
+	var g goals.Goal
+	if err := json.Unmarshal(c.want(201, "POST", "/api/goals", goal), &g); err != nil {
+		c.t.Fatal(err)
+	}
+	return g.ID
+}
+
+func TestSessionCookieIsLockedDown(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	k := c.cookie
+	if !k.HttpOnly || !k.Secure || k.SameSite != http.SameSiteLaxMode || k.Name != "__Host-session" || k.MaxAge < 86400*365 {
+		t.Fatalf("cookie %+v", k)
+	}
+}
+
+func TestEveryRouteNeedsASession(t *testing.T) {
+	c := &client{t: t, base: newServer(t).URL}
+	for _, route := range []string{
+		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
+		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done",
+		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
+	} {
+		method, path, _ := strings.Cut(route, " ")
+		c.want(401, method, path, nil)
+	}
+	c.want(200, "GET", "/api/health", nil)
+	c.want(200, "GET", "/", nil)
+}
+
+func TestOtherSitesCannotAct(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	c.headers = map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}
+	c.want(403, "POST", "/api/goals", goal)
+	c.headers = map[string]string{"Sec-Fetch-Site": "same-origin"}
+	c.want(201, "POST", "/api/goals", goal)
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	c := &client{t: t, base: newServer(t).URL}
+	resp, _ := c.do("GET", "/", nil)
+	csp := resp.Header.Get("Content-Security-Policy")
+	for _, part := range []string{"default-src 'self'", "frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'"} {
+		if !strings.Contains(csp, part) {
+			t.Errorf("CSP %q lacks %s", csp, part)
+		}
+	}
+	if strings.Contains(csp, "unsafe") {
+		t.Errorf("CSP allows unsafe code: %s", csp)
+	}
+	if resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Referrer-Policy") != "no-referrer" {
+		t.Errorf("headers %v", resp.Header)
+	}
+}
+
+func TestGoalJourney(t *testing.T) {
+	srv := newServer(t)
+	c, _ := join(t, srv)
+	stranger, _ := join(t, srv)
+	id := addGoal(c)
+
+	var photo bytes.Buffer
+	if err := jpeg.Encode(&photo, image.NewGray(image.Rect(0, 0, 8, 8)), nil); err != nil {
+		t.Fatal(err)
+	}
+	c.want(204, "PUT", "/api/goals/"+id+"/photo", photo.Bytes())
+	resp, data := c.do("GET", "/api/goals/"+id+"/photo", nil)
+	if !bytes.Equal(data, photo.Bytes()) || resp.Header.Get("Content-Type") != "image/jpeg" || !strings.HasPrefix(resp.Header.Get("Cache-Control"), "private") {
+		t.Fatalf("photo: %v", resp.Header)
+	}
+	c.want(415, "PUT", "/api/goals/"+id+"/photo", "not a photo")
+	c.want(413, "PUT", "/api/goals/"+id+"/photo", make([]byte, goals.MaxPhotoBytes+1))
+	stranger.want(404, "GET", "/api/goals/"+id+"/photo", nil)
+	stranger.want(404, "DELETE", "/api/goals/"+id, nil)
+
+	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low"})
+	c.want(400, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "huge"})
+	var list []goals.Goal
+	if err := json.Unmarshal(c.want(200, "GET", "/api/goals", nil), &list); err != nil || len(list) != 1 || list[0].Steps != 1 || !list[0].DoneToday || list[0].PhotoVersion == 0 {
+		t.Fatalf("list %+v, err %v", list, err)
+	}
+	c.want(204, "DELETE", "/api/goals/"+id+"/done", nil)
+	c.want(200, "PUT", "/api/goals/"+id, goal)
+	c.want(204, "PUT", "/api/goals/order", map[string]any{"ids": []string{id}})
+	c.want(400, "PUT", "/api/goals/order", map[string]any{"ids": []string{}})
+	c.want(204, "DELETE", "/api/goals/"+id, nil)
+}
+
+func TestInvalidGoalNamesTheField(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	bad := map[string]any{}
+	for k, v := range goal {
+		bad[k] = v
+	}
+	bad["stepLow"] = ""
+	if data := c.want(400, "POST", "/api/goals", bad); !strings.Contains(string(data), `"field":"stepLow"`) {
+		t.Fatalf("got %s", data)
+	}
+	c.want(400, "POST", "/api/goals", "{not json")
+	c.want(413, "POST", "/api/goals", `{"title":"`+strings.Repeat("a", 20<<10)+`"}`)
+}
+
+func TestRestoreOnAnotherPhone(t *testing.T) {
+	srv := newServer(t)
+	c, first := join(t, srv)
+	id := addGoal(c)
+	var link struct{ Restore string }
+	if err := json.Unmarshal(c.want(200, "POST", "/api/restore-link", nil), &link); err != nil || link.Restore == "" {
+		t.Fatal("no restore link")
+	}
+	phone := &client{t: t, base: srv.URL}
+	phone.want(401, "POST", "/api/restore", map[string]string{"restore": first})
+	resp, _ := phone.do("POST", "/api/restore", map[string]string{"restore": link.Restore})
+	if resp.StatusCode != 204 {
+		t.Fatalf("restore: %d", resp.StatusCode)
+	}
+	phone.cookie = resp.Cookies()[0]
+	if data := phone.want(200, "GET", "/api/goals", nil); !strings.Contains(string(data), id) {
+		t.Fatalf("goals on the new phone: %s", data)
+	}
+}
+
+func TestPushRoutes(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), "public-key") {
+		t.Fatalf("me: %s", data)
+	}
+	c.want(400, "POST", "/api/push-subscriptions", map[string]any{"endpoint": "http://127.0.0.1", "keys": map[string]string{"p256dh": "a", "auth": "b"}})
+	c.want(409, "POST", "/api/push-test", nil) // nothing to send to yet
+	if data := c.want(200, "POST", "/api/reminders/test/answer", map[string]string{"answer": "low"}); !strings.Contains(string(data), "Low energy works") {
+		t.Fatalf("test answer: %s", data)
+	}
+	c.want(404, "POST", "/api/reminders/nope/answer", map[string]string{"answer": "done"})
+	c.want(400, "POST", "/api/reminders/nope/answer", map[string]string{"answer": "maybe"})
+	c.want(400, "PUT", "/api/timezone", map[string]string{"timezone": "Mars/Base"})
+	c.want(204, "PUT", "/api/timezone", map[string]string{"timezone": "Asia/Tokyo"})
+	for range 3 {
+		c.do("POST", "/api/push-test", nil)
+	}
+	c.want(429, "POST", "/api/push-test", nil)
+}
+
+func TestWrongInviteCode(t *testing.T) {
+	c := &client{t: t, base: newServer(t).URL}
+	c.want(403, "POST", "/api/join", map[string]string{"code": "nope", "timezone": "UTC"})
+	for range 9 {
+		c.do("POST", "/api/join", map[string]string{"code": "nope", "timezone": "UTC"})
+	}
+	c.want(429, "POST", "/api/join", map[string]string{"code": code, "timezone": "UTC"})
+}

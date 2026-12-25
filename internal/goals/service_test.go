@@ -1,0 +1,215 @@
+package goals_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tanialapalelo/dimmer/internal/account"
+	"github.com/tanialapalelo/dimmer/internal/goals"
+	"github.com/tanialapalelo/dimmer/internal/testdb"
+)
+
+func user(t *testing.T, pool *pgxpool.Pool, tz string) string {
+	t.Helper()
+	a := account.New(pool, "test-invite-code", time.Now)
+	session, _, err := a.Join(context.Background(), "1.1.1.1", "test-invite-code", tz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := a.User(context.Background(), session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+func input(title string) goals.Input {
+	return goals.Input{Title: title, Why: "Because", StepLow: "Read", StepMedium: "Solve one", StepFull: "Solve two", Days: []int{2, 4}, RemindAt: "19:30"}
+}
+
+func jpegBytes(t *testing.T, side int) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, side, side)), nil); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestGoalsArePrivate(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	s := goals.New(pool, time.Now)
+	a, b := user(t, pool, "UTC"), user(t, pool, "UTC")
+	g, err := s.Create(ctx, a, input("Mine"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetPhoto(ctx, a, g.ID, jpegBytes(t, 10)); err != nil {
+		t.Fatal(err)
+	}
+	_, photoErr := s.Photo(ctx, b, g.ID)
+	_, updateErr := s.Update(ctx, b, g.ID, input("Stolen"))
+	for name, err := range map[string]error{
+		"photo": photoErr, "update": updateErr,
+		"set photo": s.SetPhoto(ctx, b, g.ID, jpegBytes(t, 10)),
+		"done":      s.MarkDone(ctx, b, g.ID, "low"),
+		"undo":      s.UndoDone(ctx, b, g.ID),
+		"delete":    s.Delete(ctx, b, g.ID),
+	} {
+		if !errors.Is(err, goals.ErrNotFound) {
+			t.Errorf("%s: got %v, want ErrNotFound", name, err)
+		}
+	}
+	if list, err := s.List(ctx, b); err != nil || len(list) != 0 {
+		t.Errorf("b sees %v, err %v", list, err)
+	}
+	if err := s.MarkDone(ctx, a, "not-a-uuid", "low"); !errors.Is(err, goals.ErrNotFound) {
+		t.Errorf("bad id: got %v, want ErrNotFound", err)
+	}
+}
+
+func TestReorderNeedsEveryGoalOnce(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	s := goals.New(pool, time.Now)
+	u, other := user(t, pool, "UTC"), user(t, pool, "UTC")
+	var ids []string
+	for _, title := range []string{"one", "two"} {
+		g, err := s.Create(ctx, u, input(title))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, g.ID)
+	}
+	foreign, err := s.Create(ctx, other, input("theirs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{{ids[0]}, {ids[0], ids[0]}, {ids[0], foreign.ID}, {}} {
+		if err := s.Reorder(ctx, u, bad); !errors.Is(err, goals.ErrOrder) {
+			t.Errorf("%v: got %v, want ErrOrder", bad, err)
+		}
+	}
+	if err := s.Reorder(ctx, u, []string{ids[1], ids[0]}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List(ctx, u)
+	if err != nil || list[0].Title != "two" || list[1].Title != "one" {
+		t.Fatalf("got %v, err %v", list, err)
+	}
+}
+
+func TestDoneTwiceCountsOnce(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	// 18:00 UTC on the 4th is already the 5th in Jakarta.
+	now := time.Date(2027, 1, 4, 18, 0, 0, 0, time.UTC)
+	s := goals.New(pool, func() time.Time { return now })
+	u := user(t, pool, "Asia/Jakarta")
+	g, err := s.Create(ctx, u, input("Run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.MarkDone(ctx, u, g.ID, "low"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(steps int, today bool) {
+		t.Helper()
+		list, err := s.List(ctx, u)
+		if err != nil || list[0].Steps != steps || list[0].DoneToday != today {
+			t.Fatalf("got %+v, err %v, want %d steps, today %v", list, err, steps, today)
+		}
+	}
+	check(1, true)
+	now = now.Add(4 * time.Hour) // still the 5th in Jakarta
+	check(1, true)
+	now = now.Add(24 * time.Hour)
+	check(1, false)
+	if err := s.MarkDone(ctx, u, g.ID, "full"); err != nil {
+		t.Fatal(err)
+	}
+	check(2, true)
+	if err := s.UndoDone(ctx, u, g.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(1, false)
+	if err := s.MarkDone(ctx, u, g.ID, "huge"); err == nil {
+		t.Fatal("an unknown level was saved")
+	}
+}
+
+func TestPhotoMustBeSmallJPEG(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	s := goals.New(pool, time.Now)
+	u := user(t, pool, "UTC")
+	g, err := s.Create(ctx, u, input("Run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p bytes.Buffer
+	if err := png.Encode(&p, image.NewGray(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{"png": p.Bytes(), "text": []byte("<script>"), "huge": jpegBytes(t, 4097)} {
+		if err := s.SetPhoto(ctx, u, g.ID, data); !errors.Is(err, goals.ErrPhoto) {
+			t.Errorf("%s: got %v, want ErrPhoto", name, err)
+		}
+	}
+}
+
+func TestInputIsChecked(t *testing.T) {
+	pool := testdb.New(t)
+	s := goals.New(pool, time.Now)
+	u := user(t, pool, "UTC")
+	for field, change := range map[string]func(*goals.Input){
+		"title":      func(i *goals.Input) { i.Title = "  " },
+		"why":        func(i *goals.Input) { i.Why = strings.Repeat("a", 201) },
+		"stepLow":    func(i *goals.Input) { i.StepLow = "" },
+		"stepMedium": func(i *goals.Input) { i.StepMedium = strings.Repeat("a", 121) },
+		"stepFull":   func(i *goals.Input) { i.StepFull = "bad\x00byte" },
+		"days":       func(i *goals.Input) { i.Days = []int{1, 1} },
+		"remindAt":   func(i *goals.Input) { i.RemindAt = "25:00" },
+	} {
+		in := input("Run")
+		change(&in)
+		_, err := s.Create(context.Background(), u, in)
+		var invalid *goals.InvalidError
+		if !errors.As(err, &invalid) || invalid.Field != field {
+			t.Errorf("%s: got %v", field, err)
+		}
+	}
+	for _, days := range [][]int{{}, {0}, {8}} {
+		in := input("Run")
+		in.Days = days
+		if _, err := s.Create(context.Background(), u, in); err == nil {
+			t.Errorf("days %v were saved", days)
+		}
+	}
+}
+
+func TestGoalsAreLimited(t *testing.T) {
+	pool := testdb.New(t)
+	s := goals.New(pool, time.Now)
+	u := user(t, pool, "UTC")
+	for range goals.MaxGoals {
+		if _, err := s.Create(context.Background(), u, input("Run")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Create(context.Background(), u, input("Run")); !errors.Is(err, goals.ErrTooMany) {
+		t.Fatalf("got %v, want ErrTooMany", err)
+	}
+}
