@@ -34,13 +34,13 @@ func TestSaveSubscription(t *testing.T) {
 		"short key":       {Endpoint: "https://fcm.googleapis.com/x", P256dh: "abc", Auth: auth},
 		"short auth":      {Endpoint: "https://fcm.googleapis.com/x", P256dh: key, Auth: "abc"},
 	} {
-		if err := store.Save(ctx, u.ID, bad); !errors.Is(err, push.ErrInvalid) {
+		if err := store.Save(ctx, u, bad); !errors.Is(err, push.ErrInvalid) {
 			t.Errorf("%s: got %v, want ErrInvalid", name, err)
 		}
 	}
 	// Browsers replace subscriptions over time; only the newest few are kept.
 	for i := range push.MaxPerUser + 3 {
-		if err := store.Save(ctx, u.ID, push.Subscription{Endpoint: fmt.Sprintf("https://fcm.googleapis.com/%d", i), P256dh: key, Auth: auth}); err != nil {
+		if err := store.Save(ctx, u, push.Subscription{Endpoint: fmt.Sprintf("https://fcm.googleapis.com/%d", i), P256dh: key, Auth: auth}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,5 +50,24 @@ func TestSaveSubscription(t *testing.T) {
 	}
 	if subs[0].Endpoint != fmt.Sprintf("https://fcm.googleapis.com/%d", push.MaxPerUser+2) {
 		t.Fatalf("newest is %s", subs[0].Endpoint)
+	}
+	// A phone that is signed out stops getting reminders.
+	link, err := a.NewRestoreLink(ctx, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := a.Restore(ctx, "x", link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := a.User(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SignOutOthers(ctx, me); err != nil {
+		t.Fatal(err)
+	}
+	if subs, err := store.For(ctx, u.ID); err != nil || len(subs) != 0 {
+		t.Fatalf("signed-out phone still has %d subscriptions, err %v", len(subs), err)
 	}
 }

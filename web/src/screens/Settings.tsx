@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { api, messageOf } from '../lib/api'
+import { ApiError, api, messageOf } from '../lib/api'
+import { renewReminders } from '../lib/push'
 import { Reminders } from './Reminders'
 
 export function Settings({ pushKey }: { pushKey: string }) {
@@ -17,11 +18,15 @@ export function Settings({ pushKey }: { pushKey: string }) {
     }
   }
 
+  // After the #, so the secret never reaches a server's logs.
+  const showLink = (restore: string) => setLink(`${window.location.origin}/restore#${restore}`)
   const makeLink = () => run(async () => {
-    const { restore } = await api.newRestoreLink()
-    // After the #, so the secret never reaches a server's logs.
-    setLink(`${window.location.origin}/restore#${restore}`)
+    showLink((await api.newRestoreLink()).restore)
     return ''
+  })
+  const signOutOthers = () => run(async () => {
+    showLink((await api.signOutOthers()).restore)
+    return 'Other phones are signed out, and the old link is off. Here is your new one.'
   })
   const copy = () => run(async () => {
     try {
@@ -32,7 +37,13 @@ export function Settings({ pushKey }: { pushKey: string }) {
     }
   })
   const test = () => run(async () => {
-    await api.testPush()
+    try {
+      await api.testPush()
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 409)) throw e
+      await renewReminders(pushKey) // the old subscription is dead; get a new one
+      await api.testPush()
+    }
     return 'Sent. Close Dimmer and try both buttons on the notification.'
   })
 
@@ -48,7 +59,7 @@ export function Settings({ pushKey }: { pushKey: string }) {
       </section>
       <section className="stack">
         <h2>Move to another phone</h2>
-        <p>A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one.</p>
+        <p>A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one, but phones that already opened it stay signed in.</p>
         {link && (
           <>
             <label className="field">Your restore link<input readOnly value={link} onFocus={(e) => e.target.select()} /></label>
@@ -56,8 +67,10 @@ export function Settings({ pushKey }: { pushKey: string }) {
           </>
         )}
         <button className="secondary" onClick={makeLink}>{link ? 'Make a new link' : 'Make a restore link'}</button>
+        <p>Lost a phone, or shared the link by mistake?</p>
+        <button className="secondary" onClick={signOutOthers}>Sign out other phones</button>
       </section>
-      {status && <p role="status">{status}</p>}
+      <p role="status">{status}</p>
       {error && <p role="alert">{error}</p>}
     </div>
   )

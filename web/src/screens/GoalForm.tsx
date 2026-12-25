@@ -31,6 +31,8 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
   const [preview, setPreview] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [preparing, setPreparing] = useState(false)
+  const latestPick = useRef(0)
   const [asking, setAsking] = useState(false)
   // Set once the goal exists, so a retry after a failed photo never makes a second goal.
   const savedId = useRef(goal?.id)
@@ -49,20 +51,26 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
 
   async function choosePhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
+    event.target.value = '' // so the same photo can be picked again
     if (!file) return
+    const pick = ++latestPick.current
     setError('')
+    setPreparing(true)
     try {
       const small = await shrinkPhoto(file)
+      if (pick !== latestPick.current) return // a newer photo was picked meanwhile
       setPhoto(small)
       setPreview(URL.createObjectURL(small))
     } catch {
-      setError("That photo couldn't be opened. Try a JPEG or PNG.")
+      if (pick === latestPick.current) setError("That photo couldn't be opened. Try a JPEG or PNG.")
+    } finally {
+      if (pick === latestPick.current) setPreparing(false)
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (busy) return
+    if (busy || preparing) return
     const missing = REQUIRED.find(([key]) => !String(input[key]).trim())
     if (missing) return explain(missing[1], missing[0])
     if (input.days.length === 0) return explain('Pick at least one day.')
@@ -96,7 +104,7 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
       <h1>{heading}</h1>
       <label className="photo-pick">
         {shown && <img src={shown} alt="" />}
-        <span>{shown ? 'Change photo' : 'Add a photo'}</span>
+        <span>{preparing ? 'Preparing photo…' : shown ? 'Change photo' : 'Add a photo'}</span>
         <input type="file" accept="image/*" aria-label="Photo" onChange={choosePhoto} />
       </label>
       <label className="field">Goal<input {...text('title', 80, 'Run a 10K')} /></label>
@@ -124,7 +132,7 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
       </fieldset>
       <label className="field">At<input type="time" name="remindAt" value={input.remindAt} onChange={(e) => set('remindAt', e.target.value)} /></label>
       {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>Save goal</button>
+      <button className="primary" disabled={busy || preparing}>Save goal</button>
       {onCancel && <button type="button" className="secondary" onClick={onCancel}>Cancel</button>}
       {goal && !asking && <button type="button" className="plain" onClick={() => setAsking(true)}>Delete goal</button>}
       {goal && asking && (

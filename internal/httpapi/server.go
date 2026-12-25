@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -64,6 +65,7 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("GET /api/me", d.me)
 	private.HandleFunc("PUT /api/timezone", d.setTimezone)
 	private.HandleFunc("POST /api/restore-link", d.newRestoreLink)
+	private.HandleFunc("POST /api/sign-out-others", d.signOutOthers)
 	private.HandleFunc("GET /api/goals", d.listGoals)
 	private.HandleFunc("POST /api/goals", d.createGoal)
 	private.HandleFunc("PUT /api/goals/order", d.reorderGoals)
@@ -130,6 +132,8 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "wrong_code", "That invite code isn't right.")
 	case errors.Is(err, account.ErrTooMany):
 		writeError(w, http.StatusTooManyRequests, "slow_down", "Too many tries. Wait 15 minutes and try again.")
+	case errors.Is(err, account.ErrFull):
+		writeError(w, http.StatusForbidden, "full", "Dimmer has no room for more people right now.")
 	case errors.Is(err, account.ErrTimezone):
 		writeError(w, http.StatusBadRequest, "bad_timezone", "That time zone isn't known.")
 	case errors.Is(err, goals.ErrNotFound), errors.Is(err, reminder.ErrNotFound):
@@ -194,17 +198,23 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 
 // clientIP is the address rate limits count. Behind nginx, the last
-// X-Forwarded-For entry is the one nginx itself added.
+// X-Forwarded-For entry is the one nginx itself added. An IPv6 address counts
+// as its /64 network, because one home can use every address in it.
 func (d Deps) clientIP(r *http.Request) string {
-	if d.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			return strings.TrimSpace(parts[len(parts)-1])
-		}
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	addr, _ := netip.ParseAddr(host)
+	if d.TrustProxy {
+		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if forwarded, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
+			addr = forwarded
+		}
+	}
+	addr = addr.Unmap()
+	if addr.Is6() {
+		return netip.PrefixFrom(addr.WithZone(""), 64).Masked().String()
+	}
+	return addr.String()
 }

@@ -25,6 +25,8 @@ type recorder struct {
 	mu   sync.Mutex
 	sent []sent
 	fail map[string]error
+	// lost holds endpoints that receive the message but whose reply never arrives.
+	lost map[string]bool
 }
 
 func (r *recorder) Send(_ context.Context, sub push.Subscription, m push.Message) error {
@@ -34,6 +36,9 @@ func (r *recorder) Send(_ context.Context, sub push.Subscription, m push.Message
 		return err
 	}
 	r.sent = append(r.sent, sent{sub.Endpoint, m})
+	if r.lost[sub.Endpoint] {
+		return errors.New("timeout")
+	}
 	return nil
 }
 
@@ -48,7 +53,7 @@ type world struct {
 
 // Tuesday 5 January 2027, 19:30 in Jakarta.
 func newWorld(t *testing.T) *world {
-	w := &world{t: t, pool: testdb.New(t), now: time.Date(2027, 1, 5, 12, 30, 0, 0, time.UTC), push: &recorder{fail: map[string]error{}}}
+	w := &world{t: t, pool: testdb.New(t), now: time.Date(2027, 1, 5, 12, 30, 0, 0, time.UTC), push: &recorder{fail: map[string]error{}, lost: map[string]bool{}}}
 	clock := func() time.Time { return w.now }
 	w.goals = goals.New(w.pool, clock)
 	w.svc = reminder.New(w.pool, w.goals, w.push, clock)
@@ -262,5 +267,87 @@ func TestCannotAnswerAnotherUsersReminder(t *testing.T) {
 	}
 	if _, err := w.svc.Answer(ctx, u, id, "maybe"); !errors.Is(err, reminder.ErrAnswer) {
 		t.Errorf("got %v, want ErrAnswer", err)
+	}
+}
+
+func TestCrashBeforeSendingIsRetried(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, g := w.person("Asia/Jakarta", "phone")
+	// What a server leaves behind when it dies between claiming the day and sending.
+	var id string
+	w.must(w.pool.QueryRow(ctx, `INSERT INTO reminders (user_id, goal_id, local_date, level, sent_at, attempts, leased_until)
+		VALUES ($1, $2, '2027-01-05', 'medium', $3, 1, $4) RETURNING id`, u, g, w.now, w.now.Add(2*time.Minute)).Scan(&id))
+	w.tick()
+	if len(w.push.sent) != 0 {
+		t.Fatal("sent while another server may still be sending")
+	}
+	w.now = w.now.Add(3 * time.Minute)
+	w.tick()
+	if len(w.push.sent) != 1 || w.push.sent[0].message.ReminderID != id {
+		t.Fatalf("sent %+v, want reminder %s", w.push.sent, id)
+	}
+}
+
+func TestLostReplyKeepsTheSameReminder(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, _ := w.person("Asia/Jakarta", "phone")
+	w.push.lost["phone"] = true
+	for range 60 {
+		_ = w.svc.Tick(ctx)
+		w.now = w.now.Add(time.Minute)
+	}
+	if n := len(w.push.sent); n < 2 || n > 2*reminder.MaxAttempts {
+		t.Fatalf("sent %d times", n)
+	}
+	first := w.push.sent[0].message.ReminderID
+	for _, s := range w.push.sent {
+		if s.message.ReminderID != first {
+			t.Fatal("a retry used a new reminder")
+		}
+	}
+	if _, err := w.svc.Answer(ctx, u, first, "done"); err != nil {
+		t.Fatalf("answering the first one: %v", err)
+	}
+}
+
+func TestUndeliveredRemindersAreNotSilentOnes(t *testing.T) {
+	w := newWorld(t)
+	w.person("Asia/Jakarta", "phone")
+	w.push.fail["phone"] = errors.New("service is down")
+	for range 3 {
+		_ = w.svc.Tick(context.Background())
+		w.now = w.now.Add(24 * time.Hour)
+	}
+	delete(w.push.fail, "phone")
+	w.tick()
+	if len(w.push.sent) != 1 || w.push.sent[0].message.Title != "Solve one" {
+		t.Fatalf("sent %+v, want the medium step", w.push.sent)
+	}
+}
+
+type flaky struct {
+	*recorder
+	failures int
+}
+
+func (f *flaky) Send(ctx context.Context, sub push.Subscription, m push.Message) error {
+	if sub.Endpoint == "phone" && f.failures > 0 {
+		f.failures--
+		return errors.New("hiccup")
+	}
+	return f.recorder.Send(ctx, sub, m)
+}
+
+func TestOneHiccupStillReachesEveryBrowser(t *testing.T) {
+	w := newWorld(t)
+	u, _ := w.person("Asia/Jakarta", "phone")
+	_, err := w.pool.Exec(context.Background(), "INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth) VALUES ('laptop', $1, '', '')", u)
+	w.must(err)
+	svc := reminder.New(w.pool, w.goals, &flaky{w.push, 1}, func() time.Time { return w.now })
+	w.must(svc.Tick(context.Background()))
+	if len(w.push.sent) != 2 {
+		t.Fatalf("sent %+v, want phone and laptop", w.push.sent)
 	}
 }

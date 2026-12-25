@@ -54,6 +54,7 @@ export const api = {
   join: (code: string, timezone: string) => call<unknown>('POST', '/api/join', { code, timezone }),
   restore: (restore: string) => call('POST', '/api/restore', { restore }),
   newRestoreLink: () => call<{ restore: string }>('POST', '/api/restore-link'),
+  signOutOthers: () => call<{ restore: string }>('POST', '/api/sign-out-others'),
   setTimezone: (timezone: string) => call('PUT', '/api/timezone', { timezone }),
   goals: () => call<Goal[]>('GET', '/api/goals'),
   createGoal: (input: GoalInput) => call<Goal>('POST', '/api/goals', input),

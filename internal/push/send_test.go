@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	webpush "github.com/SherClockHolmes/webpush-go"
@@ -91,5 +92,15 @@ func TestValidEndpoint(t *testing.T) {
 		if got := ValidEndpoint(raw); got != want {
 			t.Errorf("ValidEndpoint(%q) = %v, want %v", raw, got, want)
 		}
+	}
+}
+
+// The endpoint is a secret address, and errors end up in the log.
+func TestErrorsHideTheEndpoint(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	err := newTestSender(t, http.DefaultClient).Send(context.Background(), testSubscription(t, srv.URL+"/secret-token"), Message{})
+	if err == nil || strings.Contains(err.Error(), "secret-token") {
+		t.Fatalf("got %v", err)
 	}
 }

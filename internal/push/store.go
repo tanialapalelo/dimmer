@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tanialapalelo/dimmer/internal/account"
 )
 
 // MaxPerUser is how many browsers one person can be reminded on.
@@ -25,19 +27,19 @@ type Store struct {
 // NewStore returns a Store.
 func NewStore(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
 
-// Save adds or refreshes one browser and drops the oldest above MaxPerUser.
-func (s *Store) Save(ctx context.Context, userID string, sub Subscription) error {
+// Save adds or refreshes the browser u is using and drops the oldest above MaxPerUser.
+func (s *Store) Save(ctx context.Context, u account.User, sub Subscription) error {
 	if len(sub.Endpoint) > 2048 || !ValidEndpoint(sub.Endpoint) || keyLength(sub.P256dh) != 65 || keyLength(sub.Auth) != 16 {
 		return ErrInvalid
 	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth) VALUES ($1, $2, $3, $4)
-			ON CONFLICT (endpoint) DO UPDATE SET user_id = $2, p256dh = $3, auth = $4, saved_at = clock_timestamp()`,
-			sub.Endpoint, userID, sub.P256dh, sub.Auth); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth, session_hash) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (endpoint) DO UPDATE SET user_id = $2, p256dh = $3, auth = $4, session_hash = $5, saved_at = clock_timestamp()`,
+			sub.Endpoint, u.ID, sub.P256dh, sub.Auth, u.SessionHash); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `DELETE FROM push_subscriptions WHERE endpoint IN
-			(SELECT endpoint FROM push_subscriptions WHERE user_id = $1 ORDER BY saved_at DESC OFFSET $2)`, userID, MaxPerUser)
+			(SELECT endpoint FROM push_subscriptions WHERE user_id = $1 ORDER BY saved_at DESC OFFSET $2)`, u.ID, MaxPerUser)
 		return err
 	})
 	if err != nil {

@@ -32,3 +32,25 @@ All settings come from the environment.
 | `SITE_URL` | Public address, starting with `https://` |
 | `TRUST_PROXY` | `true` only when a reverse proxy is the only way in |
 | `PORT` | Default `8080` |
+
+## Behind nginx and Cloudflare
+
+Invite codes are protected by a limit per address, so the app has to see the
+visitor's real address. Accept connections only from Cloudflare, and set:
+
+```nginx
+# One set_real_ip_from line for each range on https://www.cloudflare.com/ips/
+set_real_ip_from 173.245.48.0/20;
+real_ip_header CF-Connecting-IP;
+
+client_max_body_size 3m;   # photos are up to 2 MB
+add_header Strict-Transport-Security "max-age=31536000" always;
+
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;   # replaces whatever the visitor sent
+}
+```
+
+Then set `TRUST_PROXY=true`, and make the invite code with `openssl rand -hex 16`.

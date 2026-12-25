@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type Goal, type Me } from './lib/api'
 import { refreshReminders } from './lib/push'
 import { Board } from './screens/Board'
@@ -34,21 +34,29 @@ export function App() {
   const [tab, setTab] = useState<Tab>('Today')
   const [token, setToken] = useState(restoreToken)
 
-  const show = useCallback((next: State) => {
+  // Counts loads, so a slow older answer never covers a newer one.
+  const latest = useRef(0)
+  const show = useCallback((next: State, turn: number) => {
+    if (turn !== latest.current) return
     // With a board already on screen, a failed refresh is no reason to hide it.
     setState((old) => (next.name === 'unreachable' && old.name === 'in' ? old : next))
     if (next.name === 'in') refreshReminders(next.me.pushKey).catch(() => {})
   }, [])
-  const load = useCallback(() => readState().then(show), [show])
+  const load = useCallback(() => {
+    const turn = ++latest.current
+    return readState().then((next) => show(next, turn))
+  }, [show])
 
   const reload = useCallback(async () => {
+    const turn = ++latest.current
     const goals = await api.goals()
-    setState((old) => (old.name === 'in' ? { ...old, goals } : old))
+    if (turn === latest.current) setState((old) => (old.name === 'in' ? { ...old, goals } : old))
   }, [])
 
   useEffect(() => {
     if (token) return
-    void readState().then(show)
+    const turn = ++latest.current
+    void readState().then((next) => show(next, turn))
     // Coming back to the app, or answering a notification, may have changed the board.
     const refresh = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', refresh)

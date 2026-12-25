@@ -26,6 +26,13 @@ export async function refreshReminders(pushKey: string): Promise<void> {
   if ((await reminderState()) === 'on') await subscribe(pushKey)
 }
 
+/** Replaces a subscription that the push service no longer delivers to. */
+export async function renewReminders(pushKey: string): Promise<void> {
+  const { pushManager } = await navigator.serviceWorker.ready
+  await (await pushManager.getSubscription())?.unsubscribe()
+  await subscribe(pushKey)
+}
+
 async function subscribe(pushKey: string): Promise<void> {
   const { pushManager } = await navigator.serviceWorker.ready
   const key = decodeKey(pushKey)

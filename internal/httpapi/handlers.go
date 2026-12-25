@@ -3,7 +3,9 @@ package httpapi
 import (
 	"io"
 	"net/http"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/tanialapalelo/dimmer/internal/account"
 	"github.com/tanialapalelo/dimmer/internal/goals"
@@ -56,6 +58,15 @@ func (d Deps) newRestoreLink(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"restore": token})
 }
 
+func (d Deps) signOutOthers(w http.ResponseWriter, r *http.Request) {
+	token, err := d.Accounts.SignOutOthers(r.Context(), user(r))
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"restore": token})
+}
+
 func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"timezone": user(r).Timezone, "pushKey": d.PushKey})
 }
@@ -98,7 +109,7 @@ func (d Deps) updateGoal(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	g, err := d.Goals.Update(r.Context(), user(r).ID, r.PathValue("id"), in)
+	g, err := d.Goals.Update(r.Context(), user(r).ID, pathID(r), in)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -107,7 +118,7 @@ func (d Deps) updateGoal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) deleteGoal(w http.ResponseWriter, r *http.Request) {
-	d.done(w, r, d.Goals.Delete(r.Context(), user(r).ID, r.PathValue("id")))
+	d.done(w, r, d.Goals.Delete(r.Context(), user(r).ID, pathID(r)))
 }
 
 func (d Deps) reorderGoals(w http.ResponseWriter, r *http.Request) {
@@ -120,7 +131,7 @@ func (d Deps) reorderGoals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) getPhoto(w http.ResponseWriter, r *http.Request) {
-	data, err := d.Goals.Photo(r.Context(), user(r).ID, r.PathValue("id"))
+	data, err := d.Goals.Photo(r.Context(), user(r).ID, pathID(r))
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -137,7 +148,7 @@ func (d Deps) setPhoto(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	d.done(w, r, d.Goals.SetPhoto(r.Context(), user(r).ID, r.PathValue("id"), data))
+	d.done(w, r, d.Goals.SetPhoto(r.Context(), user(r).ID, pathID(r), data))
 }
 
 func (d Deps) markDone(w http.ResponseWriter, r *http.Request) {
@@ -146,11 +157,11 @@ func (d Deps) markDone(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	d.done(w, r, d.Goals.MarkDone(r.Context(), user(r).ID, r.PathValue("id"), in.Level))
+	d.done(w, r, d.Goals.MarkDone(r.Context(), user(r).ID, pathID(r), in.Level))
 }
 
 func (d Deps) undoDone(w http.ResponseWriter, r *http.Request) {
-	d.done(w, r, d.Goals.UndoDone(r.Context(), user(r).ID, r.PathValue("id")))
+	d.done(w, r, d.Goals.UndoDone(r.Context(), user(r).ID, pathID(r)))
 }
 
 func (d Deps) saveSubscription(w http.ResponseWriter, r *http.Request) {
@@ -162,7 +173,7 @@ func (d Deps) saveSubscription(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	d.done(w, r, d.Subscriptions.Save(r.Context(), user(r).ID,
+	d.done(w, r, d.Subscriptions.Save(r.Context(), user(r),
 		push.Subscription{Endpoint: in.Endpoint, P256dh: in.Keys.P256dh, Auth: in.Keys.Auth}))
 }
 
@@ -183,17 +194,34 @@ func (d Deps) pushTest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) answer(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Answer string }
+	var in struct{ Answer, Timezone string }
 	if err := readJSON(w, r, &in); err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	next, err := d.Reminders.Answer(r.Context(), user(r).ID, r.PathValue("id"), in.Answer)
+	next, err := d.Reminders.Answer(r.Context(), user(r).ID, pathID(r), in.Answer)
 	if err != nil {
 		d.fail(w, r, err)
 		return
 	}
+	// The phone tells where it is with every tap, so reminders follow a
+	// traveler who never opens the app. The answer itself is already saved.
+	if u := user(r); in.Timezone != u.Timezone && account.ValidTimezone(in.Timezone) {
+		if err := d.Accounts.SetTimezone(r.Context(), u.ID, in.Timezone); err != nil {
+			d.Logger.Warn("time zone not saved", "err", err)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]*push.Message{"next": next})
+}
+
+// pathID is the id in the address. Text the database cannot hold becomes "",
+// which no row has, so it ends as "not found".
+func pathID(r *http.Request) string {
+	id := r.PathValue("id")
+	if !utf8.ValidString(id) || strings.ContainsRune(id, 0) {
+		return ""
+	}
+	return id
 }
 
 // done answers 204, or the error.

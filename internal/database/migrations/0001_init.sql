@@ -43,7 +43,10 @@ CREATE TABLE reminders (
 	goal_id    uuid REFERENCES goals ON DELETE SET NULL,
 	local_date date NOT NULL,
 	level      text NOT NULL CHECK (level IN ('low', 'medium', 'full')),
-	sent_at    timestamptz NOT NULL,
+	sent_at    timestamptz NOT NULL,          -- the latest attempt
+	attempts     integer NOT NULL DEFAULT 1,
+	leased_until timestamptz NOT NULL,        -- no other attempt may start before this
+	delivered_at timestamptz,                 -- set once a push service accepts it
 	answer     text CHECK (answer IN ('done', 'low')),
 	UNIQUE (user_id, local_date)
 );
@@ -52,8 +55,11 @@ CREATE INDEX reminders_goal ON reminders (goal_id, local_date DESC);
 CREATE TABLE push_subscriptions (
 	endpoint text PRIMARY KEY,
 	user_id  uuid NOT NULL REFERENCES users ON DELETE CASCADE,
+	-- The phone that asked for reminders: signing it out ends them too.
+	session_hash bytea REFERENCES sessions ON DELETE CASCADE,
 	p256dh   text NOT NULL,
 	auth     text NOT NULL,
 	saved_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX push_subscriptions_user ON push_subscriptions (user_id);
+CREATE INDEX push_subscriptions_session ON push_subscriptions (session_hash);

@@ -131,7 +131,7 @@ func TestSessionCookieIsLockedDown(t *testing.T) {
 func TestEveryRouteNeedsASession(t *testing.T) {
 	c := &client{t: t, base: newServer(t).URL}
 	for _, route := range []string{
-		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
+		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
 		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
@@ -245,7 +245,7 @@ func TestPushRoutes(t *testing.T) {
 		t.Fatalf("test answer: %s", data)
 	}
 	c.want(404, "POST", "/api/reminders/nope/answer", map[string]string{"answer": "done"})
-	c.want(400, "POST", "/api/reminders/nope/answer", map[string]string{"answer": "maybe"})
+	c.want(400, "POST", "/api/reminders/00000000-0000-0000-0000-000000000000/answer", map[string]string{"answer": "maybe"})
 	c.want(400, "PUT", "/api/timezone", map[string]string{"timezone": "Mars/Base"})
 	c.want(204, "PUT", "/api/timezone", map[string]string{"timezone": "Asia/Tokyo"})
 	for range 3 {
@@ -261,4 +261,35 @@ func TestWrongInviteCode(t *testing.T) {
 		c.do("POST", "/api/join", map[string]string{"code": "nope", "timezone": "UTC"})
 	}
 	c.want(429, "POST", "/api/join", map[string]string{"code": code, "timezone": "UTC"})
+}
+
+func TestBadIDsAreNotFound(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "DELETE /api/goals/x/done", "POST /api/reminders/%00/answer"} {
+		method, path, _ := strings.Cut(route, " ")
+		c.want(404, method, path, map[string]string{"answer": "done"})
+	}
+}
+
+func TestAnswerCarriesTheTimezone(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	c.want(200, "POST", "/api/reminders/test/answer", map[string]string{"answer": "done", "timezone": "Asia/Tokyo"})
+	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), "Asia/Tokyo") {
+		t.Fatalf("me: %s", data)
+	}
+	c.want(200, "POST", "/api/reminders/test/answer", map[string]string{"answer": "done", "timezone": "Mars/Base"})
+}
+
+func TestSignOutOtherPhones(t *testing.T) {
+	srv := newServer(t)
+	c, link := join(t, srv)
+	lost := &client{t: t, base: srv.URL}
+	resp, _ := lost.do("POST", "/api/restore", map[string]string{"restore": link})
+	lost.cookie = resp.Cookies()[0]
+	lost.want(200, "GET", "/api/goals", nil)
+	if data := c.want(200, "POST", "/api/sign-out-others", nil); !strings.Contains(string(data), "restore") {
+		t.Fatalf("got %s", data)
+	}
+	lost.want(401, "GET", "/api/goals", nil)
+	c.want(200, "GET", "/api/goals", nil)
 }

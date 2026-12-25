@@ -9,8 +9,14 @@ export function Reminders({ pushKey, children }: { pushKey: string; children?: R
 
   useEffect(() => {
     let current = true
-    reminderState().then((s) => { if (current) setState(s) }, () => {})
-    return () => { current = false }
+    const check = () => { reminderState().then((s) => { if (current) setState(s) }, () => {}) }
+    check()
+    // Notifications may have been allowed in the browser's settings meanwhile.
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      current = false
+      document.removeEventListener('visibilitychange', check)
+    }
   }, [])
 
   async function turnOn() {

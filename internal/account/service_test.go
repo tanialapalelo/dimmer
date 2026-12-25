@@ -3,6 +3,7 @@ package account_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -111,5 +112,63 @@ func TestSessionsExpire(t *testing.T) {
 	now = now.Add(account.SessionLife + time.Second)
 	if _, err := s.User(ctx, session); !errors.Is(err, account.ErrNoSession) {
 		t.Fatalf("got %v, want ErrNoSession", err)
+	}
+}
+
+func TestWrongCodesAreCappedAcrossAddresses(t *testing.T) {
+	s := account.New(testdb.New(t), code, time.Now)
+	ctx := context.Background()
+	refused := false
+	for i := range 150 {
+		_, _, err := s.Join(ctx, fmt.Sprintf("10.0.0.%d", i), "wrong", "UTC")
+		refused = refused || errors.Is(err, account.ErrTooMany)
+	}
+	if !refused {
+		t.Fatal("150 wrong codes from 150 addresses were all tried")
+	}
+}
+
+func TestUsersAreLimited(t *testing.T) {
+	pool := testdb.New(t)
+	s := account.New(pool, code, time.Now)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone) SELECT convert_to(n::text, 'UTF8'), 'UTC' FROM generate_series(1, $1) n", account.MaxUsers); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC"); !errors.Is(err, account.ErrFull) {
+		t.Fatalf("got %v, want ErrFull", err)
+	}
+}
+
+func TestSignOutOthers(t *testing.T) {
+	s := account.New(testdb.New(t), code, time.Now)
+	ctx := context.Background()
+	mine, link, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost, err := s.Restore(ctx, "1.1.1.1", link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	me, err := s.User(ctx, mine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := s.SignOutOthers(ctx, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.User(ctx, lost); !errors.Is(err, account.ErrNoSession) {
+		t.Errorf("the lost phone still works: %v", err)
+	}
+	if _, err := s.Restore(ctx, "1.1.1.1", link); !errors.Is(err, account.ErrNoSession) {
+		t.Errorf("the old link still works: %v", err)
+	}
+	if _, err := s.User(ctx, mine); err != nil {
+		t.Errorf("this phone was signed out: %v", err)
+	}
+	if _, err := s.Restore(ctx, "1.1.1.1", fresh); err != nil {
+		t.Errorf("the new link does not work: %v", err)
 	}
 }

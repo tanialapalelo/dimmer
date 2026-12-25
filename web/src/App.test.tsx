@@ -119,6 +119,19 @@ describe('goal form', () => {
     expect(screen.getByLabelText('Goal')).toHaveValue('Run a race')
   })
 
+  it('waits for the photo before saving', async () => {
+    let finish: (photo: Blob) => void = () => {}
+    vi.mocked(photo.shrinkPhoto).mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
+    render(<App />)
+    await fillGoal()
+    await user.upload(screen.getByLabelText('Photo'), new File(['x'], 'me.jpg', { type: 'image/jpeg' }))
+    expect(screen.getByRole('button', { name: 'Save goal' })).toBeDisabled()
+    expect(screen.getByText('Preparing photo…')).toBeVisible()
+    finish(new Blob(['jpeg']))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save goal' })).toBeEnabled())
+  })
+
   it('does not create the goal twice when only the photo failed', async () => {
     let photoWorks = false
     const calls = fakeServer({
@@ -247,5 +260,14 @@ describe('settings', () => {
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
     await user.click(await screen.findByRole('button', { name: 'Send a test notification' }))
     expect(await screen.findByRole('status')).toHaveTextContent('Sent')
+  })
+
+  it('signs out other phones and shows the new link', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Job')] }, 'POST /api/sign-out-others': { body: { restore: 'new' } } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('button', { name: 'Sign out other phones' }))
+    expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#new`)
+    expect(screen.getByRole('status')).toHaveTextContent('Other phones are signed out')
   })
 })

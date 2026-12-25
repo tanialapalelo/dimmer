@@ -64,6 +64,11 @@ func (s *Sender) Send(ctx context.Context, sub Subscription, m Message) error {
 		Urgency:         webpush.UrgencyHigh, // lets Android deliver while the phone sleeps
 	})
 	if err != nil {
+		// Errors end up in the log, and the address in this one is secret.
+		var withURL *url.Error
+		if errors.As(err, &withURL) {
+			err = withURL.Err
+		}
 		return fmt.Errorf("push: send: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()

@@ -25,19 +25,26 @@ var (
 	ErrTooMany   = errors.New("account: too many attempts")
 	ErrNoSession = errors.New("account: no such session or link")
 	ErrTimezone  = errors.New("account: unknown time zone")
+	ErrFull      = errors.New("account: no room for more people")
 )
 
 // SessionLife is a little over a year, so a board made in January still opens in December.
 const SessionLife = 400 * 24 * time.Hour
 
+// MaxUsers keeps a leaked invite code from filling the disk with photos.
+const MaxUsers = 50
+
 const (
-	attempts      = 10
+	attempts      = 10  // per address
+	wrongCodes    = 100 // from everyone together, so many addresses don't help a guesser
 	attemptWindow = 15 * time.Minute
 )
 
 // User is a signed-in person.
 type User struct {
 	ID, Timezone string
+	// SessionHash identifies the phone this request came from.
+	SessionHash []byte
 }
 
 // Service owns users, sessions and restore links.
@@ -46,20 +53,22 @@ type Service struct {
 	inviteHash [sha256.Size]byte
 	now        func() time.Time
 	limiter    *ratelimit.Limiter
+	wrong      *ratelimit.Limiter
 }
 
 // New returns a Service that lets in people who know inviteCode.
 func New(pool *pgxpool.Pool, inviteCode string, now func() time.Time) *Service {
-	return &Service{pool: pool, inviteHash: sha256.Sum256([]byte(inviteCode)), now: now, limiter: ratelimit.New(attempts, attemptWindow)}
+	return &Service{pool: pool, inviteHash: sha256.Sum256([]byte(inviteCode)), now: now, limiter: ratelimit.New(attempts, attemptWindow), wrong: ratelimit.New(wrongCodes, attemptWindow)}
 }
 
 // Join creates a user and returns a session token and a restore token.
 func (s *Service) Join(ctx context.Context, address, code, timezone string) (session, restore string, err error) {
-	if !s.limiter.Allow(address, s.now()) {
+	if !s.limiter.Allow(address, s.now()) || s.wrong.Full("", s.now()) {
 		return "", "", ErrTooMany
 	}
 	given := sha256.Sum256([]byte(code))
 	if subtle.ConstantTimeCompare(given[:], s.inviteHash[:]) != 1 {
+		s.wrong.Allow("", s.now())
 		return "", "", ErrWrongCode
 	}
 	if !ValidTimezone(timezone) {
@@ -68,13 +77,16 @@ func (s *Service) Join(ctx context.Context, address, code, timezone string) (ses
 	restore, restoreHash := newToken()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var id string
-		if err := tx.QueryRow(ctx, "INSERT INTO users (restore_hash, timezone) VALUES ($1, $2) RETURNING id",
-			restoreHash, timezone).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, "INSERT INTO users (restore_hash, timezone) SELECT $1, $2 WHERE (SELECT count(*) FROM users) < $3 RETURNING id",
+			restoreHash, timezone, MaxUsers).Scan(&id); err != nil {
 			return err
 		}
 		session, err = s.newSession(ctx, tx, id)
 		return err
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", ErrFull
+	}
 	if err != nil {
 		return "", "", fmt.Errorf("account: join: %w", err)
 	}
@@ -89,7 +101,7 @@ func (s *Service) Restore(ctx context.Context, address, restore string) (string,
 	var session string
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var id string
-		if err := tx.QueryRow(ctx, "SELECT id FROM users WHERE restore_hash = $1", hash(restore)).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT id FROM users WHERE restore_hash = $1 FOR UPDATE", hash(restore)).Scan(&id); err != nil {
 			return err
 		}
 		var err error
@@ -114,11 +126,32 @@ func (s *Service) NewRestoreLink(ctx context.Context, userID string) (string, er
 	return token, nil
 }
 
+// SignOutOthers ends every session but the one u came with, stops reminders on
+// those phones and replaces the restore link, so nobody who had access keeps it.
+func (s *Service) SignOutOthers(ctx context.Context, u User) (string, error) {
+	token, tokenHash := newToken()
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// First the link, which also makes a Restore in progress finish or fail.
+		if _, err := tx.Exec(ctx, "UPDATE users SET restore_hash = $2 WHERE id = $1", u.ID, tokenHash); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "DELETE FROM push_subscriptions WHERE user_id = $1 AND session_hash IS DISTINCT FROM $2", u.ID, u.SessionHash); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", u.ID, u.SessionHash)
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("account: sign out others: %w", err)
+	}
+	return token, nil
+}
+
 // User returns the user behind a session token, or ErrNoSession.
 func (s *Service) User(ctx context.Context, session string) (User, error) {
-	var u User
+	u := User{SessionHash: hash(session)}
 	err := s.pool.QueryRow(ctx, `SELECT u.id, u.timezone FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > $2`, hash(session), s.now()).Scan(&u.ID, &u.Timezone)
+		WHERE s.token_hash = $1 AND s.expires_at > $2`, u.SessionHash, s.now()).Scan(&u.ID, &u.Timezone)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNoSession
 	}
