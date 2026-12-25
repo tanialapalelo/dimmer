@@ -40,7 +40,7 @@ export function Today({ goals, checking, pushKey, reload }: Props) {
         <h1>How much energy today?</h1>
         <div className="dimmer">
           <input type="range" min={0} max={2} aria-label="Energy" aria-valuetext={level.label} value={energy} onChange={(e) => setEnergy(Number(e.target.value))} />
-          <div aria-hidden="true">{LEVELS.map((l) => <span key={l.value} data-on={l === level}>{l.label}</span>)}</div>
+          <div aria-hidden="true">{LEVELS.map((l) => <span key={l.value} data-on={l === level} onClick={() => setEnergy(LEVELS.indexOf(l))}>{l.label}</span>)}</div>
         </div>
         <Reminders pushKey={pushKey}><InstallNotice /></Reminders>
       </header>
@@ -69,6 +69,7 @@ function Step({ goal, level, checking, reload }: { goal: Goal; level: Level; che
   const [error, setError] = useState('')
 
   async function toggle() {
+    if (busy) return
     setBusy(true)
     setError('')
     try {
@@ -87,7 +88,7 @@ function Step({ goal, level, checking, reload }: { goal: Goal; level: Level; che
         <h2>{goal.doneToday ? goal.title : stepFor(goal, level)}</h2>
         <p className="soft">{goal.doneToday ? `Done today, ${stepCount(goal.steps)} so far` : goal.title}</p>
       </div>
-      <button className="tick" aria-label={`Done: ${goal.title}`} aria-pressed={goal.doneToday} disabled={busy || checking} onClick={toggle}>
+      <button className="tick" aria-label={`Done: ${goal.title}`} aria-pressed={goal.doneToday} aria-disabled={busy} disabled={checking} onClick={toggle}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       </button>
       {error && <p role="alert">{error}</p>}

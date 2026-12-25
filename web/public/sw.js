@@ -25,7 +25,8 @@ async function keepApp(response) {
   await cache.put('/', response)
   for (const request of await cache.keys()) {
     const { pathname } = new URL(request.url)
-    if (pathname !== '/' && !assets.includes(pathname)) await cache.delete(request)
+    // Fonts stay: the page doesn't name them, and the new version most likely uses the same ones.
+    if (pathname !== '/' && !assets.includes(pathname) && !pathname.endsWith('.woff2')) await cache.delete(request)
   }
 }
 

@@ -48,8 +48,10 @@ export function App() {
 
   // Counts loads, so a slow older answer never covers a newer one.
   const latest = useRef(0)
+  const shown = useRef(0)
   const show = useCallback((next: State, turn: number) => {
-    if (turn !== latest.current) return
+    if (turn < shown.current) return
+    shown.current = turn
     // With a board already on screen, a failed refresh is no reason to hide it.
     setState((old) => (next.name === 'unreachable' && old.name === 'in' ? { ...old, link: 'offline' } : next))
     if (next.name === 'out') forgetBoard()
@@ -64,7 +66,9 @@ export function App() {
   const reload = useCallback(async () => {
     const turn = ++latest.current
     const goals = await api.goals()
-    if (turn === latest.current) setState((old) => (old.name === 'in' ? { ...old, goals, date: today(), link: undefined } : old))
+    if (turn < shown.current) return
+    shown.current = turn
+    setState((old) => (old.name === 'in' ? { ...old, goals, date: today(), link: undefined } : old))
   }, [])
 
   useEffect(() => {

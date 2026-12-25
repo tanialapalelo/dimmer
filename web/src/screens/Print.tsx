@@ -6,11 +6,9 @@ import { saturation } from '../lib/color'
 export function Print({ goal, children }: { goal: Goal; children: ReactNode }) {
   return (
     <li className="print">
-      <div className="print-photo">
-        {goal.photoVersion
-          ? <img src={photoUrl(goal)} alt="" style={{ filter: `saturate(${saturation(goal.steps)})` }} />
-          : <p>{goal.why}</p>}
-      </div>
+      {goal.photoVersion
+        ? <div className="print-photo"><img src={photoUrl(goal)} alt="" style={{ filter: `saturate(${saturation(goal.steps)})` }} /></div>
+        : <p className="print-photo">{goal.why}</p>}
       <div className="caption">{children}</div>
     </li>
   )

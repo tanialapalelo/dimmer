@@ -14,7 +14,7 @@
 body { margin: 0; background: var(--wall); }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
-button:disabled { cursor: default; opacity: 0.45; }
+button:disabled, [aria-disabled='true'] { cursor: default; opacity: 0.45; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 img { display: block; width: 100%; height: 100%; object-fit: cover; transition: filter 0.8s; }
 h1, h2, p, ul, ol { margin: 0; padding: 0; }
@@ -27,7 +27,7 @@ legend { padding: 0; font-weight: 600; font-size: 15px; margin-bottom: 8px; }
 [role='alert'] { font-weight: 600; }
 
 .page { padding-bottom: calc(var(--nav) + env(safe-area-inset-bottom)); min-height: 100dvh; }
-.narrow { max-width: 480px; margin: 0 auto; padding: 28px 16px; }
+.narrow { max-width: 480px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 16px 28px; }
 .page.narrow { padding-bottom: 40px; }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
 .soft { color: var(--soft); font-size: 14px; line-height: 1.35; }
@@ -52,7 +52,7 @@ nav button:focus-visible { outline-offset: -4px; }
 /* A white sheet of photo paper on the wall */
 .sheet, .print { background: #fff; box-shadow: 0 1px 2px rgb(77 26 43 / 0.18), 0 6px 16px rgb(77 26 43 / 0.1); }
 .sheet { padding: 24px 20px; }
-.narrow.sheet { margin-block: 28px; padding: 24px 20px; width: calc(100% - 32px); }
+.narrow.sheet { margin-block: calc(28px + env(safe-area-inset-top)) 28px; padding: 24px 20px; width: calc(100% - 32px); }
 .notice { background: #fff; border-radius: 12px; padding: 16px; font-size: 15px; }
 .sheet .notice { background: var(--blush); }
 
@@ -60,16 +60,17 @@ nav button:focus-visible { outline-offset: -4px; }
 .wall { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; align-items: start; padding: 4px 16px 28px; max-width: 1080px; margin: 0 auto; }
 .wall-note { padding: 4px 20px 16px; max-width: 1080px; margin: 0 auto; }
 .print { padding: 8px 8px 0; }
-.print-photo { aspect-ratio: 6 / 5; overflow: hidden; background: var(--blush); }
-.print-photo p { height: 100%; padding: 12px; display: grid; place-items: center; text-align: center; overflow: hidden; font: 500 17px/1.25 var(--serif); color: var(--soft); overflow-wrap: anywhere; }
+.print-photo { aspect-ratio: 6 / 5; background: var(--blush); }
+div.print-photo { overflow: hidden; }
+p.print-photo { padding: 12px; display: grid; align-items: center; text-align: center; font: 500 17px/1.25 var(--serif); color: var(--soft); overflow-wrap: anywhere; }
 .caption { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px 12px; }
-.words { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.words { flex: 1 1 90px; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .print h2 { font-size: 18px; line-height: 1.15; }
 .print [role='alert'] { width: 100%; font-size: 14px; line-height: 1.35; }
 .wall:not(.small) .print:first-child { grid-column: 1 / -1; }
 .wall:not(.small) .print:first-child .print-photo { aspect-ratio: 3 / 2; }
 .wall:not(.small) .print:first-child h2 { font-size: 27px; line-height: 1.1; }
-.wall:not(.small) .print:first-child .print-photo p { font-size: 24px; }
+.wall:not(.small) .print:first-child p.print-photo { font-size: 24px; }
 .print:nth-child(4n + 2) { rotate: -1.2deg; }
 .print:nth-child(4n + 3) { rotate: 1deg; }
 .print:nth-child(4n + 5) { rotate: -0.7deg; }
@@ -87,27 +88,25 @@ nav button:focus-visible { outline-offset: -4px; }
 .today[data-level='medium'] { background: #f3d9dd; }
 .today[data-level='full'] { background: #fbe7e6; }
 .today .soft { color: #743d4d; }
-.energy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 28px 20px 16px; max-width: 520px; margin: 0 auto; }
+.energy { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: calc(28px + env(safe-area-inset-top)) 20px 16px; max-width: 520px; margin: 0 auto; }
 .energy .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .energy .notice p { flex: 1 1 180px; line-height: 1.35; }
 .today summary { padding: 12px 20px; max-width: 1080px; margin: 0 auto; font-weight: 600; cursor: pointer; }
 .today details .wall { padding-top: 8px; }
 
-/* The dimmer: words and track are one control, so a tap on a word works too */
-.dimmer { position: relative; }
-.dimmer input { appearance: none; display: block; width: 100%; height: 60px; margin: 0; background: none; cursor: pointer; border-radius: 16px; }
-.dimmer input::-webkit-slider-runnable-track { height: 34px; margin-bottom: 26px; padding: 4px; border-radius: 17px; background: rgb(77 26 43 / 0.16); }
+/* The dimmer: the words are only for tapping; the track is the real control */
+.dimmer input { appearance: none; display: block; width: 100%; height: 34px; margin: 0; padding: 0 4px; border-radius: 17px; background: rgb(77 26 43 / 0.16); cursor: pointer; }
 .dimmer input::-webkit-slider-thumb { appearance: none; width: 56px; height: 26px; border-radius: 13px; background: var(--ink); }
-.dimmer input::-moz-range-track { height: 34px; margin-bottom: 26px; border-radius: 17px; background: rgb(77 26 43 / 0.16); }
+.dimmer input::-moz-range-track { background: none; }
 .dimmer input::-moz-range-thumb { width: 56px; height: 26px; border: 0; border-radius: 13px; background: var(--ink); }
-.dimmer div { position: absolute; inset: auto 12px 0; display: flex; justify-content: space-between; font-size: 14px; pointer-events: none; }
-.dimmer span { flex: 1; color: #743d4d; }
+.dimmer div { display: flex; justify-content: space-between; padding: 0 12px; font-size: 14px; }
+.dimmer span { flex: 1; padding: 4px 0 8px; color: #743d4d; cursor: pointer; }
 .dimmer span:nth-child(2) { text-align: center; }
 .dimmer span:nth-child(3) { text-align: right; }
 .dimmer [data-on='true'] { color: var(--ink); font-weight: 600; }
 
 /* Board */
-.board-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 24px 20px 20px; max-width: 1080px; margin: 0 auto; }
+.board-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(24px + env(safe-area-inset-top)) 20px 20px; max-width: 1080px; margin: 0 auto; }
 .board-top .secondary { padding: 9px 14px; font-size: 15px; }
 .order li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; padding: 10px 0; border-bottom: 1px solid #f0dce0; }
 .order span { overflow-wrap: anywhere; line-height: 1.3; }

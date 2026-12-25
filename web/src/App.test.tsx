@@ -217,7 +217,9 @@ describe('today', () => {
   it('keeps goals for other days within reach', async () => {
     const calls = fakeServer({ 'GET /api/me': me, 'POST /api/goals/b/done': {}, 'GET /api/goals': { body: [goal('a', 'A'), goal('b', 'B', { days: free })] } })
     render(<App />)
-    await user.click(await screen.findByText('1 more goal, not planned today'))
+    const more = await screen.findByText('1 more goal, not planned today')
+    expect(screen.getByText('B medium')).not.toBeVisible()
+    await user.click(more)
     await user.click(tick('B'))
     expect(calls).toContainEqual({ route: 'POST /api/goals/b/done', body: { level: 'medium' } })
   })
@@ -239,14 +241,50 @@ describe('today', () => {
     expect(await within(item).findByRole('alert')).toHaveTextContent('Check your connection')
   })
 
-  it('lets a second goal be ticked while the first is saving', async () => {
+  it('shows each tick as soon as it is saved, also when several are on their way', async () => {
+    const list = (done: string[]) => [goal('a', 'A', { doneToday: done.includes('a') }), goal('b', 'B', { doneToday: done.includes('b') })]
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: list([]) } })
+    render(<App />)
+    await screen.findByText('A medium')
+    const answers: ((goals: unknown) => void)[] = []
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => (init.method === 'POST'
+      ? Promise.resolve(new Response(null, { status: 204 }))
+      : new Promise((resolve) => { answers.push((goals) => resolve(new Response(JSON.stringify(goals)))) })))
+    await user.click(tick('A'))
+    expect(tick('A')).toHaveAttribute('aria-disabled', 'true')
+    expect(tick('A')).toHaveFocus()
+    await user.click(tick('B'))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    answers[0]!(list(['a']))
+    await waitFor(() => expect(tick('A')).toHaveAttribute('aria-pressed', 'true'))
+    answers[1]!(list(['a', 'b']))
+    await waitFor(() => expect(tick('B')).toHaveAttribute('aria-pressed', 'true'))
+  })
+
+  it('never lets a slow older answer undo a newer one', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A'), goal('b', 'B')] } })
     render(<App />)
     await screen.findByText('A medium')
-    vi.stubGlobal('fetch', () => new Promise(() => {}))
+    const answers: ((goals: unknown) => void)[] = []
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => (init.method === 'POST'
+      ? Promise.resolve(new Response(null, { status: 204 }))
+      : new Promise((resolve) => { answers.push((goals) => resolve(new Response(JSON.stringify(goals)))) })))
     await user.click(tick('A'))
-    expect(tick('A')).toBeDisabled()
-    expect(tick('B')).toBeEnabled()
+    await user.click(tick('B'))
+    await waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]!([goal('a', 'A', { doneToday: true }), goal('b', 'B', { doneToday: true })])
+    await waitFor(() => expect(tick('B')).toHaveAttribute('aria-pressed', 'true'))
+    answers[0]!([goal('a', 'A', { doneToday: true }), goal('b', 'B')])
+    await waitFor(() => expect(tick('A')).toHaveAttribute('aria-disabled', 'false'))
+    expect(tick('B')).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('takes a tap on the words below the dimmer', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    render(<App />)
+    await screen.findByText('A medium')
+    await user.click(screen.getByText('Full'))
+    expect(screen.getByText('A full')).toBeVisible()
   })
 
   it('offers to turn reminders on, and explains when they are blocked', async () => {
