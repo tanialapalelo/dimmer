@@ -13,6 +13,8 @@ Needs Go 1.27, Node 24, pnpm and Docker.
 
 ```bash
 git config core.hooksPath .githooks
+make try     # the whole app on http://localhost:8137
+make e2e     # the full journey in a browser, against `make try`
 make db      # Postgres on localhost:5446
 make check   # lint, vet and every test
 make vuln    # known vulnerabilities in Go and web packages

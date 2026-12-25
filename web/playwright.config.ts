@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: './e2e',
   reporter: process.env.CI ? 'github' : 'list',
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8090',
+    baseURL: process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8137',
     viewport: { width: 412, height: 915 },
     launchOptions: { executablePath: process.env.E2E_CHROMIUM || undefined },
   },

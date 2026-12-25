@@ -1,5 +1,7 @@
+COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo docker compose || echo docker-compose)
+
 # Run `make check` before every commit: it is what CI runs.
-.PHONY: check vuln go-check web-check web db test lint run up down
+.PHONY: check vuln go-check web-check web db test lint try e2e down
 
 check: go-check web-check
 
@@ -24,13 +26,15 @@ web:
 	cd web && pnpm install --frozen-lockfile && pnpm build
 
 db:
-	docker compose up -d --wait db
+	$(COMPOSE) up -d --wait db
 
-run: web db
-	DATABASE_URL=postgres://dimmer:dimmer-dev@localhost:5446/dimmer?sslmode=disable go run ./cmd/server
+# The whole app on http://localhost:8137, with an invite code to join.
+try: db
+	./scripts/try.sh
 
-up:
-	docker compose up -d --build --wait
+# The full journey in a real browser, against the app started by `make try`.
+e2e:
+	cd web && pnpm e2e
 
 down:
-	docker compose down
+	$(COMPOSE) down

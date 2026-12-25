@@ -1,0 +1,49 @@
+# Postgres 17 + the app from its image, as CI runs it. On a computer, `make try`
+# runs the app without an image and uses only the database from here.
+#
+# Ports bind to 127.0.0.1 only. The database password is a throwaway value
+# for this local stack; real settings never enter git.
+name: dimmer
+
+services:
+  db:
+    image: postgres:17.9-alpine
+    environment:
+      POSTGRES_USER: dimmer
+      POSTGRES_PASSWORD: dimmer-dev
+      POSTGRES_DB: dimmer
+    ports:
+      - "127.0.0.1:${DB_PORT:-5446}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dimmer -d dimmer"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    image: dimmer:local
+    environment:
+      DATABASE_URL: postgres://dimmer:dimmer-dev@db:5432/dimmer?sslmode=disable
+      SITE_URL: https://dimmer.example
+      INVITE_CODE: ${INVITE_CODE:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8137}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "/server", "-healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:
