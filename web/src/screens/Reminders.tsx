@@ -1,0 +1,40 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { messageOf } from '../lib/api'
+import { enableReminders, reminderState, type ReminderState } from '../lib/push'
+
+/** Shows how to get reminders on this phone; children appear once they are on. */
+export function Reminders({ pushKey, children }: { pushKey: string; children?: ReactNode }) {
+  const [state, setState] = useState<ReminderState>()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    let current = true
+    reminderState().then((s) => { if (current) setState(s) }, () => {})
+    return () => { current = false }
+  }, [])
+
+  async function turnOn() {
+    setError('')
+    try {
+      setState(await enableReminders(pushKey))
+    } catch (e) {
+      setError(messageOf(e))
+    }
+  }
+
+  if (state === undefined) return null
+  if (state === 'on') return <>{children}</>
+  return (
+    <section className="notice stack" aria-label="Reminders">
+      {state === 'off' && (
+        <>
+          <p>Dimmer works best when it comes to you, once a day.</p>
+          <button className="secondary" onClick={turnOn}>Turn on reminders</button>
+        </>
+      )}
+      {state === 'blocked' && <p>Notifications are blocked. Open your browser's settings for this site, allow notifications, then come back.</p>}
+      {state === 'unsupported' && <p>This browser can't show reminders. On iPhone, add Dimmer to your home screen first.</p>}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  )
+}
