@@ -100,7 +100,7 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
   })
 
   return (
-    <form className="stack goal-form" ref={form} onSubmit={submit} noValidate>
+    <form className="stack sheet goal-form" ref={form} onSubmit={submit} noValidate>
       <h1>{heading}</h1>
       <label className="photo-pick">
         {shown && <img src={shown} alt="" />}

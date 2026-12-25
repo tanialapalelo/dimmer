@@ -12,6 +12,7 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    assetsInlineLimit: 0, // the security policy allows files only, not ones written into the CSS
   },
   test: {
     include: ['src/**/*.test.{ts,tsx}'], // e2e/ belongs to Playwright

@@ -165,8 +165,9 @@ describe('opening without a connection', () => {
     const b = browser(site)
     await b.install()
     Object.assign(site, { '/': page('b.js'), '/assets/b.js': 'app b' })
+    b.store.set('/assets/serif.woff2', new Response('font'))
     expect(await (await b.get('/', 'navigate'))!.text()).toContain('b.js')
-    expect([...b.store.keys()].sort()).toEqual(['/', '/assets/b.js'])
+    expect([...b.store.keys()].sort()).toEqual(['/', '/assets/b.js', '/assets/serif.woff2']) // the page doesn't name its fonts
   })
 
   it('keeps the old app when the new one arrives only half', async () => {
