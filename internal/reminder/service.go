@@ -1,0 +1,254 @@
+package reminder
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tanialapalelo/dimmer/internal/goals"
+	"github.com/tanialapalelo/dimmer/internal/push"
+)
+
+// Errors a handler turns into an answer.
+var (
+	ErrNotFound = errors.New("reminder: not found")
+	ErrAnswer   = errors.New("reminder: the answer must be done or low")
+)
+
+// MaxAttempts is how often one day's reminder is tried before giving up.
+const MaxAttempts = 6
+
+// lease is longer than one attempt can take, so a claim left by a server that
+// died is picked up only after that server has surely stopped sending.
+const lease = 2 * time.Minute
+
+// Sender delivers one message to one browser.
+type Sender interface {
+	Send(ctx context.Context, sub push.Subscription, m push.Message) error
+}
+
+// Service sends the daily reminder and records answers.
+type Service struct {
+	pool  *pgxpool.Pool
+	goals *goals.Service
+	subs  *push.Store
+	send  Sender
+	now   func() time.Time
+}
+
+// New returns a Service.
+func New(pool *pgxpool.Pool, g *goals.Service, send Sender, now func() time.Time) *Service {
+	return &Service{pool: pool, goals: g, subs: push.NewStore(pool), send: send, now: now}
+}
+
+type person struct {
+	ID, Timezone string
+}
+
+// Tick sends every reminder that is due. Call it once a minute. One person's
+// problem never keeps the others from being reminded.
+func (s *Service) Tick(ctx context.Context) error {
+	rows, err := s.pool.Query(ctx, `SELECT u.id, u.timezone FROM users u
+		WHERE EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = u.id) ORDER BY u.id`)
+	if err != nil {
+		return fmt.Errorf("reminder: list people: %w", err)
+	}
+	people, err := pgx.CollectRows(rows, pgx.RowToStructByPos[person])
+	if err != nil {
+		return fmt.Errorf("reminder: list people: %w", err)
+	}
+	var problems []error
+	for _, p := range people {
+		if err := s.remind(ctx, p); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	return errors.Join(problems...)
+}
+
+func (s *Service) remind(ctx context.Context, p person) error {
+	loc, err := time.LoadLocation(p.Timezone)
+	if err != nil {
+		return fmt.Errorf("reminder: time zone: %w", err)
+	}
+	now := s.now().In(loc)
+	date := goals.LocalDate(now)
+
+	var sentToday bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM reminders
+		WHERE user_id = $1 AND local_date = $2 AND delivered_at IS NOT NULL)`, p.ID, date).Scan(&sentToday); err != nil {
+		return fmt.Errorf("reminder: check today: %w", err)
+	}
+	if sentToday {
+		return nil
+	}
+	list, err := s.goals.List(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	g, ok := Due(list, now, sentToday)
+	if !ok {
+		return nil
+	}
+	answered, err := s.lastAnswered(ctx, g.ID)
+	if err != nil {
+		return err
+	}
+	level := Level(answered)
+
+	// Claim the day before sending. The row is leased, so two servers never
+	// send at once, and it stays the same row in every attempt, so a tap on
+	// any copy finds its reminder.
+	var id string
+	var attempt int
+	err = s.pool.QueryRow(ctx, `INSERT INTO reminders AS r (user_id, goal_id, local_date, level, sent_at, leased_until)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (user_id, local_date) DO UPDATE
+			SET level = EXCLUDED.level, sent_at = EXCLUDED.sent_at, leased_until = EXCLUDED.leased_until, attempts = r.attempts + 1
+			WHERE r.goal_id = EXCLUDED.goal_id AND r.delivered_at IS NULL AND r.answer IS NULL
+				AND r.attempts < $7 AND r.leased_until <= $5
+		RETURNING id, attempts`, p.ID, g.ID, date, level, s.now(), s.now().Add(lease), MaxAttempts).Scan(&id, &attempt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reminder: claim the day: %w", err)
+	}
+
+	delivered, sendErr := s.sendAll(ctx, p.ID, message(id, g, level))
+	// Record the result even while the server is shutting down.
+	ctx = context.WithoutCancel(ctx)
+	if delivered > 0 {
+		_, err = s.pool.Exec(ctx, "UPDATE reminders SET delivered_at = $2 WHERE id = $1", id, s.now())
+	} else {
+		wait := time.Minute << (attempt - 1) // 1, 2, 4, 8, 16 minutes
+		_, err = s.pool.Exec(ctx, "UPDATE reminders SET leased_until = $2 WHERE id = $1", id, s.now().Add(wait))
+	}
+	if err != nil {
+		return errors.Join(sendErr, fmt.Errorf("reminder: record the result: %w", err))
+	}
+	return sendErr
+}
+
+// sendAll sends to all of the user's browsers at once and tells how many
+// accepted the message.
+func (s *Service) sendAll(ctx context.Context, userID string, m push.Message) (delivered int, err error) {
+	subs, err := s.subs.For(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	results := make([]error, len(subs))
+	var wg sync.WaitGroup
+	for i, sub := range subs {
+		wg.Go(func() { results[i] = s.sendOne(ctx, sub, m) })
+	}
+	wg.Wait()
+	var problems []error
+	for _, err := range results {
+		switch {
+		case err == nil:
+			delivered++
+		case !errors.Is(err, push.ErrGone):
+			problems = append(problems, err)
+		}
+	}
+	return delivered, errors.Join(problems...)
+}
+
+// sendOne tries twice, because once one browser has the reminder, the others
+// get no later attempt.
+func (s *Service) sendOne(ctx context.Context, sub push.Subscription, m push.Message) error {
+	err := s.send.Send(ctx, sub, m)
+	if err != nil && !errors.Is(err, push.ErrGone) && ctx.Err() == nil {
+		err = s.send.Send(ctx, sub, m)
+	}
+	if errors.Is(err, push.ErrGone) {
+		if problem := s.subs.Delete(ctx, sub.Endpoint); problem != nil {
+			return problem
+		}
+	}
+	return err
+}
+
+// SendTest sends one message to every browser of the user, for checking that
+// notifications arrive. It reports how many push services accepted it.
+func (s *Service) SendTest(ctx context.Context, userID string) (int, error) {
+	return s.sendAll(ctx, userID, push.Message{ReminderID: TestID, Title: "This is a test", Body: "Try a button below.", Actions: []string{"done", "low"}})
+}
+
+// TestID marks the test message, whose answers are not saved.
+const TestID = "test"
+
+// lastAnswered tells, for the goal's last three reminders, whether each was
+// answered: with a button, or by finishing a step on that day or later. A
+// reminder that never arrived says nothing about the person, so it is left out.
+func (s *Service) lastAnswered(ctx context.Context, goalID string) ([]bool, error) {
+	rows, err := s.pool.Query(ctx, `SELECT r.answer IS NOT NULL OR EXISTS
+			(SELECT 1 FROM done_steps d WHERE d.goal_id = r.goal_id AND d.local_date >= r.local_date)
+		FROM reminders r WHERE r.goal_id = $1 AND (r.delivered_at IS NOT NULL OR r.answer IS NOT NULL) ORDER BY r.local_date DESC LIMIT $2`, goalID, silentLimit)
+	if err != nil {
+		return nil, fmt.Errorf("reminder: read answers: %w", err)
+	}
+	answered, err := pgx.CollectRows(rows, pgx.RowTo[bool])
+	if err != nil {
+		return nil, fmt.Errorf("reminder: read answers: %w", err)
+	}
+	return answered, nil
+}
+
+// Answer records a tap. "done" saves the step on the reminder's own date.
+// "low" switches to the low step and returns the message to show instead.
+func (s *Service) Answer(ctx context.Context, userID, reminderID, answer string) (*push.Message, error) {
+	if answer != "done" && answer != "low" {
+		return nil, ErrAnswer
+	}
+	if reminderID == TestID {
+		if answer == "low" {
+			return &push.Message{ReminderID: TestID, Title: "Low energy works", Body: "Now try Done.", Actions: []string{"done"}}, nil
+		}
+		return &push.Message{ReminderID: TestID, Title: "Done works", Body: "You're all set.", Actions: []string{}}, nil
+	}
+	var next *push.Message
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var g goals.Goal
+		var level string
+		var date time.Time
+		if err := tx.QueryRow(ctx, `SELECT g.id, g.title, g.step_low, r.level, r.local_date FROM reminders r JOIN goals g ON g.id = r.goal_id
+			WHERE r.user_id = $1 AND r.id::text = $2 FOR UPDATE OF r`, userID, reminderID).
+			Scan(&g.ID, &g.Title, &g.StepLow, &level, &date); err != nil {
+			return err
+		}
+		if answer == "low" {
+			next = new(push.Message)
+			*next = message(reminderID, g, "low")
+			_, err := tx.Exec(ctx, "UPDATE reminders SET answer = COALESCE(answer, 'low'), level = 'low' WHERE id::text = $1", reminderID)
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO done_steps (goal_id, local_date, level) VALUES ($1, $2, $3)
+			ON CONFLICT DO NOTHING`, g.ID, date, level); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'done' WHERE id::text = $1", reminderID)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reminder: answer: %w", err)
+	}
+	return next, nil
+}
+
+func message(id string, g goals.Goal, level string) push.Message {
+	m := push.Message{ReminderID: id, Title: g.Step(level), Body: g.Title, Actions: []string{"done"}}
+	if level != "low" {
+		m.Actions = append(m.Actions, "low")
+	}
+	return m
+}
