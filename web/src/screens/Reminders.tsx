@@ -6,6 +6,7 @@ import { enableReminders, reminderState, type ReminderState } from '../lib/push'
 export function Reminders({ pushKey, children }: { pushKey: string; children?: ReactNode }) {
   const [state, setState] = useState<ReminderState>()
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     let current = true
@@ -21,10 +22,13 @@ export function Reminders({ pushKey, children }: { pushKey: string; children?: R
 
   async function turnOn() {
     setError('')
+    setBusy(true) // the first time on a phone can take half a minute
     try {
       setState(await enableReminders(pushKey))
     } catch (e) {
       setError(messageOf(e))
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -35,7 +39,7 @@ export function Reminders({ pushKey, children }: { pushKey: string; children?: R
       {state === 'off' && (
         <>
           <p>Dimmer works best when it comes to you, once a day.</p>
-          <button className="secondary" onClick={turnOn}>Turn on reminders</button>
+          <button className="secondary" disabled={busy} onClick={turnOn}>{busy ? 'Turning on…' : 'Turn on reminders'}</button>
         </>
       )}
       {state === 'blocked' && <p>Notifications are blocked. Open your browser's settings for this site, allow notifications, then come back.</p>}

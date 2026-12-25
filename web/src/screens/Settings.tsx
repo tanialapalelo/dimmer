@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ApiError, api, messageOf } from '../lib/api'
 import { renewReminders } from '../lib/push'
+import { InstallSettings } from './InstallApp'
 import { Reminders } from './Reminders'
 
 export function Settings({ pushKey }: { pushKey: string }) {
@@ -57,6 +58,7 @@ export function Settings({ pushKey }: { pushKey: string }) {
           <button className="secondary" onClick={test}>Send a test notification</button>
         </Reminders>
       </section>
+      <InstallSettings />
       <section className="stack">
         <h2>Move to another phone</h2>
         <p>A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one, but phones that already opened it stay signed in.</p>
@@ -67,7 +69,7 @@ export function Settings({ pushKey }: { pushKey: string }) {
           </>
         )}
         <button className="secondary" onClick={makeLink}>{link ? 'Make a new link' : 'Make a restore link'}</button>
-        <p>Lost a phone, or shared the link by mistake?</p>
+        <p>Lost a phone, or shared the link by mistake? A phone without a connection keeps showing the last board until it goes online.</p>
         <button className="secondary" onClick={signOutOthers}>Sign out other phones</button>
       </section>
       <p role="status">{status}</p>

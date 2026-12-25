@@ -12,8 +12,8 @@ const placeholderPage = `<!doctype html><meta charset="utf-8"><title>Dimmer</tit
 <p>The web app is not built. Run <code>make web</code>, then rebuild the server.</p>`
 
 // spaHandler serves the built web app. Real files (JS, CSS, icons) are served
-// as they are; any other path gets index.html so client-side routes work on
-// a reload.
+// as they are; any other path outside assets/ gets index.html so client-side
+// routes work on a reload.
 func spaHandler(static fs.FS) http.Handler {
 	if static == nil || !hasIndex(static) {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -30,6 +30,12 @@ func spaHandler(static fs.FS) http.Handler {
 		}
 
 		if _, err := fs.Stat(static, name); errors.Is(err, fs.ErrNotExist) {
+			// A script from an older version: the page in its place would be
+			// kept by the browser as if it were the script.
+			if strings.HasPrefix(name, "assets/") {
+				http.NotFound(w, r)
+				return
+			}
 			serveIndex(w, r, static)
 			return
 		}

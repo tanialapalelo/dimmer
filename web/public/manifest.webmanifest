@@ -2,6 +2,8 @@
   "name": "Dimmer",
   "short_name": "Dimmer",
   "description": "One small step a day, sized to your energy.",
+  "lang": "en",
+  "categories": ["lifestyle", "productivity"],
   "id": "/",
   "start_url": "/",
   "scope": "/",
