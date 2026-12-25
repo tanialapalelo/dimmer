@@ -112,6 +112,41 @@ func (s *Service) List(ctx context.Context, userID string) ([]Goal, error) {
 	return list, nil
 }
 
+// DoneStep is one finished step on the person's own calendar.
+type DoneStep struct {
+	GoalID string `json:"goalId"`
+	Date   string `json:"date"` // "2027-01-05"
+}
+
+// History is one month of finished steps.
+type History struct {
+	Steps   []DoneStep `json:"steps"`
+	Earlier bool       `json:"earlier"` // whether any month before this one has steps
+}
+
+// History returns the steps finished in a month like "2027-01", by day and then priority.
+func (s *Service) History(ctx context.Context, userID, month string) (History, error) {
+	from, err := time.Parse("2006-01", month)
+	if err != nil {
+		return History{}, &InvalidError{Field: "month", Message: "must look like 2027-01"}
+	}
+	h := History{}
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM done_steps d JOIN goals g ON g.id = d.goal_id
+		WHERE g.user_id = $1 AND d.local_date < $2)`, userID, from).Scan(&h.Earlier)
+	if err != nil {
+		return History{}, wrap("history", err)
+	}
+	rows, err := s.pool.Query(ctx, `SELECT d.goal_id::text, to_char(d.local_date, 'YYYY-MM-DD')
+		FROM done_steps d JOIN goals g ON g.id = d.goal_id
+		WHERE g.user_id = $1 AND d.local_date >= $2 AND d.local_date < $3
+		ORDER BY d.local_date, g.position, g.created_at`, userID, from, from.AddDate(0, 1, 0))
+	if err != nil {
+		return History{}, wrap("history", err)
+	}
+	h.Steps, err = pgx.CollectRows(rows, pgx.RowToStructByPos[DoneStep])
+	return h, wrap("history", err)
+}
+
 // Create adds a goal below the others.
 func (s *Service) Create(ctx context.Context, userID string, in Input) (Goal, error) {
 	in, err := clean(in)

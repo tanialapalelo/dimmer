@@ -22,6 +22,12 @@ export interface Me {
   pushKey: string
 }
 
+/** One month of finished steps. */
+export interface History {
+  steps: { goalId: string; date: string }[] // date like "2027-01-05"
+  earlier: boolean // whether any month before this one has steps
+}
+
 /** How many goals, from the top, send reminders. */
 export const ACTIVE = 3
 
@@ -66,6 +72,7 @@ export const api = {
   setPhoto: (id: string, photo: Blob) => call('PUT', `/api/goals/${id}/photo`, photo),
   markDone: (id: string, level: Level) => call('POST', `/api/goals/${id}/done`, { level }),
   undoDone: (id: string) => call('DELETE', `/api/goals/${id}/done`),
+  history: (month: string) => call<History>('GET', `/api/steps?month=${month}`),
   subscribe: (subscription: PushSubscriptionJSON) => call('POST', '/api/push-subscriptions', subscription),
   testPush: () => call('POST', '/api/push-test'),
 }

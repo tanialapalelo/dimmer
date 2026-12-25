@@ -1,7 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import '@fontsource-variable/figtree'
-import '@fontsource-variable/newsreader/opsz.css'
+import '@fontsource-variable/hanken-grotesk'
 import './styles.css'
 import { App } from './App'
 import { watchInstall } from './lib/install'

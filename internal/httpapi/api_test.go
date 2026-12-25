@@ -132,7 +132,7 @@ func TestEveryRouteNeedsASession(t *testing.T) {
 	c := &client{t: t, base: newServer(t).URL}
 	for _, route := range []string{
 		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
-		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done",
+		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -193,6 +193,12 @@ func TestGoalJourney(t *testing.T) {
 	if err := json.Unmarshal(c.want(200, "GET", "/api/goals", nil), &list); err != nil || len(list) != 1 || list[0].Steps != 1 || !list[0].DoneToday || list[0].PhotoVersion == 0 {
 		t.Fatalf("list %+v, err %v", list, err)
 	}
+	var month goals.History
+	if err := json.Unmarshal(c.want(200, "GET", "/api/steps?month="+time.Now().UTC().Add(7*time.Hour).Format("2006-01"), nil), &month); err != nil || len(month.Steps) != 1 || month.Steps[0].GoalID != id {
+		t.Fatalf("history %+v, err %v", month, err)
+	}
+	c.want(400, "GET", "/api/steps?month=soon", nil)
+	c.want(400, "GET", "/api/steps", nil)
 	c.want(204, "DELETE", "/api/goals/"+id+"/done", nil)
 	c.want(200, "PUT", "/api/goals/"+id, goal)
 	c.want(204, "PUT", "/api/goals/order", map[string]any{"ids": []string{id}})

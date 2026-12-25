@@ -75,6 +75,7 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("PUT /api/goals/{id}/photo", d.setPhoto)
 	private.HandleFunc("POST /api/goals/{id}/done", d.markDone)
 	private.HandleFunc("DELETE /api/goals/{id}/done", d.undoDone)
+	private.HandleFunc("GET /api/steps", d.history)
 	private.HandleFunc("POST /api/push-subscriptions", d.saveSubscription)
 	private.HandleFunc("POST /api/push-test", d.pushTest)
 	private.HandleFunc("POST /api/reminders/{id}/answer", d.answer)
