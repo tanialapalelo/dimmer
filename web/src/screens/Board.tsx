@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ACTIVE, api, messageOf, stepCount, type Goal } from '../lib/api'
+import { Calendar } from './Calendar'
 import { GoalForm } from './GoalForm'
-import { Print } from './Print'
+import { Thumb } from './Thumb'
 
 type View = { name: 'board' | 'edit' | 'new' } | { name: 'goal'; goal: Goal }
 
@@ -41,7 +42,7 @@ export function Board({ goals, reload }: { goals: Goal[]; reload: () => Promise<
 
   if (view.name === 'edit') {
     return (
-      <div className="narrow stack sheet">
+      <div className="narrow stack">
         <h1>Edit goals</h1>
         <p className="soft">The first three send reminders. The rest only show on Today, on their days.</p>
         {error && <p role="alert">{error}</p>}
@@ -61,29 +62,37 @@ export function Board({ goals, reload }: { goals: Goal[]; reload: () => Promise<
     )
   }
 
-  const prints = (list: Goal[]) => list.map((g) => (
-    <Print key={g.id} goal={g}>
-      <div className="words">
-        <h2>{g.title}</h2>
-        {g.photoVersion > 0 && <p>{g.why}</p>}
-        <p className="soft">{stepCount(g.steps)}</p>
-      </div>
-    </Print>
-  ))
+  const rows = (list: Goal[], label: string) => (
+    <ul className="rows" aria-label={label}>
+      {list.map((g) => (
+        <li key={g.id}>
+          <Thumb goal={g} />
+          <div>
+            <h3>{g.title}</h3>
+            <p>{g.why}</p>
+            <p className="soft">{stepCount(g.steps)}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )
   const quiet = goals.slice(ACTIVE)
   return (
-    <>
-      <header className="board-top">
-        <h1>My board</h1>
-        <button className="secondary" onClick={() => setView({ name: 'edit' })}>Edit goals</button>
-      </header>
-      <ul className="wall" aria-label="With reminders">{prints(goals.slice(0, ACTIVE))}</ul>
-      {quiet.length > 0 && (
-        <>
-          <p className="wall-note">These send no reminders. Move one into your first three to change that.</p>
-          <ul className="wall small" aria-label="Without reminders">{prints(quiet)}</ul>
-        </>
-      )}
-    </>
+    <div className="board">
+      <Calendar goals={goals} />
+      <section>
+        <header>
+          <h2>Goals</h2>
+          <button className="secondary" onClick={() => setView({ name: 'edit' })}>Edit goals</button>
+        </header>
+        {rows(goals.slice(0, ACTIVE), 'With reminders')}
+        {quiet.length > 0 && (
+          <>
+            <p className="soft">These send no reminders. Move one into your first three to change that.</p>
+            {rows(quiet, 'Without reminders')}
+          </>
+        )}
+      </section>
+    </div>
   )
 }

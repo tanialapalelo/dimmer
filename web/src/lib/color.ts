@@ -1,4 +1,9 @@
-/** How colorful a goal's photo is: nearly grey at first, full color at 100 steps. */
-export function saturation(steps: number): number {
-  return Math.min(1, 0.05 + 0.95 * Math.sqrt(steps / 100))
+// White words stay readable on all of these.
+const COLORS = ['#c2410c', '#0f766e', '#1d4ed8', '#a21caf', '#b91c1c', '#4d7c0f']
+
+/** A goal without a photo gets a color of its own, the same one every time. */
+export function goalColor(id: string): string {
+  let sum = 0
+  for (const letter of id) sum += letter.charCodeAt(0)
+  return COLORS[sum % COLORS.length]!
 }

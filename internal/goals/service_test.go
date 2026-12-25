@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,5 +212,56 @@ func TestGoalsAreLimited(t *testing.T) {
 	}
 	if _, err := s.Create(context.Background(), u, input("Run")); !errors.Is(err, goals.ErrTooMany) {
 		t.Fatalf("got %v, want ErrTooMany", err)
+	}
+}
+
+func TestHistoryIsOneMonthOfOnesOwnSteps(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	var now time.Time
+	s := goals.New(pool, func() time.Time { return now })
+	u, other := user(t, pool, "Asia/Jakarta"), user(t, pool, "Asia/Jakarta")
+	add := func(owner, title string) string {
+		t.Helper()
+		g, err := s.Create(ctx, owner, input(title))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return g.ID
+	}
+	done := func(owner, id string, at time.Time) {
+		t.Helper()
+		now = at
+		if err := s.MarkDone(ctx, owner, id, "low"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, second, theirs := add(u, "first"), add(u, "second"), add(other, "theirs")
+	done(u, first, time.Date(2026, 12, 31, 5, 0, 0, 0, time.UTC))
+	done(u, second, time.Date(2026, 12, 31, 18, 0, 0, 0, time.UTC)) // already 1 January in Jakarta
+	done(u, first, time.Date(2027, 1, 1, 5, 0, 0, 0, time.UTC))
+	done(u, first, time.Date(2027, 1, 31, 5, 0, 0, 0, time.UTC))
+	done(u, first, time.Date(2027, 2, 1, 5, 0, 0, 0, time.UTC))
+	done(other, theirs, time.Date(2027, 1, 5, 5, 0, 0, 0, time.UTC))
+
+	got, err := s.History(ctx, u, "2027-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []goals.DoneStep{{first, "2027-01-01"}, {second, "2027-01-01"}, {first, "2027-01-31"}}
+	if !slices.Equal(got.Steps, want) || !got.Earlier {
+		t.Errorf("January: got %+v, want %v and earlier steps", got, want)
+	}
+	if got, err := s.History(ctx, u, "2026-12"); err != nil || len(got.Steps) != 1 || got.Earlier {
+		t.Errorf("December: got %+v, err %v, want one step and nothing earlier", got, err)
+	}
+	if got, err := s.History(ctx, other, "2026-12"); err != nil || got.Steps == nil || len(got.Steps) != 0 || got.Earlier {
+		t.Errorf("other: got %+v, err %v, want an empty list", got, err)
+	}
+	for _, bad := range []string{"", "2027", "2027-13", "2027-1", "2027-01-05", "x\x00"} {
+		var invalid *goals.InvalidError
+		if _, err := s.History(ctx, u, bad); !errors.As(err, &invalid) || invalid.Field != "month" {
+			t.Errorf("%q: got %v, want an invalid month", bad, err)
+		}
 	}
 }

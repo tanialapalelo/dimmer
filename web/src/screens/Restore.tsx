@@ -21,7 +21,7 @@ export function Restore({ token, onLeave }: { token: string; onLeave: () => void
 
   return (
     <main className="page narrow">
-      <div className="stack sheet">
+      <div className="stack">
       <h1>Open your board</h1>
       <p>Your goals, photos and steps will appear on this phone. Your other phone keeps working.</p>
       <p>If this phone already has a different board, save that board's restore link first.</p>

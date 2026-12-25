@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ApiError, api, messageOf, photoUrl, stepCount, type Goal, type GoalInput } from '../lib/api'
 import { shrinkPhoto } from '../lib/photo'
+import { Battery } from './Icons'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const EMPTY: GoalInput = { title: '', why: '', stepLow: '', stepMedium: '', stepFull: '', days: [], remindAt: '19:30' }
@@ -100,7 +101,7 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
   })
 
   return (
-    <form className="stack sheet goal-form" ref={form} onSubmit={submit} noValidate>
+    <form className="stack" ref={form} onSubmit={submit} noValidate>
       <h1>{heading}</h1>
       <label className="photo-pick">
         {shown && <img src={shown} alt="" />}
@@ -111,9 +112,9 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
       <label className="field">Why it matters<input {...text('why', 200, 'To feel strong again')} /></label>
       <fieldset className="levels">
         <legend>One step for each energy level</legend>
-        <label data-level="low"><span>Low</span><input {...text('stepLow', 120, 'Walk for 10 minutes')} /></label>
-        <label data-level="medium"><span>Medium</span><input {...text('stepMedium', 120, 'Run 3 km')} /></label>
-        <label data-level="full"><span>Full</span><input {...text('stepFull', 120, 'Run 6 km')} /></label>
+        <label><Battery level="low" /><span>Low</span><input {...text('stepLow', 120, 'Walk for 10 minutes')} /></label>
+        <label><Battery level="medium" /><span>Medium</span><input {...text('stepMedium', 120, 'Run 3 km')} /></label>
+        <label><Battery level="full" /><span>Full</span><input {...text('stepFull', 120, 'Run 6 km')} /></label>
       </fieldset>
       <fieldset>
         <legend>Remind me on</legend>

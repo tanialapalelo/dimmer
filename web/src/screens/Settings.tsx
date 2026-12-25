@@ -51,7 +51,7 @@ export function Settings({ pushKey }: { pushKey: string }) {
   return (
     <div className="narrow stack settings">
       <h1>Settings</h1>
-      <section className="stack sheet">
+      <section className="stack">
         <h2>Reminders</h2>
         <Reminders pushKey={pushKey}>
           <p>Reminders are on for this phone.</p>
@@ -59,7 +59,7 @@ export function Settings({ pushKey }: { pushKey: string }) {
         </Reminders>
       </section>
       <InstallSettings />
-      <section className="stack sheet">
+      <section className="stack">
         <h2>Move to another phone</h2>
         <p>A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one, but phones that already opened it stay signed in.</p>
         {link && (

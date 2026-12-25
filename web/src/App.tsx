@@ -4,6 +4,7 @@ import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
 import { Board } from './screens/Board'
 import { GoalForm } from './screens/GoalForm'
+import { TabIcon } from './screens/Icons'
 import { Join } from './screens/Join'
 import { Restore } from './screens/Restore'
 import { Settings } from './screens/Settings'
@@ -71,6 +72,18 @@ export function App() {
     setState((old) => (old.name === 'in' ? { ...old, goals, date: today(), link: undefined } : old))
   }, [])
 
+  // The server has saved this step, so show it now; loading the goals again may be slow or fail.
+  const stepSaved = useCallback((id: string, done: boolean) => {
+    shown.current = ++latest.current // answers that are still on their way don't know this step
+    setState((old) => (old.name !== 'in' ? old : {
+      ...old,
+      goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, steps: g.steps + (done ? 1 : -1) } : g)),
+    }))
+    reload().catch((error) => {
+      if (error instanceof ApiError && error.status === 0) setState((old) => (old.name === 'in' ? { ...old, link: 'offline' } : old))
+    })
+  }, [reload])
+
   useEffect(() => {
     if (state.name === 'in' && !state.link) saveBoard(state.me, state.goals)
   }, [state])
@@ -90,6 +103,19 @@ export function App() {
       window.removeEventListener('online', refresh)
     }
   }, [load, show, token])
+
+  // An app left open starts the new day by itself.
+  useEffect(() => {
+    if (token) return
+    let timer: ReturnType<typeof setTimeout>
+    const waitForMidnight = () => {
+      const now = new Date()
+      const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      timer = setTimeout(() => { void load(); waitForMidnight() }, midnight.getTime() - now.getTime() + 1000)
+    }
+    waitForMidnight()
+    return () => clearTimeout(timer)
+  }, [load, token])
 
   // Browsers don't always tell when the connection returns, and never when it
   // was the server that was away.
@@ -138,13 +164,13 @@ export function App() {
     <>
       <main className="page">
         {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
-        {tab === 'Today' && <Today goals={goals} checking={state.link === 'checking'} pushKey={me.pushKey} reload={reload} />}
+        {tab === 'Today' && <Today goals={goals} checking={state.link === 'checking'} pushKey={me.pushKey} onSaved={stepSaved} />}
         {tab === 'Board' && <Board goals={goals} reload={reload} />}
         {tab === 'Settings' && <Settings pushKey={me.pushKey} />}
       </main>
       <nav aria-label="Main">
         {TABS.map((name) => (
-          <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => setTab(name)}>{name}</button>
+          <button key={name} aria-current={tab === name ? 'page' : undefined} aria-label={name} onClick={() => { setTab(name); window.scrollTo(0, 0) }}><TabIcon name={name} /></button>
         ))}
       </nav>
     </>
