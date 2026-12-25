@@ -44,6 +44,9 @@ nav { position: fixed; inset: auto 0 0; display: flex; justify-content: center; 
 nav button { flex: 1; max-width: 160px; height: var(--nav); border: 0; background: none; font-weight: 600; color: var(--soft); }
 nav button[aria-current] { color: var(--ink); box-shadow: inset 0 3px var(--ink); }
 
+/* Installed, the page starts under the phone's status bar */
+.offline { padding: calc(10px + env(safe-area-inset-top)) 18px 10px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 600; text-align: center; }
+
 /* Today: the page takes the color of your energy */
 .today { transition: background 0.4s; }
 .today[data-level='low'] { background: var(--low); }

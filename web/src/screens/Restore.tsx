@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, messageOf } from '../lib/api'
+import { forgetBoard } from '../lib/saved'
 
 export function Restore({ token, onLeave }: { token: string; onLeave: () => void }) {
   const [error, setError] = useState('')
@@ -10,6 +11,7 @@ export function Restore({ token, onLeave }: { token: string; onLeave: () => void
     setError('')
     try {
       await api.restore(token)
+      forgetBoard() // this phone may have shown another one
       onLeave()
     } catch (e) {
       setError(messageOf(e))

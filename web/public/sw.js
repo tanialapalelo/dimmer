@@ -1,9 +1,66 @@
-// Dimmer's service worker shows the daily step and saves the answer without
-// opening the app. It caches nothing, so the board is never out of date.
+// Dimmer's service worker shows the daily step, saves the answer without
+// opening the app, and lets the app open without a connection. It keeps only
+// the app itself; the page remembers the board (src/lib/saved.ts).
+const CACHE = 'app'
 const LABELS = { done: 'Done', low: 'Low energy' }
 
-self.addEventListener('install', () => self.skipWaiting())
+self.addEventListener('install', (event) => {
+  self.skipWaiting()
+  // Without this copy Dimmer still works online, so a failure is no problem.
+  event.waitUntil(fetch('/').then(keepApp).catch(() => {}))
+})
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+
+// Keeps the page together with the scripts and styles it names, so a saved page
+// never misses one. Vite names those files after their content.
+async function keepApp(response) {
+  if (!response.ok) return
+  const html = await response.clone().text()
+  if (!html.includes('id="root"')) return // not our page
+  const cache = await caches.open(CACHE)
+  const saved = await cache.match('/')
+  if (saved && (await saved.text()) === html) return
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((match) => match[1])
+  await cache.addAll(assets)
+  await cache.put('/', response)
+  for (const request of await cache.keys()) {
+    const { pathname } = new URL(request.url)
+    if (pathname !== '/' && !assets.includes(pathname)) await cache.delete(request)
+  }
+}
+
+// The newest page when the network answers in time, otherwise the saved one.
+async function openPage(event) {
+  let response
+  try {
+    response = await fetch(event.request, { signal: AbortSignal.timeout(5000) })
+    if (response.status < 500) {
+      event.waitUntil(keepApp(response.clone()).catch(() => {}))
+      return response
+    }
+  } catch {
+    // No connection, or one too slow to wait for.
+  }
+  const saved = await (await caches.open(CACHE)).match('/')
+  return saved ?? response ?? Response.error()
+}
+
+async function openAsset(request) {
+  const cache = await caches.open(CACHE)
+  const saved = await cache.match(request)
+  if (saved) return saved
+  const response = await fetch(request)
+  if (response.ok) await cache.put(request, response.clone()) // fonts, which the page doesn't name
+  return response
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event
+  const { origin, pathname } = new URL(request.url)
+  if (request.method !== 'GET' || origin !== self.location.origin || pathname.startsWith('/api/')) return
+  if (request.mode === 'navigate') event.respondWith(openPage(event))
+  else if (pathname.startsWith('/assets/')) event.respondWith(openAsset(request))
+})
 
 // One tag for every reminder, so a new one replaces the old one. The phone
 // stays quiet on a replacement unless renotify is set.
@@ -13,6 +70,7 @@ function show(message, renotify = false) {
     tag: message.reminderId === 'test' ? 'dimmer-test' : 'dimmer',
     renotify,
     icon: '/icon-192.png',
+    badge: '/badge-96.png', // Android draws only its shape, in the status bar
     data: { id: message.reminderId },
     actions: message.actions.map((action) => ({ action, title: LABELS[action] })),
   })

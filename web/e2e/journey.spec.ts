@@ -9,7 +9,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   page.on('pageerror', (e) => problems.push(e.message))
 
   await page.goto('/')
-  await page.getByLabel('Invite code').fill(code)
+  await page.getByLabel('Invite code or restore link').fill(code)
   await page.getByRole('button', { name: 'Join' }).click()
 
   // A real PNG, so the browser's own shrinking runs.
@@ -55,4 +55,20 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   expect(photo).toEqual([1080, 720])
   await other.close()
   expect(problems).toEqual([])
+
+  // Chrome itself says whether the app can be installed.
+  const devtools = await page.context().newCDPSession(page)
+  expect((await devtools.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([])
+
+  // Without a connection the board still opens, photo included.
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('app')).keys()).length)).toBeGreaterThan(2)
+  await page.context().setOffline(true)
+  await page.goto('/')
+  await expect(page.getByText('No connection.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Done for today' })).toBeVisible()
+  await expect.poll(() => page.locator('.today-photo img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1080)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('alert')).toContainText('Check your connection')
+  await page.context().setOffline(false)
+  await expect(page.getByText('No connection.')).toBeHidden({ timeout: 15_000 })
 })

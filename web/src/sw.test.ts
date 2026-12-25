@@ -38,7 +38,7 @@ describe('service worker', () => {
     const p = phone(reply({ next: null }))
     await p.push({ reminderId: 'r1', title: 'Solve one', body: 'Get the job', actions: ['done', 'low'] })
     expect(p.shown[0]!.title).toBe('Solve one')
-    expect(p.shown[0]!.options).toMatchObject({ body: 'Get the job', tag: 'dimmer', data: { id: 'r1' } })
+    expect(p.shown[0]!.options).toMatchObject({ body: 'Get the job', tag: 'dimmer', data: { id: 'r1' }, badge: '/badge-96.png' })
     expect(p.shown[0]!.options.actions).toEqual([{ action: 'done', title: 'Done' }, { action: 'low', title: 'Low energy' }])
   })
 
@@ -101,5 +101,102 @@ describe('service worker', () => {
     const p = phone(reply({}))
     await p.push({ reminderId: 'test', title: 'Test', body: '', actions: ['done'] })
     expect(p.shown[0]!.options.tag).not.toBe('dimmer')
+  })
+})
+
+/** The service worker with a real-looking site and cache behind it. */
+function browser(site: Record<string, string>) {
+  const handlers: Record<string, Handler> = {}
+  const store = new Map<string, Response>()
+  const path = (r: string | { url: string }) => new URL(typeof r === 'string' ? r : r.url, 'https://dimmer.test').pathname
+  const net = { up: true, status: 200, requests: [] as string[] }
+  const fetch = async (r: string | { url: string }) => {
+    net.requests.push(path(r))
+    if (!net.up) throw new TypeError('offline')
+    const body = site[path(r)]
+    const type = path(r).startsWith('/assets/') ? 'text/javascript' : 'text/html'
+    return new Response(body ?? 'missing', { status: body === undefined ? 404 : net.status, headers: { 'Content-Type': type } })
+  }
+  const cache = {
+    match: async (r: string | { url: string }) => store.get(path(r))?.clone(),
+    put: async (r: string | { url: string }, response: Response) => { store.set(path(r), response) },
+    addAll: async (urls: string[]) => {
+      const all = await Promise.all(urls.map((u) => fetch(u)))
+      if (all.some((x) => !x.ok)) throw new TypeError('bad response')
+      urls.forEach((u, n) => store.set(u, all[n]!))
+    },
+    keys: async () => [...store.keys()].map((k) => ({ url: `https://dimmer.test${k}` })),
+    delete: async (r: string | { url: string }) => store.delete(path(r)),
+  }
+  const self = {
+    addEventListener: (type: string, h: Handler) => { handlers[type] = h },
+    skipWaiting: () => {}, clients: { claim: async () => {} }, location: { origin: 'https://dimmer.test' },
+  }
+  new Function('self', 'fetch', 'caches', source)(self, fetch, { open: async () => cache })
+  const fire = async (type: string, event: object) => {
+    const waits: Promise<unknown>[] = []
+    let answer: Promise<Response> | undefined
+    handlers[type]!({ ...event, waitUntil: (p: Promise<unknown>) => waits.push(p), respondWith: (p: Promise<Response>) => { answer = p } })
+    const response = await answer
+    await Promise.all(waits)
+    return response
+  }
+  return {
+    net, store,
+    install: () => fire('install', {}),
+    get: (url: string, mode = 'cors', method = 'GET') => fire('fetch', { request: { url: `https://dimmer.test${url}`, mode, method } }),
+  }
+}
+
+const page = (asset: string) => `<div id="root"></div><script src="/assets/${asset}"></script>`
+
+describe('opening without a connection', () => {
+  it('opens the app that was there last time', async () => {
+    const b = browser({ '/': page('a.js'), '/assets/a.js': 'app a' })
+    await b.install()
+    b.net.up = false
+    expect(await (await b.get('/', 'navigate'))!.text()).toContain('a.js')
+    expect(await (await b.get('/assets/a.js'))!.text()).toBe('app a')
+  })
+
+  it('always prefers the newest app, and drops the old one', async () => {
+    const site: Record<string, string> = { '/': page('a.js'), '/assets/a.js': 'app a' }
+    const b = browser(site)
+    await b.install()
+    Object.assign(site, { '/': page('b.js'), '/assets/b.js': 'app b' })
+    expect(await (await b.get('/', 'navigate'))!.text()).toContain('b.js')
+    expect([...b.store.keys()].sort()).toEqual(['/', '/assets/b.js'])
+  })
+
+  it('keeps the old app when the new one arrives only half', async () => {
+    const site: Record<string, string> = { '/': page('a.js'), '/assets/a.js': 'app a' }
+    const b = browser(site)
+    await b.install()
+    site['/'] = page('b.js') // its script is missing
+    await b.get('/', 'navigate')
+    b.net.up = false
+    expect(await (await b.get('/', 'navigate'))!.text()).toContain('a.js')
+  })
+
+  it('opens the saved app while the server is failing', async () => {
+    const b = browser({ '/': page('a.js'), '/assets/a.js': 'app a' })
+    await b.install()
+    b.net.status = 502
+    expect(await (await b.get('/', 'navigate'))!.text()).toContain('a.js')
+  })
+
+  it('never keeps a page that is not the app', async () => {
+    const b = browser({ '/': page('a.js'), '/assets/a.js': 'app a', '/other': 'please log in' })
+    await b.install()
+    await b.get('/other', 'navigate')
+    b.net.up = false
+    expect(await (await b.get('/', 'navigate'))!.text()).toContain('a.js')
+  })
+
+  it('leaves the API and other sites alone', async () => {
+    const b = browser({ '/': page('a.js'), '/assets/a.js': 'app a' })
+    expect(await b.get('/api/goals')).toBeUndefined()
+    expect(await b.get('/api/goals', 'navigate')).toBeUndefined()
+    expect(await b.get('/', 'navigate', 'POST')).toBeUndefined()
   })
 })
