@@ -114,7 +114,7 @@ export function App() {
   if (state.name === 'out') return <Join onJoined={load} />
   if (state.name === 'unreachable') {
     return (
-      <main className="page narrow">
+      <main className="page narrow stack">
         <h1>Dimmer</h1>
         <p role="alert">Dimmer can't be reached. Check your connection.</p>
         <button className="primary" onClick={() => void load()}>Try again</button>

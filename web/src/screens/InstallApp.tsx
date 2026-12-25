@@ -39,7 +39,7 @@ export function InstallSettings() {
   const state = useInstall()
   if (state === 'installed') return null
   return (
-    <section className="stack">
+    <section className="stack sheet">
       <h2>Install</h2>
       {state === 'ready' && (
         <>

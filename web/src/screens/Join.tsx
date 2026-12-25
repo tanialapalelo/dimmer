@@ -28,7 +28,7 @@ export function Join({ onJoined }: { onJoined: () => Promise<void> }) {
 
   return (
     <main className="page narrow">
-      <form className="stack" onSubmit={submit}>
+      <form className="stack sheet" onSubmit={submit}>
         <h1>Dimmer</h1>
         <p>One small step a day toward your goals, sized to your energy.</p>
         {iphone && <p className="notice">On iPhone, install Dimmer first: tap Share (it may be under the … button), then Add to Home Screen, and join from there. Reminders only work that way.</p>}

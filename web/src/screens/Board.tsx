@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ACTIVE, api, messageOf, stepCount, type Goal } from '../lib/api'
 import { GoalForm } from './GoalForm'
-import { Photo } from './Photo'
+import { Print } from './Print'
 
 type View = { name: 'board' | 'edit' | 'new' } | { name: 'goal'; goal: Goal }
 
@@ -41,9 +41,9 @@ export function Board({ goals, reload }: { goals: Goal[]; reload: () => Promise<
 
   if (view.name === 'edit') {
     return (
-      <div className="narrow stack">
+      <div className="narrow stack sheet">
         <h1>Edit goals</h1>
-        <p className="soft">The first three are active and send reminders. The rest wait for later.</p>
+        <p className="soft">The first three send reminders. The rest only show on Today, on their days.</p>
         {error && <p role="alert">{error}</p>}
         <ol className="order">
           {goals.map((g, i) => (
@@ -61,26 +61,28 @@ export function Board({ goals, reload }: { goals: Goal[]; reload: () => Promise<
     )
   }
 
-  const later = goals.slice(ACTIVE)
+  const prints = (list: Goal[]) => list.map((g) => (
+    <Print key={g.id} goal={g}>
+      <div className="words">
+        <h2>{g.title}</h2>
+        {g.photoVersion > 0 && <p>{g.why}</p>}
+        <p className="soft">{stepCount(g.steps)}</p>
+      </div>
+    </Print>
+  ))
+  const quiet = goals.slice(ACTIVE)
   return (
     <>
       <header className="board-top">
         <h1>My board</h1>
         <button className="secondary" onClick={() => setView({ name: 'edit' })}>Edit goals</button>
       </header>
-      <ul className="tiles">
-        {goals.slice(0, ACTIVE).map((g) => (
-          <li key={g.id}>
-            <Photo goal={g} />
-            <div><strong>{g.title}</strong><span>{stepCount(g.steps)}</span></div>
-          </li>
-        ))}
-      </ul>
-      {later.length > 0 && (
-        <section className="later" aria-label="Later">
-          <h2>Later</h2>
-          {later.map((g) => <p key={g.id}>{g.title}</p>)}
-        </section>
+      <ul className="wall" aria-label="With reminders">{prints(goals.slice(0, ACTIVE))}</ul>
+      {quiet.length > 0 && (
+        <>
+          <p className="wall-note">These send no reminders. Move one into your first three to change that.</p>
+          <ul className="wall small" aria-label="Without reminders">{prints(quiet)}</ul>
+        </>
       )}
     </>
   )
