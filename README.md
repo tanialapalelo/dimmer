@@ -9,7 +9,7 @@ photo, and the low step counts as much as the full one.
 
 ## Development
 
-Needs Go 1.26, Node 24, pnpm and Docker.
+Needs Go 1.27, Node 24, pnpm and Docker.
 
 ```bash
 git config core.hooksPath .githooks
