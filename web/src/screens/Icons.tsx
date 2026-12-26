@@ -5,6 +5,7 @@ const Icon = ({ children }: { children: ReactNode }) => <svg className="icon" vi
 
 export const Check = () => <Icon><path d="M5 12.5l4.5 4.5L19 7.5" /></Icon>
 export const Gear = () => <Icon><path d="M4 7h9m5 0h2M4 17h2m5 0h9M15.5 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm-7 10a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" /></Icon>
+export const Close = () => <Icon><path d="M7 7l10 10M17 7L7 17" /></Icon>
 export const Down = () => <Icon><path d="M6 9.5l6 6 6-6" /></Icon>
 export const Back = () => <Icon><path d="M15 5l-7 7 7 7" /></Icon>
 export const Forward = () => <Icon><path d="M9 5l7 7-7 7" /></Icon>

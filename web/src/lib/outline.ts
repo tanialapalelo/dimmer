@@ -1,5 +1,17 @@
 import type { Piece, PieceInput } from './api'
 
+/** One line of the text while someone is still typing it, so it may be empty. There is always at least one. */
+export interface Line { small: boolean; title: string }
+
+export function readLines(text: string): Line[] {
+  return text.split(/\r?\n/).map((line, i) => {
+    const small = i > 0 && /^\s*[-*•]/.test(line)
+    return { small, title: small ? line.replace(/^\s*[-*•] ?/, '') : line }
+  })
+}
+
+export const writeLines = (lines: Line[]) => lines.map(({ small, title }) => (small ? `- ${title}` : title)).join('\n')
+
 /** Reads pieces from plain text: one per line, and smaller ones start with a dash. */
 export function readOutline(text: string): PieceInput[] {
   const pieces: PieceInput[] = []

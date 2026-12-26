@@ -40,7 +40,7 @@ export function InstallSettings() {
   const state = useInstall()
   if (state === 'installed') return null
   return (
-    <section className="stack">
+    <section className="stack panel">
       <h2>{t('Install')}</h2>
       {state === 'ready' && (
         <>
