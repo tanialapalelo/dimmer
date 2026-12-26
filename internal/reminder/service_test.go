@@ -74,7 +74,7 @@ func (w *world) person(tz, endpoint string) (userID, goalID string) {
 	w.t.Helper()
 	ctx := context.Background()
 	a := account.New(w.pool, "test-invite-code", func() time.Time { return w.now })
-	session, _, err := a.Join(ctx, endpoint, "test-invite-code", tz)
+	session, _, err := a.Join(ctx, endpoint, "test-invite-code", tz, "en")
 	w.must(err)
 	u, err := a.User(ctx, session)
 	w.must(err)

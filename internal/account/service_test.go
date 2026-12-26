@@ -16,7 +16,7 @@ const code = "test-invite-code"
 func TestJoinNeedsTheInviteCode(t *testing.T) {
 	pool := testdb.New(t)
 	s := account.New(pool, code, time.Now)
-	if _, _, err := s.Join(context.Background(), "1.1.1.1", "wrong", "Asia/Jakarta"); !errors.Is(err, account.ErrWrongCode) {
+	if _, _, err := s.Join(context.Background(), "1.1.1.1", "wrong", "Asia/Jakarta", "en"); !errors.Is(err, account.ErrWrongCode) {
 		t.Fatalf("got %v, want ErrWrongCode", err)
 	}
 	var users int
@@ -30,18 +30,18 @@ func TestJoinIsRateLimited(t *testing.T) {
 	s := account.New(testdb.New(t), code, func() time.Time { return now })
 	ctx := context.Background()
 	for range 10 {
-		if _, _, err := s.Join(ctx, "1.1.1.1", "wrong", "UTC"); !errors.Is(err, account.ErrWrongCode) {
+		if _, _, err := s.Join(ctx, "1.1.1.1", "wrong", "UTC", "en"); !errors.Is(err, account.ErrWrongCode) {
 			t.Fatalf("got %v, want ErrWrongCode", err)
 		}
 	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC"); !errors.Is(err, account.ErrTooMany) {
+	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrTooMany) {
 		t.Fatalf("11th try: got %v, want ErrTooMany", err)
 	}
-	if _, _, err := s.Join(ctx, "2.2.2.2", code, "UTC"); err != nil {
+	if _, _, err := s.Join(ctx, "2.2.2.2", code, "UTC", "en"); err != nil {
 		t.Fatalf("another address: %v", err)
 	}
 	now = now.Add(15 * time.Minute)
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC"); err != nil {
+	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); err != nil {
 		t.Fatalf("after 15 minutes: %v", err)
 	}
 }
@@ -49,7 +49,7 @@ func TestJoinIsRateLimited(t *testing.T) {
 func TestJoinRejectsAnUnknownTimezone(t *testing.T) {
 	s := account.New(testdb.New(t), code, time.Now)
 	for _, tz := range []string{"", "Local", "Mars/Base", "../etc/passwd"} {
-		if _, _, err := s.Join(context.Background(), "1.1.1.1", code, tz); !errors.Is(err, account.ErrTimezone) {
+		if _, _, err := s.Join(context.Background(), "1.1.1.1", code, tz, "en"); !errors.Is(err, account.ErrTimezone) {
 			t.Errorf("%q: got %v, want ErrTimezone", tz, err)
 		}
 	}
@@ -59,7 +59,7 @@ func TestTokensAreStoredHashed(t *testing.T) {
 	pool := testdb.New(t)
 	s := account.New(pool, code, time.Now)
 	ctx := context.Background()
-	session, restore, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	session, restore, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestTokensAreStoredHashed(t *testing.T) {
 func TestNewRestoreLinkReplacesTheOld(t *testing.T) {
 	s := account.New(testdb.New(t), code, time.Now)
 	ctx := context.Background()
-	session, old, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	session, old, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestSessionsExpire(t *testing.T) {
 	now := time.Now()
 	s := account.New(testdb.New(t), code, func() time.Time { return now })
 	ctx := context.Background()
-	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,9 +119,9 @@ func TestAGuesserNeverLocksOutOthers(t *testing.T) {
 	s := account.New(testdb.New(t), code, time.Now)
 	ctx := context.Background()
 	for i := range 150 {
-		_, _, _ = s.Join(ctx, fmt.Sprintf("10.0.0.%d", i), "wrong", "UTC")
+		_, _, _ = s.Join(ctx, fmt.Sprintf("10.0.0.%d", i), "wrong", "UTC", "en")
 	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC"); err != nil {
+	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); err != nil {
 		t.Fatalf("a friend with the right code: %v", err)
 	}
 }
@@ -129,12 +129,12 @@ func TestAGuesserNeverLocksOutOthers(t *testing.T) {
 func TestFriendsOnOneNetworkCanAllJoin(t *testing.T) {
 	s := account.New(testdb.New(t), code, time.Now)
 	for i := range 15 {
-		if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC"); err != nil {
+		if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC", "en"); err != nil {
 			t.Fatalf("friend %d: %v", i+1, err)
 		}
 	}
-	if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC"); !errors.Is(err, account.ErrTooMany) {
-		t.Fatalf("got %v, want ErrTooMany", err)
+	if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrJoins) {
+		t.Fatalf("got %v, want ErrJoins", err)
 	}
 }
 
@@ -142,7 +142,7 @@ func TestAUsedSessionIsRenewed(t *testing.T) {
 	now := time.Now()
 	s := account.New(testdb.New(t), code, func() time.Time { return now })
 	ctx := context.Background()
-	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestSignOutAndDelete(t *testing.T) {
 	pool := testdb.New(t)
 	s := account.New(pool, code, time.Now)
 	ctx := context.Background()
-	phone, link, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	phone, link, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,15 +203,31 @@ func TestUsersAreLimited(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone) SELECT convert_to(n::text, 'UTF8'), 'UTC' FROM generate_series(1, $1) n", account.MaxUsers); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC"); !errors.Is(err, account.ErrFull) {
+	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrFull) {
 		t.Fatalf("got %v, want ErrFull", err)
+	}
+}
+
+func TestAnEmptyBoardDoesNotKeepItsPlace(t *testing.T) {
+	pool := testdb.New(t)
+	s := account.New(pool, code, time.Now)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", account.MaxUsers); err != nil {
+		t.Fatal(err)
+	}
+	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.User(ctx, session); err != nil || u.Language != "id" {
+		t.Fatalf("got %q, %v", u.Language, err)
 	}
 }
 
 func TestSignOutOthers(t *testing.T) {
 	s := account.New(testdb.New(t), code, time.Now)
 	ctx := context.Background()
-	mine, link, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	mine, link, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}

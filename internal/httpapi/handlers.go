@@ -24,12 +24,12 @@ func setSession(w http.ResponseWriter, token string) {
 }
 
 func (d Deps) join(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Code, Timezone string }
+	in := struct{ Code, Timezone, Language string }{Language: "en"}
 	if err := readJSON(w, r, &in); err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	session, restore, err := d.Accounts.Join(r.Context(), d.clientIP(r), in.Code, in.Timezone)
+	session, restore, err := d.Accounts.Join(r.Context(), d.clientIP(r), in.Code, in.Timezone, in.Language)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -97,6 +97,12 @@ func leave(w http.ResponseWriter) {
 func (d Deps) export(w http.ResponseWriter, r *http.Request) {
 	if !d.exportLimit.Allow(user(r).ID, time.Now()) {
 		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough copies for now. Try again in an hour.")
+		return
+	}
+	select { // one at a time: each copy is built in memory
+	case d.exporting <- struct{}{}:
+		defer func() { <-d.exporting }()
+	case <-r.Context().Done():
 		return
 	}
 	var file bytes.Buffer // complete before the first byte goes out, so half a file is never mistaken for a whole one

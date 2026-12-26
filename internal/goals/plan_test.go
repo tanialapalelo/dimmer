@@ -37,6 +37,7 @@ func TestPlan(t *testing.T) {
 	}{
 		"days are apart, and goals keep out of each other's way": {4, []week{{3, old, nil, nil}, {2, old, nil, nil}}, [][]int{{4, 6, 8}, {7, 10}}},
 		"only the first three get days":                          {4, []week{{1, old, nil, nil}, {1, old, nil, nil}, {1, old, nil, nil}, {7, old, nil, nil}}, [][]int{{4}, {5}, {6}, {}}},
+		"nothing before the goal existed":                        {10, []week{{3, jan(11), nil, nil}}, [][]int{{}}},
 		"every day":                                              {4, []week{{7, old, nil, nil}}, [][]int{{4, 5, 6, 7, 8, 9, 10}}},
 		"not today moves to a free day":                          {4, []week{{3, old, nil, []time.Time{jan(4)}}}, [][]int{{5, 6, 8}}},
 		"a missed step moves too":                                {5, []week{{3, old, nil, nil}}, [][]int{{5, 6, 8}}},

@@ -3,7 +3,8 @@ import { Banner } from './Banner'
 
 const PARTS: [Text, Text[]][] = [
   ['What Dimmer saves', [
-    'Your goals, steps, to-dos, check-ins and photos, your time zone, your language and the time of your reminder. No name, email or phone number.',
+    'Your goals, steps, to-dos, check-ins, sentences and photos, and your time zone, language and reminder time. No name, email or phone number.',
+    'With reminders on: the address your browser gave for them, and which reminders were sent and answered.',
     'Photos are made smaller on your phone first. The place where they were taken is removed before they are sent.',
     'One cookie keeps you signed in. There are no ads and no trackers.',
     'The server keeps technical logs for a short time. They can include your IP address.',
@@ -13,6 +14,7 @@ const PARTS: [Text, Text[]][] = [
     'Anyone who has your restore link can open your board.',
   ]],
   ['What goes to other companies', [
+    'Everything you send can pass through a company that protects the server, such as Cloudflare. Backups can be kept with a storage company.',
     'Reminders travel through the notification service of your browser, such as Google, Apple or Mozilla. Their text is encrypted on the way.',
     'If this Dimmer has AI, the name of a goal, its date and times a week go to Claude, made by Anthropic. That only happens when you tap the button for it.',
   ]],

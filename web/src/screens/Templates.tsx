@@ -13,7 +13,7 @@ import { Photo } from './Photo'
 const PER_WEEK = 3
 
 /** The first screen of a new board: tap what you want, and Dimmer writes the steps. */
-export function Templates({ onOwn, onSaved }: { onOwn: () => void; onSaved: () => Promise<void> }) {
+export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; onOwn: () => void; onSaved: () => Promise<void> }) {
   const [picked, setPicked] = useState<Topic[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -25,6 +25,7 @@ export function Templates({ onOwn, onSaved }: { onOwn: () => void; onSaved: () =
 
   async function start() {
     if (busy) return
+    onStart()
     setBusy(true)
     setError('')
     try {

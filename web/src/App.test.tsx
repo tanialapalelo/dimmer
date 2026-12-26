@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from './App'
@@ -44,7 +44,6 @@ describe('joining', () => {
     const calls = fakeServer({
       'GET /api/me': () => (joined ? me : { status: 401, body: { message: 'x' } }),
       'GET /api/goals': { body: [] },
-      'PUT /api/language': {},
       'POST /api/join': () => { joined = true; return { body: { restore: 'x' } } },
     })
     render(<App />)
@@ -54,7 +53,7 @@ describe('joining', () => {
     expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#x`)
     await user.click(screen.getByRole('button', { name: 'I saved it, go on' }))
     expect(await screen.findByRole('heading', { name: /What do you want in 20/ })).toBeVisible()
-    expect(calls.find((c) => c.route === 'POST /api/join')!.body).toEqual({ code: 'our-invite-code', timezone: zone })
+    expect(calls.find((c) => c.route === 'POST /api/join')!.body).toEqual({ code: 'our-invite-code', timezone: zone, language: 'en' })
   })
 
   it('shows why a code was refused', async () => {
@@ -112,6 +111,37 @@ describe('first goals', () => {
     const made = calls.filter((c) => c.route === 'POST /api/goals').map((c) => c.body as { title: string; topic: string; stepLow: string })
     expect(made).toHaveLength(2)
     expect(made[0]).toMatchObject({ title: 'Save money', topic: 'money', stepLow: 'Look at my balance', perWeek: 3 })
+  })
+
+  it('keeps the other picks when the connection drops halfway', async () => {
+    let list: unknown[] = []
+    fakeServer({
+      'GET /api/me': me, 'GET /api/goals': () => ({ body: list }), 'PUT /api/goals/money/pieces': {},
+      'POST /api/goals': (body) => {
+        const { topic, title } = body as { topic: string; title: string }
+        if (topic !== 'money') return { status: 500, body: { message: 'Something went wrong on our side. Try again.' } }
+        list = [goal(topic, title)]
+        return { status: 201, body: list[0] }
+      },
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Save money' }))
+    await user.click(screen.getByRole('button', { name: 'Read more books' }))
+    await user.click(screen.getByRole('button', { name: 'Start with 2 goals' }))
+    await screen.findByRole('alert')
+    fireEvent(document, new Event('visibilitychange')) // back from the wifi settings
+    await new Promise((done) => setTimeout(done, 50))
+    expect(screen.getByRole('button', { name: 'Start with 2 goals' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Read more books' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('reaches Settings without a goal', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    expect(await screen.findByRole('button', { name: 'Delete my account' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('button', { name: 'Save money' })).toBeVisible()
   })
 
   it('stops at three', async () => {
@@ -897,7 +927,7 @@ describe('settings', () => {
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
     await user.click(screen.getByRole('button', { name: 'Morning, 07:00' }))
     expect(await screen.findByText('Your daily step comes at 07:00.')).toBeVisible()
-    expect(calls).toContainEqual({ route: 'PUT /api/preferences', body: { remindAt: '07:00', boardLines: ['Small steps count.', '', ''] } })
+    expect(calls).toContainEqual({ route: 'PUT /api/preferences', body: { remindAt: '07:00', boardLines: ['Small steps count.'] } })
     await user.type(screen.getByLabelText('Sentence 2'), 'Calm.')
     await user.click(screen.getByRole('button', { name: 'Save sentences' }))
     await waitFor(() => expect(calls).toContainEqual({ route: 'PUT /api/preferences', body: { remindAt: expect.any(String), boardLines: ['Small steps count.', 'Calm.', ''] } }))
@@ -923,6 +953,28 @@ describe('settings', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, sign out' }))
     expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
     expect(off).toHaveBeenCalled()
+    expect(localStorage.getItem('dimmer-board-4')).toBeNull()
+  })
+
+  it('stays signed out when the old board arrives late', async () => {
+    let answer: (() => void) | undefined
+    let slow = false
+    vi.spyOn(push, 'disableReminders').mockResolvedValue()
+    fakeServer({ 'GET /api/me': me, 'POST /api/sign-out': {}, 'GET /api/goals': () => {
+      const reply = { body: [goal('a', 'Job')] }
+      return slow ? new Promise<typeof reply>((done) => { answer = () => done(reply) }) : reply
+    } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    slow = true
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(answer).toBeDefined())
+    await user.click(screen.getByRole('button', { name: 'Sign out on this phone' }))
+    await user.click(screen.getByRole('button', { name: 'Yes, sign out' }))
+    await screen.findByLabelText('Invite code or restore link')
+    answer!()
+    await new Promise((done) => setTimeout(done, 50))
+    expect(screen.getByLabelText('Invite code or restore link')).toBeVisible()
     expect(localStorage.getItem('dimmer-board-4')).toBeNull()
   })
 

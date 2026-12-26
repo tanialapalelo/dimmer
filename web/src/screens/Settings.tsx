@@ -15,7 +15,7 @@ const TIMES = [['07:00', 'Morning'], ['12:00', 'Midday'], ['19:30', 'Evening'], 
 export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise<void>; onLeft: () => void }) {
   const { pushKey } = me
   const [time, setTime] = useState(me.remindAt)
-  const [lines, setLines] = useState(() => [0, 1, 2].map((i) => fromServer(me.boardLines[i] ?? '')))
+  const [typed, setTyped] = useState<Record<number, string>>({}) // sentences changed here; the others stay as saved
   const [link, setLink] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -55,13 +55,13 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
     onLeft()
     return ''
   })
-  const savePreferences = (remindAt: string, done: string) => run(async () => {
+  const savePreferences = (remindAt: string, lines: string[], done: string) => run(async () => {
     if (!remindAt) return t('Pick a time.')
     await api.setPreferences(remindAt, lines)
     await reload()
     return done
   })
-  const pickTime = (value: string) => { setTime(value); void savePreferences(value, t('Your daily step comes at {time}.', { time: value })) }
+  const pickTime = (value: string) => { setTime(value); void savePreferences(value, me.boardLines, t('Your daily step comes at {time}.', { time: value })) }
 
   const test = () => run(async () => {
     try {
@@ -98,8 +98,8 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
       <section className="stack">
         <h2>{t('Sentences on your board')}</h2>
         <p>{t('These join the sentences of your goals.')}</p>
-        {lines.map((line, i) => <input key={i} className="text" aria-label={t('Sentence {n}', { n: i + 1 })} maxLength={60} value={line} onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} />)}
-        <button className="secondary" onClick={() => void savePreferences(time || me.remindAt, t('Your board is updated.'))}>{t('Save sentences')}</button>
+        {[0, 1, 2].map((i) => <input key={i} className="text" aria-label={t('Sentence {n}', { n: i + 1 })} maxLength={60} value={typed[i] ?? fromServer(me.boardLines[i] ?? '')} onChange={(e) => setTyped({ ...typed, [i]: e.target.value })} />)}
+        <button className="secondary" onClick={() => void savePreferences(time || me.remindAt, [0, 1, 2].map((i) => typed[i] ?? me.boardLines[i] ?? ''), t('Your board is updated.')).then(() => setTyped({}))}>{t('Save sentences')}</button>
       </section>
       <InstallSettings />
       <section className="stack">

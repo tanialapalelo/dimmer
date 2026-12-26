@@ -48,7 +48,7 @@ async function openPage(event) {
   try {
     // Without a saved page, a slow answer is still better than none.
     response = await fetch(event.request, saved ? { signal: AbortSignal.timeout?.(5000) } : undefined)
-    if (response.status < 500) {
+    if (response.status < 500 && response.status !== 429) {
       event.waitUntil(keep(response.clone()))
       return response
     }
@@ -93,6 +93,8 @@ function show(message, renotify = false) {
 async function openApp(where = 'today') {
   const windows = await self.clients.matchAll({ type: 'window' })
   if (!windows[0]) return self.clients.openWindow(`/#${where}`)
+  // The privacy page and a restore link don't listen, so they make way.
+  if (new URL(windows[0].url).pathname !== '/') return (await windows[0].navigate(`/#${where}`))?.focus()
   windows[0].postMessage(where)
   return windows[0].focus()
 }

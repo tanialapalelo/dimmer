@@ -10,7 +10,8 @@ import (
 )
 
 // Plans cost money, so one person and everyone together have a limit for each
-// 24 hours. One person alone can never use up what is there for all.
+// 24 hours. Only someone who keeps
+// deleting the account and joining again could use up what is there for all.
 const (
 	PerPerson = 5
 	ForAll    = 60

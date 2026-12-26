@@ -54,6 +54,7 @@ type Deps struct {
 	// Each of these counts per person.
 	testLimit, requestLimit, changeLimit, photoLimit, exportLimit *ratelimit.Limiter
 	proxyWarning                                                  *sync.Once
+	exporting                                                     chan struct{}
 }
 
 const (
@@ -77,6 +78,7 @@ func New(d Deps) http.Handler {
 	d.photoLimit = ratelimit.New(40, time.Hour)
 	d.exportLimit = ratelimit.New(6, time.Hour)
 	d.proxyWarning = new(sync.Once)
+	d.exporting = make(chan struct{}, 1)
 
 	private := http.NewServeMux()
 	private.HandleFunc("GET /api/me", d.me)
@@ -177,6 +179,8 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "wrong_code", "That invite code isn't right.")
 	case errors.Is(err, account.ErrTooMany):
 		writeError(w, http.StatusTooManyRequests, "slow_down", "Too many tries. Wait 15 minutes and try again.")
+	case errors.Is(err, account.ErrJoins):
+		writeError(w, http.StatusTooManyRequests, "slow_down", "Many people just joined from this network. Try again in an hour.")
 	case errors.Is(err, account.ErrFull):
 		writeError(w, http.StatusForbidden, "full", "Dimmer has no room for more people right now.")
 	case errors.Is(err, account.ErrTimezone):

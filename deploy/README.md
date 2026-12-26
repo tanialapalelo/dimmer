@@ -41,10 +41,16 @@ every night, and set `BACKUP_REMOTE` so a copy leaves the server:
 is in it and removes it again. Do this after the first night, and now and then
 later.
 
-To really go back to a backup, stop the app, then:
+To really go back to a backup, put it into an empty database. Save the current
+state first, in case the backup is older than you thought:
 
 ```bash
-docker exec -i dimmer-live-db-1 pg_restore -U dimmer -d dimmer --clean --if-exists --exit-on-error < FILE
+deploy/backup.sh
+docker stop dimmer-live-app-1
+docker exec dimmer-live-db-1 dropdb -U dimmer dimmer
+docker exec dimmer-live-db-1 createdb -U dimmer dimmer
+docker exec -i dimmer-live-db-1 pg_restore -U dimmer -d dimmer --exit-on-error < FILE
+docker start dimmer-live-app-1
 ```
 
 ## Updating

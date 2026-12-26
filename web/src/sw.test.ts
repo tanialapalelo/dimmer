@@ -3,7 +3,7 @@ import source from '../public/sw.js?raw'
 type Handler = (event: unknown) => void
 
 /** Runs the real service worker file against a fake phone. */
-function phone(fetchReply: () => Promise<Response>) {
+function phone(fetchReply: () => Promise<Response>, windows: object[] = []) {
   const handlers: Record<string, Handler> = {}
   const shown: { title: string; options: { body: string; tag: string; renotify: boolean; data: { id: string }; actions: { action: string; title: string }[] } }[] = []
   const opened: string[] = []
@@ -12,7 +12,7 @@ function phone(fetchReply: () => Promise<Response>) {
     addEventListener: (type: string, h: Handler) => { handlers[type] = h },
     skipWaiting: () => {},
     registration: { showNotification: async (title: string, options: never) => { shown.push({ title, options }) } },
-    clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (url: string) => { opened.push(url) } },
+    clients: { claim: async () => {}, matchAll: async () => windows, openWindow: async (url: string) => { opened.push(url) } },
   }
   const fetch = async (url: string, init: { body: string; signal?: AbortSignal }) => {
     requests.push({ url, body: JSON.parse(init.body), signal: init.signal })
@@ -84,6 +84,14 @@ describe('service worker', () => {
     await p.push({ reminderId: 'r1', title: 'Your week: 4 steps', body: '', actions: [], open: 'review' })
     await p.fire('notificationclick', { action: '', notification: { data: p.shown[0]!.options.data, close: () => {} } })
     expect(p.opened).toEqual(['/#review'])
+  })
+
+  it('takes the privacy page to the app', async () => {
+    const went: string[] = []
+    const page = { url: 'https://dimmer.example/privacy', navigate: async (url: string) => { went.push(url); return page }, focus: async () => {} }
+    const p = phone(reply({}), [page])
+    await p.tap('')
+    expect(went).toEqual(['/#today'])
   })
 
   it('opens the app on a tap outside the buttons', async () => {

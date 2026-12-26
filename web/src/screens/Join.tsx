@@ -23,8 +23,7 @@ export function Join({ onJoined }: { onJoined: (restore?: string) => Promise<voi
         await api.restore(link)
         return await onJoined()
       }
-      const { restore } = await api.join(code.trim(), Intl.DateTimeFormat().resolvedOptions().timeZone)
-      await api.setLanguage(language()).catch(() => {}) // only the notifications need it
+      const { restore } = await api.join(code.trim(), Intl.DateTimeFormat().resolvedOptions().timeZone, language())
       await onJoined(restore)
     } catch (e) {
       setError(messageOf(e))

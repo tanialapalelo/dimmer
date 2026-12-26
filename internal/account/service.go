@@ -27,6 +27,7 @@ import (
 var (
 	ErrWrongCode = errors.New("account: wrong invite code")
 	ErrTooMany   = errors.New("account: too many attempts")
+	ErrJoins     = errors.New("account: too many new people from one address")
 	ErrNoSession = errors.New("account: no such session or link")
 	ErrTimezone  = errors.New("account: unknown time zone")
 	ErrBoard     = errors.New("account: unusable reminder time or board lines")
@@ -38,6 +39,10 @@ const SessionLife = 400 * 24 * time.Hour
 
 // MaxUsers keeps a leaked invite code from filling the disk with photos.
 const MaxUsers = 50
+
+// emptyLife is how long a board without goals takes a place. Someone who joined
+// twice, or never came back, doesn't keep a friend out for good.
+const emptyLife = 7 * 24 * time.Hour
 
 const (
 	attempts      = 10 // wrong ones, per address
@@ -81,7 +86,7 @@ func New(pool *pgxpool.Pool, inviteCode string, now func() time.Time) *Service {
 const joinLock = 727_364_203
 
 // Join creates a user and returns a session token and a restore token.
-func (s *Service) Join(ctx context.Context, address, code, timezone string) (session, restore string, err error) {
+func (s *Service) Join(ctx context.Context, address, code, timezone, language string) (session, restore string, err error) {
 	if s.wrong.Full(address, s.now()) {
 		return "", "", ErrTooMany
 	}
@@ -93,8 +98,11 @@ func (s *Service) Join(ctx context.Context, address, code, timezone string) (ses
 	if !ValidTimezone(timezone) {
 		return "", "", ErrTimezone
 	}
+	if !slices.Contains(Languages, language) {
+		return "", "", ErrBoard
+	}
 	if !s.joined.Allow(address, s.now()) {
-		return "", "", ErrTooMany
+		return "", "", ErrJoins
 	}
 	restore, restoreHash := newToken()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -103,8 +111,9 @@ func (s *Service) Join(ctx context.Context, address, code, timezone string) (ses
 			return err
 		}
 		var id string
-		if err := tx.QueryRow(ctx, "INSERT INTO users (restore_hash, timezone) SELECT $1, $2 WHERE (SELECT count(*) FROM users) < $3 RETURNING id",
-			restoreHash, timezone, MaxUsers).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO users (restore_hash, timezone, language) SELECT $1, $2, $3
+			WHERE (SELECT count(*) FROM users u WHERE u.created_at > $4 OR EXISTS (SELECT FROM goals g WHERE g.user_id = u.id)) < $5 RETURNING id`,
+			restoreHash, timezone, language, s.now().Add(-emptyLife), MaxUsers).Scan(&id); err != nil {
 			return err
 		}
 		session, err = s.newSession(ctx, tx, id)
