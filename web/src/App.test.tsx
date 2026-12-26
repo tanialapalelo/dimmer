@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from './App'
+import type { Piece } from './lib/api'
 import * as install from './lib/install'
 import * as photo from './lib/photo'
 import * as push from './lib/push'
@@ -239,17 +240,42 @@ describe('goal form', () => {
     await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/goals')?.body).toMatchObject({ start: 0, target: 24000000, unit: 'IDR' }))
   })
 
-  it('opens the part with the empty field instead of saving', async () => {
+  it('shows the plan without anything to open, and points at an empty field', async () => {
     const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
     render(<App />)
-    await fillGoal()
+    const title = await ownGoal()
+    expect(screen.queryByRole('button', { name: 'Save goal' })).toBeNull() // nothing to save yet
+    await user.type(title, 'Run a race')
+    expect(title).toHaveFocus()
+    expect(screen.getByLabelText('On a low energy day')).toBeVisible()
     await user.clear(screen.getByLabelText('On a low energy day'))
-    expect(screen.getByLabelText('On a low energy day')).not.toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Add a small step for low days.')
-    expect(screen.getByLabelText('On a low energy day')).toBeVisible()
     expect(screen.getByLabelText('On a low energy day')).toHaveFocus()
     expect(calls.some((c) => c.route.startsWith('POST'))).toBe(false)
+  })
+
+  it('edits the small steps like a list', async () => {
+    const piece = (id: string, title: string, pieces: Piece[] = []): Piece => ({ id, title, done: false, pieces })
+    const old = goal('A', 'A', { pieces: [piece('p', 'Plan', [piece('q', 'Pick a place')]), piece('r', 'Pay', [piece('s', 'Save')])] })
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [old] }, 'PUT /api/goals/A': { body: old }, 'PUT /api/goals/A/pieces': {} })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Edit A' }))
+    await user.type(screen.getByLabelText('Step 1 of part 1'), '{Enter}Pick the dates{Enter}{Enter}Go')
+    expect(screen.getByLabelText('Part 2')).toHaveValue('Go') // a second Enter starts a new part
+    await user.click(screen.getByRole('button', { name: 'Remove Pay' })) // with its steps
+    await user.click(screen.getByRole('button', { name: 'Add a part' }))
+    await user.paste('Pack\n- Bag\n\n- Shoes')
+    expect(screen.getByLabelText('Step 2 of part 3')).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Add a step' }))
+    await user.keyboard('{Backspace}')
+    expect(screen.getByLabelText('Step 2 of part 3')).toHaveFocus()
+    expect(calls.some((c) => c.route.startsWith('PUT'))).toBe(false) // Enter never saves the goal
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    await waitFor(() => expect(calls).toContainEqual({ route: 'PUT /api/goals/A/pieces', body: { pieces: [
+      { title: 'Plan', pieces: ['Pick a place', 'Pick the dates'] }, { title: 'Go', pieces: [] }, { title: 'Pack', pieces: ['Bag', 'Shoes'] },
+    ] } }))
   })
 
   it('keeps the typed goal when the photo cannot be read', async () => {
@@ -268,7 +294,6 @@ describe('goal form', () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
     render(<App />)
     await fillGoal()
-    await user.click(screen.getByText('Change the details'))
     await user.upload(screen.getByLabelText('Photo'), new File(['x'], 'me.jpg', { type: 'image/jpeg' }))
     expect(screen.getByRole('button', { name: 'Save goal' })).toBeDisabled()
     expect(screen.getByText('Preparing photo…')).toBeVisible()
@@ -322,7 +347,8 @@ describe('goal form', () => {
     await user.type(await ownGoal(), 'Jepang 24 juta')
     await user.click(screen.getByRole('button', { name: 'Plan it with AI' }))
     expect(await screen.findByText(/Here is a plan/)).toBeVisible()
-    expect(screen.getByRole('textbox', { name: /Break it into pieces/ })).toHaveValue('Make a budget\n- List the costs')
+    expect(screen.getByLabelText('Part 1')).toHaveValue('Make a budget')
+    expect(screen.getByLabelText('Step 1 of part 1')).toHaveValue('List the costs')
     expect(screen.getByLabelText('Goal number')).toHaveValue('24,000,000')
     expect(calls.some((c) => c.route === 'POST /api/goals')).toBe(false)
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
@@ -694,7 +720,7 @@ describe('board and goals', () => {
     const piece = { id: 'p', title: 'Part', done: true, pieces: [] }
     const calls = await open('Goals', [goal('A', 'A', { pieces: [piece] })], { 'PUT /api/goals/A': { body: goal('A', 'A') } })
     await user.click(screen.getByRole('button', { name: 'Edit A' }))
-    expect(screen.getByRole('textbox', { name: /Break it into pieces/ })).toHaveValue('Part')
+    expect(screen.getByLabelText('Part 1')).toHaveValue('Part')
     await user.type(screen.getByLabelText('Goal'), '!')
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     await waitFor(() => expect(calls.find((c) => c.route === 'PUT /api/goals/A')?.body).toMatchObject({ title: 'A!', stepLow: 'A low', line: 'A line' }))

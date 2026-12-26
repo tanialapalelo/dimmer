@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, api, exportAll, messageOf, type Me } from '../lib/api'
 import { disableReminders, renewReminders } from '../lib/push'
 import { saveFile } from '../lib/save'
@@ -21,6 +21,13 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
   const [error, setError] = useState('')
   const [asking, setAsking] = useState<'out' | 'delete'>()
   const [turns, setTurns] = useState(0) // looks again whether reminders are on
+
+  // The answer floats over the page, so it leaves by itself. A problem stays longer.
+  useEffect(() => {
+    if (!status && !error) return
+    const timer = setTimeout(() => { setStatus(''); setError('') }, error ? 12_000 : 6_000)
+    return () => clearTimeout(timer)
+  }, [status, error])
 
   async function run(action: () => Promise<string>) {
     setStatus('')
@@ -77,8 +84,12 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
   return (
     <>
     <Banner of="settings"><h1>{t('Settings')}</h1></Banner>
-    <div className="narrow stack settings">
-      <section className="stack">
+    <div className="settings">
+      <div className="told">
+        <p role="status">{status}</p>
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <section className="stack panel">
         <h2>{t('Reminders')}</h2>
         <Reminders key={turns} pushKey={pushKey}>
           <p>{t('Reminders are on for this phone.')}</p>
@@ -91,18 +102,18 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
         </div>
         <label className="field">{t('Another time')}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => { if (time && time !== me.remindAt) pickTime(time) }} /></label>
       </section>
-      <section className="stack">
+      <section className="stack panel">
         <h2>{t('Language')}</h2>
         <Language onPick={(code) => run(async () => { await api.setLanguage(code); await reload(); return '' })} />
       </section>
-      <section className="stack">
+      <section className="stack panel">
         <h2>{t('Sentences on your board')}</h2>
         <p>{t('These join the sentences of your goals.')}</p>
         {[0, 1, 2].map((i) => <input key={i} className="text" aria-label={t('Sentence {n}', { n: i + 1 })} maxLength={60} value={typed[i] ?? fromServer(me.boardLines[i] ?? '')} onChange={(e) => setTyped({ ...typed, [i]: e.target.value })} />)}
         <button className="secondary" onClick={() => void savePreferences(time || me.remindAt, [0, 1, 2].map((i) => typed[i] ?? me.boardLines[i] ?? ''), t('Your board is updated.')).then(() => setTyped({}))}>{t('Save sentences')}</button>
       </section>
       <InstallSettings />
-      <section className="stack">
+      <section className="stack panel">
         <h2>{t('Move to another phone')}</h2>
         <p>{t('A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one, but phones that already opened it stay signed in.')}</p>
         {link && <RestoreLink key={link} token={link} />}
@@ -110,13 +121,13 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
         <p>{t('Lost a phone, or shared the link by mistake? A phone without a connection keeps showing the last board until it goes online.')}</p>
         <button className="secondary" onClick={signOutOthers}>{t('Sign out other phones')}</button>
       </section>
-      <section className="stack">
+      <section className="stack panel">
         <h2>{t('Your data')}</h2>
         <p>{t('Download your goals, steps, check-ins and photos as one file.')}</p>
         <button className="secondary" onClick={download}>{t('Download everything')}</button>
         <a href="/privacy">{t('What Dimmer saves')}</a>
       </section>
-      <section className="stack">
+      <section className="stack panel">
         <h2>{t('Leave')}</h2>
         {asking !== 'out' && <button className="secondary" onClick={() => setAsking('out')}>{t('Sign out on this phone')}</button>}
         {asking === 'out' && (
@@ -135,8 +146,6 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
           </div>
         )}
       </section>
-      <p role="status">{status}</p>
-      {error && <p role="alert">{error}</p>}
     </div>
     </>
   )

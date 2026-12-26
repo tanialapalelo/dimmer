@@ -6,6 +6,7 @@ const PHOTOS = {
   today: ['sun', 'peony', 'latte', 'cove', 'page', 'night'],
   join: ['arch', 'peony', 'latte', 'night', 'wing', 'page'],
   goals: ['view', 'roses', 'desk', 'wing', 'rose', 'cocoa'],
+  form: ['view', 'roses', 'desk', 'wing', 'rose', 'cocoa'],
   review: ['window', 'satin', 'page', 'dusk', 'bouquet', 'view'],
   settings: ['shelf', 'peony', 'bed', 'arch', 'lily', 'latte'],
 }

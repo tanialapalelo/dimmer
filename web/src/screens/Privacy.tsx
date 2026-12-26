@@ -28,8 +28,8 @@ export function Privacy() {
   return (
     <main className="page">
       <Banner of="settings"><h1>{t('Privacy')}</h1></Banner>
-      <div className="narrow stack settings">
-        {PARTS.map(([title, texts]) => <section key={title} className="stack"><h2>{t(title)}</h2>{texts.map((text) => <p key={text}>{t(text)}</p>)}</section>)}
+      <div className="settings">
+        {PARTS.map(([title, texts]) => <section key={title} className="stack panel"><h2>{t(title)}</h2>{texts.map((text) => <p key={text}>{t(text)}</p>)}</section>)}
         <a className="secondary" href="/">{t('Back to Dimmer')}</a>
       </div>
     </main>

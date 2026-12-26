@@ -52,14 +52,14 @@ export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; on
       <Banner of="goals"><h1>{t('What do you want in {year}?', { year: boardYear() })}</h1></Banner>
       <div className="templates stack">
         <p>{t('Pick up to three. Dimmer writes the small steps, and you can change everything later.')}</p>
-        <ul>
+        <ul className="tiles">
           {TEMPLATES.map((topic) => {
             const idea = ideaFor({ title: '', topic })
             const on = picked.includes(topic)
             return (
               <li key={topic} style={tinted(idea.color)}>
                 <button aria-pressed={on} disabled={busy || created.includes(topic) || (full && !on)} onClick={() => toggle(topic)}>
-                  <Photo src={ready(idea.photos[0]!)} width="(min-width: 800px) 220px, 45vw" />
+                  <Photo src={ready(idea.photos[0]!)} width="(min-width: 800px) 280px, 45vw" />
                   <b>{idea.title}</b>
                   <i><Check /></i>
                 </button>
