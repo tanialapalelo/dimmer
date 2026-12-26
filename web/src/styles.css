@@ -116,12 +116,12 @@ nav button[aria-current] { background: var(--cream); color: var(--night); }
 .todos [data-done='true'] i { background: var(--cream); color: var(--night); }
 .todos [data-done='true'] .icon { opacity: 1; }
 .todos [data-done='true'] b { text-decoration: line-through; text-decoration-thickness: 1px; }
-.todos [data-done='true'] { opacity: 0.72; }
-.act { grid-column: 1; justify-self: start; min-height: 40px; margin: 0 0 8px 68px; padding: 0 16px; border: 1px solid var(--cream); border-radius: 20px; background: rgb(23 10 18 / 0.3); font-size: 17px; }
+.act { grid-column: 1; justify-self: start; min-height: 44px; margin: 0 0 8px 68px; padding: 0 16px; border: 1px solid var(--cream); border-radius: 22px; background: rgb(23 10 18 / 0.3); font-size: 17px; }
 .todos [role='alert'] { grid-column: 1 / -1; padding: 0 20px 12px; }
 .add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .add > input, .add > [role='alert'] { grid-column: 1 / -1; }
-select.text { appearance: none; }
+select.text { font: inherit; }
+.goal-form .all { display: contents; }
 .switch { display: grid; grid-template-columns: 1fr 1fr; background: var(--espresso); border: 1px solid var(--edge); border-radius: 26px; padding: 4px; }
 .switch button { min-height: 44px; border-radius: 22px; }
 .switch [aria-pressed='true'] { background: var(--cream); color: var(--night); }

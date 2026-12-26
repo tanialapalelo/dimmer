@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { ApiError, api, messageOf, photoUrl, stepCount, type Goal, type GoalInput } from '../lib/api'
 import { Banner } from './Banner'
 import { ideaFor, known } from '../lib/ideas'
-import { readOutline, writeOutline } from '../lib/outline'
+import { keepFinished, readOutline, writeOutline } from '../lib/outline'
 import { shrinkPhoto } from '../lib/photo'
 import { amount, boardYear, readNumber, written } from '../lib/progress'
 
@@ -62,7 +62,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
   function name(title: string) {
     const idea = ideaFor({ title })
     const fill = (key: Filled, text: string) => (goal || own[key] ? {} : { [key]: title.trim() ? text : '' })
-    setInput((old) => ({ ...old, title, topic: '', ...fill('line', idea.line), ...fill('stepLow', idea.low), ...fill('stepMedium', idea.medium), ...fill('stepFull', idea.full) }))
+    setInput((old) => ({ ...old, title, topic: goal || planned ? old.topic : '', ...fill('line', idea.line), ...fill('stepLow', idea.low), ...fill('stepMedium', idea.medium), ...fill('stepFull', idea.full) }))
     if (!goal && !ownOutline) setOutline(title.trim() && known({ title }) ? idea.pieces : '')
   }
   // AI only fills in the form. Nothing is saved until the person saves the goal.
@@ -75,7 +75,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
       const p = await api.plan({ title: input.title, deadline: input.deadline ?? '', perWeek: input.perWeek })
       setInput((old) => ({ ...old, topic: p.topic, stepLow: p.stepLow, stepMedium: p.stepMedium, stepFull: p.stepFull, ...(goal ? {} : { line: p.line, unit: p.unit }) }))
       setOwn({ line: true, stepLow: true, stepMedium: true, stepFull: true })
-      setOutline(writeOutline(p.pieces))
+      setOutline(writeOutline(keepFinished(goal?.pieces ?? [], p.pieces)))
       setOwnOutline(true)
       if (!goal) {
         setCounted(p.hasNumber)
@@ -160,6 +160,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     <>
     <Banner of="goals" names={input.title.trim() ? [...new Set([...ideaFor(input).photos, 'satin', 'dusk'])].slice(0, 6) : undefined}><h1>{heading}</h1></Banner>
     <form className="narrow stack goal-form" ref={form} onSubmit={submit} noValidate>
+      <fieldset className="stack all" disabled={planning}>{/* so an answer never replaces what was typed meanwhile */}
       <label className="field">{goal ? 'Goal' : 'What do you want?'}<input name="title" value={input.title} maxLength={80} placeholder="Save money, run 10K, read more" onChange={(e) => name(e.target.value)} /></label>
       {!goal && input.title.trim() && <p className="soft">Your first to-do: {readOutline(outline)[0]?.pieces[0] ?? readOutline(outline)[0]?.title ?? input.stepMedium}</p>}
       <label className="field">{goal ? 'By when' : 'By when?'}<input type="date" name="deadline" value={input.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} /></label>
@@ -175,7 +176,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
       {ai && (
         <section className="stack">
           <button type="button" className="secondary" disabled={planning || busy} onClick={() => void plan()}>{planning ? 'Making your plan…' : planned ? 'Make another plan' : 'Plan it with AI'}</button>
-          <p className="soft" role="status">{planning ? 'This can take half a minute.' : planned ? "Here is a plan. Change what doesn't fit, then save." : "It breaks your goal into small steps, and you check them first. The goal's name, date and times a week are sent to Claude, made by Anthropic."}</p>
+          <p className="soft" role="status">{planning ? 'This can take half a minute.' : planned ? `Here is a plan. ${goal ? 'Pieces you finished are kept. ' : ''}Change what doesn't fit, then save.` : "It breaks your goal into small steps, and you check them first. The goal's name, date and times a week are sent to Claude, made by Anthropic."}</p>
         </section>
       )}
 
@@ -217,6 +218,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
         <input type="file" accept="image/*" aria-label="Photo" onChange={choosePhoto} />
       </label>
       </details>
+      </fieldset>
 
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy || preparing || planning}>Save goal</button>

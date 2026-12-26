@@ -24,8 +24,8 @@ func TestTodosStayUntilTheyAreDone(t *testing.T) {
 		}
 		return list
 	}
-	b.must(b.s.AddTodo(ctx, b.u, goals.Todo{ID: todoID(1), Title: "  Buy shoes ", GoalID: &goal}))
-	b.must(b.s.AddTodo(ctx, b.u, goals.Todo{ID: todoID(1), Title: "Buy shoes", GoalID: &goal})) // tried again
+	b.must(b.s.AddTodo(ctx, b.u, goals.Todo{ID: todoID(1), Title: "  Buy socks "}))
+	b.must(b.s.AddTodo(ctx, b.u, goals.Todo{ID: todoID(1), Title: " Buy shoes ", GoalID: &goal})) // changed, then tried again
 	b.must(b.s.AddTodo(ctx, b.u, goals.Todo{ID: todoID(2), Title: "Call mom"}))
 	if l := todos(2); l[0].Title != "Buy shoes" || *l[0].GoalID != goal || l[1].GoalID != nil || l[0].Done {
 		t.Fatalf("got %+v", l)

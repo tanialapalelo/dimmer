@@ -64,7 +64,7 @@ func (s *Service) AddTodo(ctx context.Context, userID string, t Todo) error {
 			return ErrTooManyTodos
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO todos (id, user_id, goal_id, title, created_at) VALUES ($1, $2, $3::text::uuid, $4, $5)
-			ON CONFLICT (id) DO NOTHING`, id, userID, t.GoalID, title, s.now())
+			ON CONFLICT (id) DO UPDATE SET title = excluded.title, goal_id = excluded.goal_id WHERE todos.user_id = excluded.user_id`, id, userID, t.GoalID, title, s.now())
 		return err
 	}))
 }

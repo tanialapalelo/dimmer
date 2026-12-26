@@ -236,6 +236,19 @@ func TestPlan(t *testing.T) {
 	other, _ := join(t, srv)
 	other.want(200, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
 
+	// Everyone together: 60 a day.
+	for range 5 {
+		more, _ := join(t, srv)
+		for range 10 {
+			resp, _ := more.do("POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+			if resp.StatusCode != 200 && resp.StatusCode != 429 {
+				t.Fatalf("got %d", resp.StatusCode)
+			}
+		}
+	}
+	late, _ := join(t, srv)
+	late.want(429, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+
 	without, _ := join(t, newServerWith(t, nil))
 	without.want(404, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
 	if got := string(without.want(200, "GET", "/api/me", nil)); !strings.Contains(got, `"ai":false`) {

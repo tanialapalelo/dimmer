@@ -207,6 +207,26 @@ describe('goal form', () => {
     await waitFor(() => expect(calls).toContainEqual({ route: 'PUT /api/goals/a/pieces', body: { pieces: plan.pieces } }))
   })
 
+  it('keeps finished pieces and the topic when AI plans a goal again', async () => {
+    const small = (id: string, title: string, done: boolean) => ({ id, title, done, pieces: [] })
+    const old = goal('a', 'Jepang', { topic: 'travel', pieces: [{ id: 'p', title: 'Papers', done: false, pieces: [small('q', 'Get a passport', true), small('r', 'Get a visa', false)] }] })
+    let answer: (body: unknown) => void = () => {}
+    const calls = fakeServer({ 'GET /api/me': { body: { ...me.body, ai: true } }, 'GET /api/goals': { body: [old] }, 'PUT /api/goals/a': { body: old }, 'PUT /api/goals/a/pieces': {} })
+    const others = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url === '/api/plan' ? new Promise((done) => { answer = (body) => done(new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } })) }) : others(url, init)))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: /Edit/ }))
+    await user.type(screen.getByLabelText('Goal'), '!')
+    await user.click(screen.getByRole('button', { name: 'Plan it with AI' }))
+    expect(screen.getByLabelText('Goal')).toBeDisabled()
+    answer({ topic: 'travel', line: 'x', stepLow: 'l', stepMedium: 'm', stepFull: 'f', hasNumber: false, start: 0, target: 0, unit: '', pieces: [{ title: 'Trip', pieces: ['Choose the month', 'Book'] }] })
+    expect(await screen.findByText(/Pieces you finished are kept/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    await waitFor(() => expect(calls).toContainEqual({ route: 'PUT /api/goals/a/pieces', body: { pieces: [{ title: 'Papers', pieces: ['Get a passport'] }, { title: 'Trip', pieces: ['Choose the month', 'Book'] }] } }))
+    expect(calls.find((c) => c.route === 'PUT /api/goals/a')?.body).toMatchObject({ topic: 'travel' })
+  })
+
   it('keeps what was typed when AI has no plan, and hides AI where it is off', async () => {
     fakeServer({ 'GET /api/me': { body: { ...me.body, ai: true } }, 'GET /api/goals': { body: [] }, 'POST /api/plan': { status: 502, body: { message: 'No plan right now.' } } })
     const first = render(<App />)
@@ -418,7 +438,7 @@ describe('today', () => {
     render(<App />)
     await screen.findByText('A medium')
     const answers: ((goals: unknown) => void)[] = []
-    vi.stubGlobal('fetch', (_: string, init: RequestInit) => (init.method === 'POST'
+    vi.stubGlobal('fetch', (path: string, init: RequestInit) => (path === '/api/todos' ? Promise.resolve(new Response('[]')) : init.method === 'POST'
       ? Promise.resolve(new Response(null, { status: 204 }))
       : new Promise((resolve) => { answers.push((goals) => resolve(new Response(JSON.stringify(goals)))) })))
     await user.click(tick('A'))
@@ -780,9 +800,11 @@ describe('without a connection', () => {
       await screen.findByText(/, 3 steps so far$/)
       expect(screen.getByRole('heading', { name: 'Tuesday' })).toBeVisible()
       done = false
+      await user.click(screen.getByRole('switch', { name: /^Low energy/ }))
       await vi.advanceTimersByTimeAsync(40_000)
-      expect(await screen.findByText('Job medium')).toBeVisible()
-      expect(screen.getByRole('heading', { name: 'Wednesday' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: 'Wednesday' })).toBeVisible()
+      expect(screen.getByRole('switch', { name: /^Low energy/ })).not.toBeChecked() // a low day ends too
+      expect(screen.getByText('Job medium')).toBeVisible()
     } finally {
       vi.useRealTimers()
     }

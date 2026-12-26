@@ -70,10 +70,10 @@ export function App() {
 
   const reload = useCallback(async () => {
     const turn = ++latest.current
-    const goals = await api.goals()
+    const [goals, todos] = await Promise.all([api.goals(), api.todos()])
     if (turn < shown.current) return
     shown.current = turn
-    setState((old) => (old.name === 'in' ? { ...old, goals, date: today(), link: undefined } : old))
+    setState((old) => (old.name === 'in' ? { ...old, goals, todos, date: today(), link: undefined } : old))
   }, [])
 
   // The server has saved this change, so show it now; loading the goals again may be slow or fail.
@@ -173,7 +173,7 @@ export function App() {
       <main className="page">
         {tab !== 'Settings' && <button className="gear" aria-label="Settings" onClick={() => go('Settings')}><Gear /></button>}
         {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
-        {tab === 'Today' && <Today goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
+        {tab === 'Today' && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
         {tab === 'Board' && <Board goals={goals} lines={me.boardLines} onOpen={(id) => go('Goals', { open: id })} />}
         {tab === 'Goals' && !goal.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={goal.open} editId={goal.edit} reload={reload} onSwitch={switchTo} />}
         {tab === 'Goals' && goal.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go('Goals', { edit: id })} />}

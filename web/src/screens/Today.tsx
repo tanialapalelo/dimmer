@@ -78,7 +78,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
           <p className="soft">{noPlan ? `Your plan for this week ${checking ? 'is on its way.' : 'comes when you are online.'}` : 'No goal is planned today. Rest, or add something small.'}</p>
         )}
         {all > 0 && <ul className="todos" aria-label="To do today">{planned.map(step)}{todos.map(todo)}</ul>}
-        <AddTodo goals={goals} disabled={checking} onAdded={(t) => onTodos((old) => [...old, t])} />
+        <AddTodo goals={goals} disabled={checking} onAdded={(t) => onTodos((old) => [...old.filter((o) => o.id !== t.id), t])} />
         {others.length > 0 && (
           <section>
             <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>Do something extra</button>

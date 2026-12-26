@@ -1,4 +1,4 @@
-import type { PieceInput } from './api'
+import type { Piece, PieceInput } from './api'
 
 /** Reads pieces from plain text: one per line, and smaller ones start with a dash. */
 export function readOutline(text: string): PieceInput[] {
@@ -16,3 +16,16 @@ export function readOutline(text: string): PieceInput[] {
 
 export const writeOutline = (pieces: PieceInput[]) =>
   pieces.map((p) => [p.title, ...p.pieces.map((s) => `- ${s}`)].join('\n')).join('\n')
+
+/** A new plan behind the pieces that are finished already, so their work is never lost. */
+export function keepFinished(old: Piece[], plan: PieceInput[]): PieceInput[] {
+  const kept = old
+    .filter((p) => p.done || p.pieces.some((s) => s.done))
+    .map((p) => ({ title: p.title, pieces: p.pieces.filter((s) => s.done).map((s) => s.title) }))
+  for (const p of plan) {
+    const same = kept.find((k) => k.title === p.title)
+    if (same) same.pieces.push(...p.pieces.filter((s) => !same.pieces.includes(s)))
+    else kept.push({ title: p.title, pieces: [...p.pieces] })
+  }
+  return kept
+}
