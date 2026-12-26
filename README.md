@@ -2,11 +2,21 @@
 
 A vision board that sends you one small step a day, sized to your energy.
 
-Add your goals, write a low, medium and full-energy step for each, and choose
-the days. Once a day Dimmer sends one step from your first three goals. Tap
-**Done**, or **Low energy** to get the smaller one. A goal's photo is grey until
-today's step is done, and every finished step fills its day in your photo
-calendar. The low step counts as much as the full one.
+- **Board**: photos from edge to edge with a sentence for every goal. Dimmer
+  picks photos that fit; your own are toned to match.
+- **Today**: the steps planned for today, for low, medium or full energy. Tap
+  one when it is done, or move it with "Not today".
+- **Goals**: a big goal broken down to the smallest piece. A number is split
+  into quarters, months and weeks. The next open piece becomes today's step.
+- **Review**: per week, month, quarter or year, whether each goal came closer,
+  stood still or moved further away, and whether the important ones came first.
+
+You choose one time and how often a week; Dimmer picks the days for your first
+three goals and sends one step a day, with **Done** and **Low energy** on the
+notification. The low step counts as much as the full one. It is a web app you
+can install, and the board opens without a connection.
+
+The photos in `web/src/photos` come from Unsplash, under the Unsplash License.
 
 ## Development
 

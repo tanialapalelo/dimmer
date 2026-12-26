@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { api, messageOf, stepCount, type Goal, type History } from '../lib/api'
-import { addMonths, dateOf, dayName, daysOf, monthName, monthOf } from '../lib/month'
-import { Back, Forward } from './Icons'
-import { Thumb } from './Thumb'
+import { dateOf, dayName, daysOf, monthName, monthOf } from '../lib/month'
+import { pictureOf, picturesOf } from '../lib/photos'
 
 const PER_DAY = 4 // more photos than this are too small to recognize
 
 /** A month where every finished step fills its day with the goal's photo. */
-export function Calendar({ goals }: { goals: Goal[] }) {
+export function Calendar({ goals, month: asked }: { goals: Goal[]; month?: string }) {
   const now = new Date()
-  const [month, setMonth] = useState(() => monthOf(now))
+  const month = asked ?? monthOf(now)
   const [loaded, setLoaded] = useState<History & { month: string }>()
   const [error, setError] = useState('')
   const [tries, setTries] = useState(0)
@@ -34,17 +33,11 @@ export function Calendar({ goals }: { goals: Goal[] }) {
     steps++
   }
   const { days, empty } = daysOf(month)
-  // Not really disabled, which would take the focus away from someone using a keyboard.
-  const canGoBack = history?.earlier === true
-  const canGoOn = month < monthOf(now)
+  const pictures = picturesOf(goals)
 
   return (
     <section className="calendar" aria-busy={!history && !error}>
-      <header>
-        <h1 aria-live="polite">{monthName(month)}</h1>
-        <button aria-label="Previous month" aria-disabled={!canGoBack} onClick={() => { if (canGoBack) setMonth(addMonths(month, -1)) }}><Back /></button>
-        <button aria-label="Next month" aria-disabled={!canGoOn} onClick={() => { if (canGoOn) setMonth(addMonths(month, 1)) }}><Forward /></button>
-      </header>
+      <h2>{monthName(month)}</h2>
       {!history && error
         ? <div className="notice stack"><p role="alert">{error}</p><button className="secondary" onClick={() => setTries(tries + 1)}>Try again</button></div>
         : <p className="soft">{history ? stepCount(steps) : ' '}</p>}
@@ -56,7 +49,7 @@ export function Calendar({ goals }: { goals: Goal[] }) {
             <li key={i} aria-current={dateOf(day) === dateOf(now) ? 'date' : undefined} data-photos={Math.min(done.length, PER_DAY)}
               style={i === 0 ? { gridColumnStart: empty + 1 } : undefined}>
               {done.length === 0 ? i + 1 : <span className="sr-only">{dayName(day)}: {done.map((g) => g.title).join(', ')}</span>}
-              {done.slice(0, PER_DAY).map((g) => <Thumb key={g.id} goal={g} />)}
+              {done.slice(0, PER_DAY).map((g) => <img key={g.id} src={pictureOf(g, pictures)} alt="" />)}
             </li>
           )
         })}

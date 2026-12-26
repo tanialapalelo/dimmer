@@ -2,12 +2,28 @@ export type Level = 'low' | 'medium' | 'full'
 
 export interface GoalInput {
   title: string
-  why: string
+  why: string // may be empty
+  line: string // the sentence on the board; may be empty
   stepLow: string
   stepMedium: string
   stepFull: string
-  days: number[] // 1 = Monday ... 7 = Sunday
-  remindAt: string // "19:30"
+  perWeek: number
+  deadline: string | null // "2027-12-31"
+  start: number | null // where a goal with a number began
+  target: number | null
+  unit: string
+}
+
+export interface Piece {
+  id: string
+  title: string
+  done: boolean
+  pieces: Piece[]
+}
+
+export interface PieceInput {
+  title: string
+  pieces: string[]
 }
 
 export interface Goal extends GoalInput {
@@ -15,12 +31,46 @@ export interface Goal extends GoalInput {
   steps: number
   doneToday: boolean
   photoVersion: number // 0 without a photo
+  started: string // the day the goal was made
+  value: number | null // the latest number
+  checkedIn: string | null // the day of the latest check-in
+  pieces: Piece[]
+  next: Piece | null // the piece to work on now
+  week: { date: string; done: boolean }[] // finished and planned days, this week only
 }
 
 export interface Me {
   timezone: string
   pushKey: string
+  remindAt: string // "19:30"
+  boardLines: string[]
 }
+
+export type Period = 'week' | 'month' | 'quarter' | 'year'
+
+export interface GoalReview {
+  goalId: string
+  verdict: 'closer' | 'still' | 'further' | 'unknown'
+  before: number | null // 0 to 1 of the way
+  after: number | null
+  expected: number | null // where an even pace would be
+  pace: 'ahead' | 'on' | 'behind' | ''
+  value: number | null
+  change: number | null
+  done: number
+  planned: number
+}
+
+export interface Review {
+  from: string
+  to: string
+  earlier: boolean
+  later: boolean
+  goals: GoalReview[]
+  advice: { goalId: string; otherId: string } | null
+}
+
+export type CheckIn = { goalId: string; value: number } | { goalId: string; feeling: -1 | 0 | 1 }
 
 /** One month of finished steps. */
 export interface History {
@@ -28,7 +78,7 @@ export interface History {
   earlier: boolean // whether any month before this one has steps
 }
 
-/** How many goals, from the top, send reminders. */
+/** How many goals, from the top, get days in the week. The rest wait. */
 export const ACTIVE = 3
 
 /** An error whose message can be shown as it is. */
@@ -65,12 +115,18 @@ export const api = {
   signOutOthers: () => call<{ restore: string }>('POST', '/api/sign-out-others'),
   setTimezone: (timezone: string) => call('PUT', '/api/timezone', { timezone }),
   goals: () => call<Goal[]>('GET', '/api/goals'),
-  createGoal: (input: GoalInput) => call<Goal>('POST', '/api/goals', input),
+  createGoal: (input: GoalInput & { key: string }) => call<Goal>('POST', '/api/goals', input),
   updateGoal: (id: string, input: GoalInput) => call<Goal>('PUT', `/api/goals/${id}`, input),
   deleteGoal: (id: string) => call('DELETE', `/api/goals/${id}`),
   reorder: (ids: string[]) => call('PUT', '/api/goals/order', { ids }),
   setPhoto: (id: string, photo: Blob) => call('PUT', `/api/goals/${id}/photo`, photo),
-  markDone: (id: string, level: Level) => call('POST', `/api/goals/${id}/done`, { level }),
+  markDone: (id: string, level: Level, pieceId?: string) => call('POST', `/api/goals/${id}/done`, { level, pieceId }),
+  notToday: (id: string) => call('POST', `/api/goals/${id}/not-today`),
+  setPieces: (id: string, pieces: PieceInput[]) => call('PUT', `/api/goals/${id}/pieces`, { pieces }),
+  tickPiece: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/pieces/${id}/done`),
+  checkIn: (items: CheckIn[]) => call('POST', '/api/checkins', { items }),
+  review: (period: Period, at: string) => call<Review>('GET', `/api/review?period=${period}${at && `&at=${at}`}`),
+  setPreferences: (remindAt: string, boardLines: string[]) => call('PUT', '/api/preferences', { remindAt, boardLines }),
   undoDone: (id: string) => call('DELETE', `/api/goals/${id}/done`),
   history: (month: string) => call<History>('GET', `/api/steps?month=${month}`),
   subscribe: (subscription: PushSubscriptionJSON) => call('POST', '/api/push-subscriptions', subscription),
@@ -78,6 +134,7 @@ export const api = {
 }
 
 export const photoUrl = (goal: Goal) => `/api/goals/${goal.id}/photo?v=${goal.photoVersion}`
-export const stepFor = (goal: Goal, level: Level) => ({ low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull })[level]
+/** On a day with enough energy the next piece comes first, like in the notification. */
+export const stepFor = (goal: Goal, level: Level) => (level !== 'low' && goal.next ? goal.next.title : { low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull }[level])
 export const stepCount = (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.')

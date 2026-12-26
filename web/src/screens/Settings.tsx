@@ -1,10 +1,16 @@
 import { useState } from 'react'
-import { ApiError, api, messageOf } from '../lib/api'
+import { ApiError, api, messageOf, type Me } from '../lib/api'
 import { renewReminders } from '../lib/push'
+import { Banner } from './Banner'
 import { InstallSettings } from './InstallApp'
 import { Reminders } from './Reminders'
 
-export function Settings({ pushKey }: { pushKey: string }) {
+const TIMES = [['07:00', 'Morning'], ['12:00', 'Midday'], ['19:30', 'Evening'], ['21:00', 'Night']] as const
+
+export function Settings({ me, reload }: { me: Me; reload: () => Promise<void> }) {
+  const { pushKey } = me
+  const [time, setTime] = useState(me.remindAt)
+  const [lines, setLines] = useState(() => [0, 1, 2].map((i) => me.boardLines[i] ?? ''))
   const [link, setLink] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -37,6 +43,14 @@ export function Settings({ pushKey }: { pushKey: string }) {
       return 'Select the link above and copy it.'
     }
   })
+  const savePreferences = (remindAt: string, done: string) => run(async () => {
+    if (!remindAt) return 'Pick a time.'
+    await api.setPreferences(remindAt, lines)
+    await reload()
+    return done
+  })
+  const pickTime = (value: string) => { setTime(value); void savePreferences(value, `Your daily step comes at ${value}.`) }
+
   const test = () => run(async () => {
     try {
       await api.testPush()
@@ -49,14 +63,26 @@ export function Settings({ pushKey }: { pushKey: string }) {
   })
 
   return (
+    <>
+    <Banner of="settings"><h1>Settings</h1></Banner>
     <div className="narrow stack settings">
-      <h1>Settings</h1>
       <section className="stack">
         <h2>Reminders</h2>
         <Reminders pushKey={pushKey}>
           <p>Reminders are on for this phone.</p>
           <button className="secondary" onClick={test}>Send a test notification</button>
         </Reminders>
+        <p>One time for everything. Dimmer picks the days and the step, by your priorities.</p>
+        <div className="row" role="group" aria-label="Time of the daily step">
+          {TIMES.map(([value, name]) => <button key={value} className="word" aria-pressed={time === value} onClick={() => pickTime(value)}>{name}, {value}</button>)}
+        </div>
+        <label className="field">Another time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => { if (time && time !== me.remindAt) pickTime(time) }} /></label>
+      </section>
+      <section className="stack">
+        <h2>Sentences on your board</h2>
+        <p>These join the sentences of your goals.</p>
+        {lines.map((line, i) => <input key={i} className="text" aria-label={`Sentence ${i + 1}`} maxLength={60} value={line} onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} />)}
+        <button className="secondary" onClick={() => void savePreferences(time || me.remindAt, 'Your board is updated.')}>Save sentences</button>
       </section>
       <InstallSettings />
       <section className="stack">
@@ -75,5 +101,6 @@ export function Settings({ pushKey }: { pushKey: string }) {
       <p role="status">{status}</p>
       {error && <p role="alert">{error}</p>}
     </div>
+    </>
   )
 }

@@ -1,0 +1,95 @@
+import { goal } from '../test/server'
+import { ideaFor } from './ideas'
+import { readOutline, writeOutline } from './outline'
+import { matchBoard } from './photo'
+import { fillBoard, picturesOf, ready } from './photos'
+import { boardYear, checkInDue, dueDates, progressOf, readNumber, rungs, written } from './progress'
+
+const piece = (title: string, done = false, pieces: ReturnType<typeof goal>['pieces'] = []) => ({ id: title, title, done, pieces })
+
+describe('breaking a goal down', () => {
+  const save = goal('a', 'Save', { start: 0, target: 1200, value: 100, deadline: '2027-12-31' })
+
+  it('splits a number from where it stands now', () => {
+    const steps = rungs(save, new Date(2027, 1, 10, 20)) // a Wednesday
+    expect(steps.map((s) => [s.label, s.date])).toEqual([['The goal', '2027-12-31'], ['This quarter', '2027-03-31'], ['This month', '2027-02-28'], ['This week', '2027-02-14']])
+    expect(steps.map((s) => Math.round(s.value))).toEqual([1200, 266, 161, 114])
+  })
+
+  it('leaves out what adds nothing', () => {
+    expect(rungs(save, new Date(2027, 11, 30)).map((s) => s.label)).toEqual(['The goal'])
+    expect(rungs(save, new Date(2027, 11, 31))).toEqual([])
+    expect(rungs(goal('a', 'Read'))).toEqual([])
+  })
+
+  it('spreads the pieces until the deadline', () => {
+    expect(dueDates(goal('a', 'Run', { started: '2027-01-01', deadline: '2027-01-31', pieces: [piece('1'), piece('2'), piece('3')] }))).toEqual(['2027-01-11', '2027-01-21', '2027-01-31'])
+  })
+
+  it('counts only the smallest pieces, and goes down for a number that should', () => {
+    expect(progressOf(goal('a', 'Run', { pieces: [piece('1', false, [piece('x', true), piece('y')]), piece('2'), piece('3')] }))).toBe(0.25)
+    expect(progressOf(goal('a', 'Weight', { start: 70, target: 60, value: 67.5 }))).toBe(0.25)
+    expect(progressOf(goal('a', 'Calm'))).toBeUndefined()
+  })
+
+  it('reads numbers the Indonesian and the English way', () => {
+    expect(['5.000.000', '5,000,000', '5.000', '67.5', '67,5', '1.234,5', '1,234.5', '0.125', ' 24 000 ', '-3'].map(readNumber)).toEqual([5e6, 5e6, 5000, 67.5, 67.5, 1234.5, 1234.5, 0.125, 24000, -3])
+    expect(['', '5 juta', '1.2.3', '5e6', '1,23,456'].map(readNumber)).toEqual([undefined, undefined, undefined, undefined, undefined])
+    expect([24e6, 67.5, 0.25].map((n) => readNumber(written(n)))).toEqual([24e6, 67.5, 0.25])
+  })
+
+  it('reads and writes the outline', () => {
+    const text = 'Learn\n- One\n- Two\nRace'
+    expect(readOutline('\n- Learn\n  - One\n* Two\n\n -  \nRace ')).toEqual([{ title: 'Learn', pieces: ['One', 'Two'] }, { title: 'Race', pieces: [] }])
+    expect(writeOutline([piece('Learn', false, [piece('One'), piece('Two')]), piece('Race')])).toBe(text)
+  })
+
+  it('asks for a check-in after a week, but not about pieces', () => {
+    const now = new Date(2027, 0, 15)
+    expect(checkInDue([goal('a', 'A', { started: '2027-01-08' })], now)).toBe(true)
+    expect(checkInDue([goal('a', 'A', { started: '2027-01-01', checkedIn: '2027-01-09' })], now)).toBe(false)
+    expect(checkInDue([goal('a', 'A', { started: '2027-01-01', pieces: [piece('1')] })], now)).toBe(false)
+  })
+
+  it('shows the coming year from December on', () => {
+    expect([boardYear(new Date(2026, 11, 26)), boardYear(new Date(2027, 0, 1)), boardYear(new Date(2027, 10, 30))]).toEqual([2027, 2027, 2027])
+  })
+})
+
+describe('pictures', () => {
+  it('fit the words of a goal, in English and Indonesian', () => {
+    const first = (title: string) => ideaFor(title).photos[0]
+    expect(['Save 10 million', 'Nabung', 'Run 10K', 'Baca 12 buku', 'Liburan ke Jepang', 'Belajar coding', 'Eat healthy'].map(first)).toEqual(['bw', 'bw', 'sun', 'page', 'wing', 'latte', 'salad'])
+    expect(first('Brunch more')).toBe(first('Something else')) // no "run" inside "brunch"
+  })
+
+  it('differ between two goals about the same thing, and use her own photo', () => {
+    const pictures = picturesOf([goal('a', 'Run 5k'), goal('b', 'Run 10k', { photoVersion: 3 })])
+    expect(pictures.get('a')![0]).not.toBe(pictures.get('b')![0])
+    expect(pictures.get('b')).toContain('/api/goals/b/photo?v=3')
+  })
+
+  it('fill the board without gaps, and never put her own photo under words', () => {
+    const dark = Array.from({ length: 25 }, (_, i) => i % 4 === 0)
+    const all = fillBoard([goal('a', 'Run', { photoVersion: 1 })], dark)
+    expect(all.every(Boolean)).toBe(true)
+    expect(all.filter((src) => src === '/api/goals/a/photo?v=1')).toHaveLength(1)
+    expect(dark[all.indexOf('/api/goals/a/photo?v=1')]).toBe(false)
+    expect(new Set(all).size).toBe(25)
+    expect(ready('sun')).toBeTruthy()
+  })
+
+  it('brings photos to one brightness', () => {
+    const lightness = (from: number, to: number) => {
+      const data = new Uint8ClampedArray(4 * 400)
+      for (let i = 0; i < 400; i++) data.set([from + ((to - from) * i) / 400, from + ((to - from) * i) / 400, from + ((to - from) * i) / 400, 255], i * 4)
+      matchBoard(data)
+      return data.reduce((sum, n, i) => sum + (i % 4 === 3 ? 0 : n), 0) / 1200
+    }
+    const [dark, bright] = [lightness(0, 60), lightness(120, 255)]
+    expect(Math.abs(dark - bright)).toBeLessThan(20)
+    const flat = new Uint8ClampedArray([255, 255, 255, 255])
+    matchBoard(flat)
+    expect(flat[0]).toBeLessThan(230) // a white page doesn't shine
+  })
+})

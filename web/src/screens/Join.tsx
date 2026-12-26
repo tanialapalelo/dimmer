@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { api, messageOf } from '../lib/api'
 import { useInstall } from '../lib/install'
+import { Banner } from './Banner'
 
 export function Join({ onJoined }: { onJoined: () => Promise<void> }) {
   const iphone = useInstall() === 'iphone'
@@ -27,9 +28,9 @@ export function Join({ onJoined }: { onJoined: () => Promise<void> }) {
   }
 
   return (
-    <main className="page narrow">
-      <form className="stack" onSubmit={submit}>
-        <h1>Dimmer</h1>
+    <main className="page">
+      <Banner of="join"><h1>Dimmer</h1></Banner>
+      <form className="narrow stack" onSubmit={submit}>
         <p>One small step a day toward your goals, sized to your energy.</p>
         {iphone && <p className="notice">On iPhone, install Dimmer first: tap Share (it may be under the … button), then Add to Home Screen, and join from there. Reminders only work that way.</p>}
         <label className="field">

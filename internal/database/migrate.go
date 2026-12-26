@@ -19,7 +19,7 @@ import (
 // a change to the schema is always a new file.
 //
 //go:embed migrations/*.sql
-var migrationFiles embed.FS
+var Files embed.FS
 
 // advisoryLockID keeps two server processes from migrating at the same time.
 const advisoryLockID = 727_364_202
@@ -32,7 +32,7 @@ type migration struct {
 
 // Migrate applies every migration that has not run yet.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	migrations, err := loadMigrations(migrationFiles)
+	migrations, err := loadMigrations(Files)
 	if err != nil {
 		return err
 	}

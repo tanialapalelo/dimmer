@@ -1,0 +1,83 @@
+import type { Goal, Piece } from './api'
+import { dateOf } from './month'
+
+const DAY = 86_400_000
+const day = (date: string) => new Date(`${date}T00:00:00`)
+const daysBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.getTime()) / DAY)
+const plus = (from: Date, days: number) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + days)
+
+export const number = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 1 })
+/** For a field to change it in; readNumber understands it again. */
+export const written = (n: number | null) => n?.toLocaleString('en-GB', { maximumFractionDigits: 2 }) ?? ''
+
+/** Reads "5.000.000", "5,000,000", "67.5" and "67,5"; undefined for anything else. */
+export function readNumber(text: string): number | undefined {
+  const t = text.replace(/\s/g, '')
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replaceAll('.', '').replace(',', '.'))
+  if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replaceAll(',', ''))
+  return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : undefined
+}
+
+export const amount = (n: number, unit: string) => (unit ? `${number(n)} ${unit}` : number(n))
+/** Without the year when it is this one. */
+export const shortDate = (date: string) => day(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: day(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+export const longDate = (date: string) => day(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/** The pieces that can be ticked: the smallest ones. */
+export const smallest = (pieces: Piece[]): Piece[] => pieces.flatMap((p) => (p.pieces.length ? smallest(p.pieces) : [p]))
+
+/** 0 to 1 of the way there, or undefined when a goal has no number and no pieces. */
+export function progressOf(goal: Goal): number | undefined {
+  if (goal.target !== null && goal.start !== null) return ((goal.value ?? goal.start) - goal.start) / (goal.target - goal.start)
+  const all = smallest(goal.pieces)
+  return all.length ? all.filter((p) => p.done).length / all.length : undefined
+}
+
+export interface Rung { label: string; date: string; value: number }
+
+/** A number split into what to reach by the end of the quarter, the month and the week, from where it stands now. */
+export function rungs(goal: Goal, now = new Date()): Rung[] {
+  if (goal.target === null || goal.deadline === null) return []
+  const today = day(dateOf(now))
+  const end = day(goal.deadline)
+  const left = daysBetween(today, end)
+  if (left <= 0) return []
+  const value = goal.value ?? goal.start ?? 0
+  const target = goal.target
+  const quarter = Math.floor(now.getMonth() / 3) * 3 + 3
+  const ends: [string, Date][] = [
+    ['This quarter', new Date(now.getFullYear(), quarter, 0)],
+    ['This month', new Date(now.getFullYear(), now.getMonth() + 1, 0)],
+    ['This week', plus(today, 6 - ((today.getDay() + 6) % 7))],
+  ]
+  const result = [{ label: 'The goal', date: goal.deadline, value: target }]
+  let last = left
+  for (const [label, to] of ends) {
+    const days = daysBetween(today, to)
+    // Today's own end adds nothing, and neither does one that comes with or after the one above it.
+    if (days <= 0 || days >= last) continue
+    result.push({ label, date: dateOf(to), value: value + ((target - value) * days) / left })
+    last = days
+  }
+  return result
+}
+
+/** When each big piece should be done, spread evenly until the deadline. */
+export function dueDates(goal: Goal): string[] {
+  if (!goal.deadline) return []
+  const from = day(goal.started)
+  const total = daysBetween(from, day(goal.deadline))
+  return goal.pieces.map((_, i) => dateOf(plus(from, Math.round((total * (i + 1)) / goal.pieces.length))))
+}
+
+/** Goals that need a word from the person: a number, or how it feels. Pieces speak for themselves. */
+export const asksCheckIn = (goal: Goal) => goal.target !== null || goal.pieces.length === 0
+
+/** Whether a goal has waited a week for a check-in. */
+export function checkInDue(goals: Goal[], now = new Date()): boolean {
+  const today = day(dateOf(now))
+  return goals.some((g) => asksCheckIn(g) && daysBetween(day(g.checkedIn ?? g.started), today) >= 7)
+}
+
+/** The year on the board: from December on, the next one. */
+export const boardYear = (now = new Date()) => now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)

@@ -73,7 +73,7 @@ describe('service worker', () => {
   it('opens the app on a tap outside the buttons', async () => {
     const p = phone(reply({}))
     await p.tap('')
-    expect(p.opened).toEqual(['/'])
+    expect(p.opened).toEqual(['/#today'])
     expect(p.requests).toEqual([])
   })
 

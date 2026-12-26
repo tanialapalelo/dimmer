@@ -8,7 +8,7 @@ importers:
 
   .:
     dependencies:
-      '@fontsource-variable/hanken-grotesk':
+      '@fontsource-variable/eb-garamond':
         specifier: ^6.0.0
         version: 6.0.0
       react:
@@ -203,8 +203,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource-variable/hanken-grotesk@6.0.0':
-    resolution: {integrity: sha512-sVO95FnG5UXGia0PJbsV6Gcu5UDbvlSMWw9kBfS2QLZinXQUIdTikhVhK9xZMR7yU61C+nTSFd62bDMJvKbYQg==}
+  '@fontsource-variable/eb-garamond@6.0.0':
+    resolution: {integrity: sha512-LrUI1ByfMVH3iswgyj54seBR2LDfcsiTjVLn5y+/wHBUa1Kjxk+cxO2JDPLggs3DP0crkM4EZbIAk28DK2JmNA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1449,7 +1449,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource-variable/hanken-grotesk@6.0.0': {}
+  '@fontsource-variable/eb-garamond@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

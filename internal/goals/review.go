@@ -1,0 +1,324 @@
+package goals
+
+import (
+	"context"
+	"errors"
+	"math"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// CheckIn says where a goal stands today: Value for a goal with a number,
+// Feeling (-1 further, 0 the same, 1 closer) for any other.
+type CheckIn struct {
+	GoalID  string   `json:"goalId"`
+	Value   *float64 `json:"value"`
+	Feeling *int     `json:"feeling"`
+}
+
+// Review looks back on one week, month, quarter or year.
+type Review struct {
+	From    string       `json:"from"`
+	To      string       `json:"to"` // the last day
+	Earlier bool         `json:"earlier"`
+	Later   bool         `json:"later"` // whether a newer one exists
+	Goals   []GoalReview `json:"goals"` // in priority order
+	Advice  *Advice      `json:"advice"`
+}
+
+// GoalReview is one goal in a review.
+type GoalReview struct {
+	GoalID string `json:"goalId"`
+	// Verdict is "closer", "still", "further" or, without anything to go by, "unknown".
+	Verdict string `json:"verdict"`
+	// Before and After are 0 to 1 of the way, nil for a goal that can't be measured.
+	Before *float64 `json:"before"`
+	After  *float64 `json:"after"`
+	// Expected is how far an even pace would be by now, nil without a deadline.
+	Expected *float64 `json:"expected"`
+	Pace     string   `json:"pace"` // "ahead", "on", "behind" or ""
+	Value    *float64 `json:"value"`
+	Change   *float64 `json:"change"`  // of the value
+	Done     int      `json:"done"`    // steps
+	Planned  int      `json:"planned"` // steps this period should have had, 0 for a goal that waits its turn
+}
+
+// Advice points at a goal that gets less of its plan than one below it.
+type Advice struct {
+	GoalID  string `json:"goalId"`
+	OtherID string `json:"otherId"`
+}
+
+// Period returns the first and last day of the week, month, quarter or year around day.
+func Period(name string, day time.Time) (from, to time.Time, err error) {
+	y, m, _ := day.Date()
+	first := func(m time.Month) time.Time { return time.Date(y, m, 1, 0, 0, 0, 0, time.UTC) }
+	switch name {
+	case "week":
+		from = Monday(day)
+		return from, from.AddDate(0, 0, 6), nil
+	case "month":
+		return first(m), first(m+1).AddDate(0, 0, -1), nil
+	case "quarter":
+		q := (m-1)/3*3 + 1
+		return first(q), first(q+3).AddDate(0, 0, -1), nil
+	case "year":
+		return first(1), first(13).AddDate(0, 0, -1), nil
+	}
+	return from, to, &InvalidError{"period", "must be week, month, quarter or year"}
+}
+
+// CheckIn saves where goals stand today; a second one the same day replaces the first.
+func (s *Service) CheckIn(ctx context.Context, userID string, items []CheckIn) error {
+	if len(items) == 0 || len(items) > MaxGoals {
+		return &InvalidError{"items", "Fill in at least one goal."}
+	}
+	today, _, err := s.today(ctx, userID)
+	if err != nil {
+		return err
+	}
+	return wrap("check in", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, c := range items {
+			var hasNumber bool
+			err := tx.QueryRow(ctx, "SELECT target_value IS NOT NULL FROM goals WHERE user_id = $1 AND id::text = $2 FOR UPDATE", userID, c.GoalID).Scan(&hasNumber)
+			if err != nil {
+				return missing(err)
+			}
+			switch {
+			case hasNumber && (c.Value == nil || c.Feeling != nil || !validNumber(*c.Value)):
+				return &InvalidError{"value", "Fill in a number."}
+			case !hasNumber && (c.Value != nil || c.Feeling == nil || *c.Feeling < -1 || *c.Feeling > 1):
+				return &InvalidError{"feeling", "Pick closer, the same or further."}
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO checkins (goal_id, local_date, value, feeling) VALUES ($1::text::uuid, $2, $3, $4)
+				ON CONFLICT (goal_id, local_date) DO UPDATE SET value = excluded.value, feeling = excluded.feeling`, c.GoalID, today, c.Value, c.Feeling); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+type checkRow struct {
+	GoalID  string
+	Date    time.Time
+	Value   *float64
+	Feeling *int
+}
+
+type doneRow struct {
+	GoalID string
+	Count  int
+}
+
+type pieceDone struct {
+	GoalID string
+	On     *time.Time
+}
+
+// Review compares the start of a period with its end, or with today while it
+// still runs. at is a day in the period; empty means today.
+func (s *Service) Review(ctx context.Context, userID, period, at string) (Review, error) {
+	today, _, err := s.today(ctx, userID)
+	if err != nil {
+		return Review{}, err
+	}
+	day := today
+	if at != "" {
+		if day, err = time.Parse(time.DateOnly, at); err != nil || day.After(today) || day.Year() < 2000 {
+			return Review{}, &InvalidError{"at", "must be a day until today, like 2027-01-31"}
+		}
+	}
+	from, to, err := Period(period, day)
+	if err != nil {
+		return Review{}, err
+	}
+	until := to
+	if today.Before(to) {
+		until = today
+	}
+	list, err := s.List(ctx, userID)
+	if err != nil {
+		return Review{}, err
+	}
+	checks, err := collect[checkRow](ctx, s, `SELECT c.goal_id::text, c.local_date, c.value, c.feeling FROM checkins c JOIN goals g ON g.id = c.goal_id
+		WHERE g.user_id = $1 AND c.local_date <= $2 ORDER BY c.local_date`, userID, until)
+	if err != nil {
+		return Review{}, err
+	}
+	pieces, err := collect[pieceDone](ctx, s, `SELECT p.goal_id::text, p.done_on FROM pieces p JOIN goals g ON g.id = p.goal_id
+		WHERE g.user_id = $1 AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id)`, userID)
+	if err != nil {
+		return Review{}, err
+	}
+	steps, err := collect[doneRow](ctx, s, `SELECT d.goal_id::text, count(*) FROM done_steps d JOIN goals g ON g.id = d.goal_id
+		WHERE g.user_id = $1 AND d.local_date BETWEEN $2 AND $3 GROUP BY d.goal_id`, userID, from, until)
+	if err != nil {
+		return Review{}, err
+	}
+
+	r := Review{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Later: to.Before(today), Goals: []GoalReview{}}
+	share := map[string]float64{} // how much of what was due got done, for goals with days
+	for i, g := range list {
+		started, err := time.Parse(time.DateOnly, g.Started)
+		if err != nil {
+			return Review{}, wrap("review", err)
+		}
+		r.Earlier = r.Earlier || started.Before(from)
+		if started.After(until) {
+			continue
+		}
+		gr := measure(g, started, from, until, checks, pieces)
+		for _, d := range steps {
+			if d.GoalID == g.ID {
+				gr.Done = d.Count
+			}
+		}
+		// A running week shows its whole plan; longer periods only what has passed.
+		end := until
+		if period == "week" {
+			end = to
+		}
+		days := end.Sub(later(from, started)).Hours()/24 + 1
+		if i < Active {
+			gr.Planned = max(1, int(math.Round(float64(g.PerWeek)*days/7)))
+			// Steps that are planned for later this week are not late.
+			due := gr.Planned
+			if period == "week" && !to.Before(today) {
+				for _, d := range g.Week {
+					if !d.Done {
+						due--
+					}
+				}
+			}
+			share[g.ID] = 1
+			if due > 0 {
+				share[g.ID] = min(1, float64(gr.Done)/float64(due))
+			}
+		}
+		r.Goals = append(r.Goals, gr)
+	}
+	// Early in a longer period the shares still jump around too much to mean anything.
+	if period == "week" || until.Sub(from).Hours()/24 >= 13 {
+		r.Advice = advise(r.Goals, share)
+	}
+	return r, nil
+}
+
+// measure tells how far a goal came between the day before from and until.
+func measure(g Goal, started, from, until time.Time, checks []checkRow, pieces []pieceDone) GoalReview {
+	gr := GoalReview{GoalID: g.ID, Verdict: "unknown"}
+	switch {
+	case g.Target != nil:
+		before, after, fresh := *g.Start, *g.Start, false
+		for _, c := range checks {
+			if c.GoalID != g.ID || c.Value == nil {
+				continue
+			}
+			after = *c.Value
+			if c.Date.Before(from) {
+				before = *c.Value
+			} else {
+				fresh = true
+			}
+		}
+		way := func(v float64) *float64 { return new((v - *g.Start) / (*g.Target - *g.Start)) }
+		gr.Before, gr.After, gr.Value = way(before), way(after), &after
+		if fresh {
+			gr.Change = new(after - before)
+			gr.Verdict = verdict(*gr.After - *gr.Before)
+		}
+	case len(g.Pieces) > 0:
+		total, before, after := 0, 0, 0
+		for _, p := range pieces {
+			if p.GoalID != g.ID {
+				continue
+			}
+			total++
+			if p.On != nil && p.On.Before(from) {
+				before++
+			}
+			if p.On != nil && !p.On.After(until) {
+				after++
+			}
+		}
+		if total == 0 {
+			return gr // the pieces were just removed
+		}
+		gr.Before, gr.After = new(float64(before)/float64(total)), new(float64(after)/float64(total))
+		gr.Verdict = verdict(float64(after - before))
+	default:
+		for _, c := range checks {
+			if c.GoalID == g.ID && c.Feeling != nil && !c.Date.Before(from) {
+				gr.Verdict = verdict(float64(*c.Feeling))
+			}
+		}
+	}
+	if g.Deadline == nil || gr.After == nil {
+		return gr
+	}
+	deadline, err := time.Parse(time.DateOnly, *g.Deadline)
+	if err != nil {
+		return gr
+	}
+	expected := 1.0
+	if deadline.After(started) {
+		expected = min(1, until.Sub(started).Hours()/deadline.Sub(started).Hours())
+	}
+	gr.Expected = &expected
+	switch ahead := *gr.After - expected; {
+	case *gr.After >= 1 || (ahead >= -0.05 && ahead <= 0.05):
+		gr.Pace = "on"
+	case ahead > 0:
+		gr.Pace = "ahead"
+	default:
+		gr.Pace = "behind"
+	}
+	return gr
+}
+
+func verdict(change float64) string {
+	switch {
+	case change > 0:
+		return "closer"
+	case change < 0:
+		return "further"
+	}
+	return "still"
+}
+
+// advise finds the highest goal that got clearly less of its own plan than one below it.
+func advise(list []GoalReview, share map[string]float64) *Advice {
+	for i, g := range list {
+		for _, below := range list[i+1:] {
+			if below.Planned > 0 && g.Planned > 1 && share[below.GoalID]-share[g.GoalID] >= 0.3 {
+				return &Advice{GoalID: g.GoalID, OtherID: below.GoalID}
+			}
+		}
+	}
+	return nil
+}
+
+func later(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+func missing(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func collect[T any](ctx context.Context, s *Service, sql string, args ...any) ([]T, error) {
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, wrap("review", err)
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	return list, wrap("review", err)
+}

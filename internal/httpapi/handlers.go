@@ -68,7 +68,19 @@ func (d Deps) signOutOthers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"timezone": user(r).Timezone, "pushKey": d.PushKey})
+	writeJSON(w, http.StatusOK, map[string]any{"timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines})
+}
+
+func (d Deps) setPreferences(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		RemindAt   string
+		BoardLines []string
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Accounts.SetPreferences(r.Context(), user(r).ID, in.RemindAt, in.BoardLines))
 }
 
 func (d Deps) setTimezone(w http.ResponseWriter, r *http.Request) {
@@ -152,12 +164,48 @@ func (d Deps) setPhoto(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) markDone(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Level string }
+	var in struct{ Level, PieceID string }
 	if err := readJSON(w, r, &in); err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	d.done(w, r, d.Goals.MarkDone(r.Context(), user(r).ID, pathID(r), in.Level))
+	d.done(w, r, d.Goals.MarkDone(r.Context(), user(r).ID, pathID(r), in.Level, in.PieceID))
+}
+
+func (d Deps) notToday(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Goals.NotToday(r.Context(), user(r).ID, pathID(r)))
+}
+
+func (d Deps) setPieces(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Pieces []goals.PieceInput }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.SetPieces(r.Context(), user(r).ID, pathID(r), in.Pieces))
+}
+
+func (d Deps) tickPiece(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Goals.TickPiece(r.Context(), user(r).ID, pathID(r), r.Method == http.MethodPost))
+}
+
+func (d Deps) checkIn(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Items []goals.CheckIn }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.CheckIn(r.Context(), user(r).ID, in.Items))
+}
+
+func (d Deps) review(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	review, err := d.Goals.Review(r.Context(), user(r).ID, q.Get("period"), q.Get("at"))
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, review)
 }
 
 func (d Deps) undoDone(w http.ResponseWriter, r *http.Request) {
