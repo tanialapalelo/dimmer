@@ -346,10 +346,10 @@ select.text { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
-/* A tap during a change of screen still counts */
+/* Only the pins move; the rest of the page keeps answering taps meanwhile */
+:root { view-transition-name: none; }
 ::view-transition { pointer-events: none; }
-::view-transition-group(*) { animation-duration: 0.42s; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.2s; }
-/* The menu and buttons stay where they are meanwhile */
+::view-transition-group(*) { animation-duration: 0.4s; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
+/* and they move behind the menu */
 nav { view-transition-name: menu; }
 ::view-transition-group(menu) { z-index: 9; }

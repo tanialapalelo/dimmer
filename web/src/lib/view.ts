@@ -31,7 +31,10 @@ export function useView() {
     const now = entry()
     if (same(now.view ?? HOME, next)) return window.scrollTo({ top: 0, behavior: 'smooth' })
     window.history.pushState({ view: next, depth: (now.depth ?? 0) + 1 }, '')
-    move(() => { setView(next); window.scrollTo(0, 0) })
+    const change = () => { setView(next); window.scrollTo(0, 0) }
+    // Only a picture grows into its page: the browser ignores taps on what is moving, and the menu has to answer at once.
+    if (next.tab === 'Board' && next.open) move(change)
+    else change()
   }, [])
   /** Goes back. With from it only leaves that view, so a slow answer never undoes where someone went meanwhile. */
   const back = useCallback((from?: View) => {
