@@ -25,7 +25,7 @@ export function Streak({ goals, today }: { goals: Goal[]; today: Date }) {
   const possible = goals.filter((g) => !g.doneToday).length + goals.length * days.filter((d) => dateOf(d) > dateOf(today)).length
   return (
     <section className="streak" aria-label="Streak">
-      <h2>{data && data.weeks > 0 ? weeks(data.weeks) : 'Your first week'}</h2>
+      <h2>{!data ? 'Your streak' : data.weeks > 0 ? weeks(data.weeks) : data.past.length > 0 ? 'A new start' : 'Your first week'}</h2>
       <p className="soft" aria-live="polite">{!data ? ' ' : data.kept ? 'This week is safe.' : data.toGo > possible ? 'This one can be a quiet week. Every step still counts.' : `${data.toGo} more ${data.toGo === 1 ? 'step keeps' : 'steps keep'} this week.`}</p>
       <ol>
         {days.map((day) => {

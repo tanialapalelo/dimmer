@@ -372,6 +372,18 @@ describe('today', () => {
     expect(box.getByText(/: 1 step$/)).toBeInTheDocument()
   })
 
+  it('never calls a streak it could not load a first week', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { status: 500, body: { message: 'x' } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Your streak' })).toBeVisible()
+  })
+
+  it('starts again without calling it the first week', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 0, kept: false, toGo: 1, past: [true, false, false] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'A new start' })).toBeVisible()
+  })
+
   it('does not ask for more steps than the week has room for', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 2, kept: false, toGo: 9, past: [true, true] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
     render(<App />)
@@ -388,6 +400,7 @@ describe('today', () => {
     await user.click(energy('High')) // the same piece, and more
     expect(screen.getByText('Run 2 km')).toBeVisible()
     expect(screen.getByText('Then: A full')).toBeVisible()
+    expect(screen.getByRole('checkbox', { name: 'Run 2 km, A. Then: A full' })).toBeVisible()
     await user.click(energy('Medium'))
     expect(screen.queryByText(/^Then/)).toBeNull()
     await user.click(tick('A'))
@@ -640,6 +653,16 @@ describe('review', () => {
     expect(year.getAllByRole('img')).toHaveLength(12)
     expect(year.getAllByRole('img')[0]!.getAttribute('aria-label')).toMatch(/4.*: Save, .*5.*: /)
     expect(year.getByText('More than one')).toBeVisible()
+  })
+
+  it('shows the year that has the steps in the week around New Year', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 12) })
+    try {
+      await openReview({ 'GET /api/review?period=week': { body: { ...week, from: '2026-12-28', to: '2027-01-03' } } })
+      expect(screen.getByRole('region', { name: 'The days of 2026' })).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('stays where someone went while a goal was being saved', async () => {

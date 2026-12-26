@@ -20,6 +20,12 @@ function nextTo(date: string, days: number): string {
   return dateOf(new Date(y!, m! - 1, d! + days))
 }
 
+/** The week around New Year ends in a year that has no steps yet. */
+function yearOf(to?: string): string {
+  const today = dateOf(new Date())
+  return (to && to < today ? to : today).slice(0, 4)
+}
+
 /** Looks back: is each goal closer or further, and did the important ones come first? */
 export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; reload: () => Promise<void>; onSwitch: (to: 'plan' | 'progress') => void; onEdit: (id: string) => void }) {
   const [period, setPeriod] = useState<Period>('week')
@@ -87,7 +93,7 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
       )}
       {period === 'month'
         ? <Calendar goals={goals} month={data?.from.slice(0, 7)} />
-        : <Year goals={goals} year={(data?.to ?? dateOf(new Date())).slice(0, 4)} />}
+        : <Year goals={goals} year={yearOf(data?.to)} />}
     </div>
     </>
   )

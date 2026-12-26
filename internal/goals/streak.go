@@ -27,7 +27,8 @@ const weekSteps = `SELECT
 		WHERE t.started < $2::date + 7), 1)::int`
 
 // keepWeek writes down that the week of date is kept, once enough is done.
-// With undone it may also take that back.
+// With undone, one step was just taken back: that takes the week back too, but
+// only if this step kept it. A plan that grew since then doesn't count.
 func keepWeek(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, undone bool) error {
 	var userID string
 	if err := tx.QueryRow(ctx, "SELECT user_id::text FROM goals WHERE id::text = $1", goalID).Scan(&userID); err != nil {
@@ -45,7 +46,7 @@ func keepWeek(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, und
 	var err error
 	if done >= needed {
 		_, err = tx.Exec(ctx, "INSERT INTO kept_weeks (user_id, monday) VALUES ($1::text::uuid, $2) ON CONFLICT DO NOTHING", userID, monday)
-	} else if undone {
+	} else if undone && (done == 0 || done+1 >= needed) {
 		_, err = tx.Exec(ctx, "DELETE FROM kept_weeks WHERE user_id::text = $1 AND monday = $2", userID, monday)
 	}
 	return err

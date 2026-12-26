@@ -164,7 +164,7 @@ function Row({ title, extra, about, name, done, disabled, picture, color, save, 
   const on = wanted ?? done
   return (
     <li data-done={on} style={tinted(color)}>
-      <button className="check" role="checkbox" aria-label={name} aria-checked={on} aria-disabled={busy} disabled={disabled} onClick={toggle}>
+      <button className="check" role="checkbox" aria-label={extra ? `${name}. Then: ${extra}` : name} aria-checked={on} aria-disabled={busy} disabled={disabled} onClick={toggle}>
         <i><Check /></i>
         <span><b>{title}</b>{extra && <em>Then: {extra}</em>}{about && <small>{about}</small>}</span>
       </button>

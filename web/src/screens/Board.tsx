@@ -27,13 +27,13 @@ interface Props {
 export function Board({ goals, lines, opened, onPin, onGoal }: Props) {
   const count = useColumns()
   const [seed, setSeed] = useState(daySeed)
-  const [tapped, setTapped] = useState<{ id: string; src?: string }>() // the pin that grows into the opened picture
+  const [tapped, setTapped] = useState<{ id: string; goalId: string; src?: string }>() // the pin that grows into the opened picture
   const goal = goals.find((g) => g.id === opened)
-  if (goal) return <Opened goal={goal} pictures={picturesOf([goal]).get(goal.id)!} tapped={tapped} onGoal={() => onGoal(goal.id)} />
+  if (goal) return <Opened goal={goal} pictures={picturesOf([goal]).get(goal.id)!} tapped={tapped?.goalId === goal.id ? tapped : undefined} onGoal={() => onGoal(goal.id)} />
 
   const colors = colorsOf(goals)
   const columns = inColumns(pinsFor(goals, lines.filter(Boolean), seed), count, 0.7)
-  const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
+  const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, goalId: id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
   return (
     <section className="board" aria-label="Vision board">
       <div className="columns" data-count={count}>

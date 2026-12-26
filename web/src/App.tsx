@@ -169,10 +169,10 @@ export function App() {
   const switchTo = (to: 'plan' | 'progress') => go({ tab: 'Goals', progress: to === 'progress' })
   return (
     <>
+      {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
       <main className="page">
         {tab !== 'Today' && <button className="gear back" aria-label="Back" onClick={() => back()}><Back /></button>}
         {tab !== 'Settings' && <button className="gear" aria-label="Settings" onClick={() => go({ tab: 'Settings' })}><Gear /></button>}
-        {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
         {tab === 'Today' && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
         {tab === 'Board' && <Board goals={goals} lines={me.boardLines} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} />}
         {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}

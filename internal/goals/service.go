@@ -348,9 +348,11 @@ func (s *Service) UndoDone(ctx context.Context, userID, goalID string) error {
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id::text = $1 AND local_date = $2 RETURNING piece_id)
-			UPDATE pieces SET done_on = NULL FROM gone WHERE pieces.id = gone.piece_id`, goalID, today)
-		if err != nil {
+		var gone int
+		err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id::text = $1 AND local_date = $2 RETURNING piece_id),
+			reopened AS (UPDATE pieces SET done_on = NULL FROM gone WHERE pieces.id = gone.piece_id)
+			SELECT count(*) FROM gone`, goalID, today).Scan(&gone)
+		if err != nil || gone == 0 {
 			return err
 		}
 		return keepWeek(ctx, tx, goalID, today, true)
@@ -409,7 +411,7 @@ func lockGoal(ctx context.Context, tx pgx.Tx, userID, goalID string) error {
 }
 
 func lockUser(ctx context.Context, tx pgx.Tx, userID string) error {
-	_, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 FOR UPDATE", userID)
+	_, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", userID)
 	return err
 }
 

@@ -46,7 +46,11 @@ func TestStreakCountsWeeksAndForgivesOne(t *testing.T) {
 	in.PerWeek = 7 // a bigger plan or another goal never breaks an old week
 	_, err := b.s.Update(ctx, b.u, run, in)
 	b.must(err)
-	b.add(input("Read"))
+	read := b.add(input("Read"))
+	streak(2, 0, true, false)
+	b.must(b.s.MarkDone(ctx, b.u, read, "low", ""))
+	b.must(b.s.UndoDone(ctx, b.u, read)) // a slip doesn't cost the week
+	b.must(b.s.UndoDone(ctx, b.u, read))
 	streak(2, 0, true, false)
 	b.on(1, 25)
 	streak(2, 5, true, false, true) // half of 7 and 2 a week
@@ -61,6 +65,24 @@ func TestStreakCountsWeeksAndForgivesOne(t *testing.T) {
 	}
 	if s, err := b.s.Streak(ctx, b.stranger()); err != nil || s.Weeks != 0 || len(s.Past) != 0 {
 		t.Fatalf("a stranger got %+v, %v", s, err)
+	}
+}
+
+func TestStreakFollowsPieces(t *testing.T) {
+	b := newBook(t)
+	ctx := context.Background()
+	b.on(1, 4)
+	in := input("Run")
+	in.PerWeek = 2
+	run := b.add(in)
+	b.must(b.s.SetPieces(ctx, b.u, run, []goals.PieceInput{{Title: "Run 1 km"}}))
+	list, err := b.s.List(ctx, b.u)
+	b.must(err)
+	for _, done := range []bool{true, false} {
+		b.must(b.s.TickPiece(ctx, b.u, list[0].Next.ID, done))
+		if s, err := b.s.Streak(ctx, b.u); err != nil || s.Kept != done {
+			t.Fatalf("done %v: got %+v, %v", done, s, err)
+		}
 	}
 }
 
