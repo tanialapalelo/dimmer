@@ -86,7 +86,7 @@ func plan(list []week, today time.Time) [][]Day {
 }
 
 func (w week) free(day time.Time) bool {
-	return !slices.ContainsFunc(w.done, day.Equal) && !slices.ContainsFunc(w.skipped, day.Equal)
+	return !day.Before(w.started) && !slices.ContainsFunc(w.done, day.Equal) && !slices.ContainsFunc(w.skipped, day.Equal)
 }
 
 // usualDays picks n days of the week, 0 = Monday, and adds them to busy.

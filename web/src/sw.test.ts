@@ -3,7 +3,7 @@ import source from '../public/sw.js?raw'
 type Handler = (event: unknown) => void
 
 /** Runs the real service worker file against a fake phone. */
-function phone(fetchReply: () => Promise<Response>) {
+function phone(fetchReply: () => Promise<Response>, windows: object[] = []) {
   const handlers: Record<string, Handler> = {}
   const shown: { title: string; options: { body: string; tag: string; renotify: boolean; data: { id: string }; actions: { action: string; title: string }[] } }[] = []
   const opened: string[] = []
@@ -12,7 +12,7 @@ function phone(fetchReply: () => Promise<Response>) {
     addEventListener: (type: string, h: Handler) => { handlers[type] = h },
     skipWaiting: () => {},
     registration: { showNotification: async (title: string, options: never) => { shown.push({ title, options }) } },
-    clients: { claim: async () => {}, matchAll: async () => [], openWindow: async (url: string) => { opened.push(url) } },
+    clients: { claim: async () => {}, matchAll: async () => windows, openWindow: async (url: string) => { opened.push(url) } },
   }
   const fetch = async (url: string, init: { body: string; signal?: AbortSignal }) => {
     requests.push({ url, body: JSON.parse(init.body), signal: init.signal })
@@ -25,7 +25,7 @@ function phone(fetchReply: () => Promise<Response>) {
     await Promise.all(waits)
   }
   return {
-    shown, opened, requests,
+    shown, opened, requests, fire,
     push: (message: object) => fire('push', { data: { json: () => message } }),
     tap: (action: string, id = 'r1') => fire('notificationclick', { action, notification: { data: { id }, close: () => {} } }),
   }
@@ -68,6 +68,30 @@ describe('service worker', () => {
     expect(p.shown[0]!.options.body).toBe('Check your connection, then tap again.')
     expect(p.shown[0]!.options.data).toEqual({ id: 'r1' })
     expect(p.shown[0]!.options.actions).toEqual([{ action: 'done', title: 'Done' }])
+  })
+
+  it('speaks the language of the message, also when a tap fails', async () => {
+    const p = phone(reply({}, 500))
+    await p.push({ reminderId: 'r1', title: 'Baca', body: 'Buku', actions: ['done', 'low'], language: 'id' })
+    expect(p.shown[0]!.options.actions.map((a) => a.title)).toEqual(['Selesai', 'Energi rendah'])
+    await p.fire('notificationclick', { action: 'done', notification: { data: p.shown[0]!.options.data, close: () => {} } })
+    expect(p.shown[1]!.title).toBe('Gagal menyimpan')
+    expect(p.shown[1]!.options.actions[0]!.title).toBe('Selesai')
+  })
+
+  it('opens the look back from the weekly message', async () => {
+    const p = phone(reply({}))
+    await p.push({ reminderId: 'r1', title: 'Your week: 4 steps', body: '', actions: [], open: 'review' })
+    await p.fire('notificationclick', { action: '', notification: { data: p.shown[0]!.options.data, close: () => {} } })
+    expect(p.opened).toEqual(['/#review'])
+  })
+
+  it('takes the privacy page to the app', async () => {
+    const went: string[] = []
+    const page = { url: 'https://dimmer.example/privacy', navigate: async (url: string) => { went.push(url); return page }, focus: async () => {} }
+    const p = phone(reply({}), [page])
+    await p.tap('')
+    expect(went).toEqual(['/#today'])
   })
 
   it('opens the app on a tap outside the buttons', async () => {

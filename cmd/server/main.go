@@ -98,7 +98,7 @@ func run(logger *slog.Logger) error {
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
 			DB: pool, Accounts: account.New(pool, cfg.InviteCode, time.Now), Goals: goalService,
-			Subscriptions: push.NewStore(pool), Reminders: reminders, Planner: plans, PushKey: cfg.VAPIDPublicKey,
+			Subscriptions: push.NewStore(pool), Reminders: reminders, Planner: plans, Quota: planner.NewQuota(pool, time.Now), PushKey: cfg.VAPIDPublicKey,
 			Static: web.Dist(), Logger: logger, Version: version, TrustProxy: cfg.TrustProxy,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

@@ -12,6 +12,11 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByLabel('Invite code or restore link').fill(code)
   await page.getByRole('button', { name: 'Join' }).click()
 
+  // The way back comes first, then the ideas.
+  await expect(page.getByLabel('Your restore link')).toHaveValue(/\/restore#./)
+  await page.getByRole('button', { name: 'I saved it, go on' }).click()
+  await page.getByRole('button', { name: 'Write my own goal' }).click()
+
   // A real PNG, so the browser's own shrinking runs.
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas')
@@ -136,4 +141,45 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await expect(page.getByRole('alert')).toContainText('Check your connection')
   await page.context().setOffline(false)
   await expect(page.getByText('No connection.')).toBeHidden({ timeout: 15_000 })
+})
+
+test('three goals from ideas, a picture to share, in Indonesian, and leaving', async ({ page }) => {
+  test.skip(!code, 'set INVITE_CODE to the code that `make try` printed')
+  const problems: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('Failed to load resource')) problems.push(m.text()) })
+  page.on('pageerror', (e) => problems.push(e.message))
+
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Bahasa Indonesia' }).click()
+  await page.getByLabel('Kode undangan atau link pemulihan').fill(code)
+  await page.getByRole('button', { name: 'Gabung' }).click()
+  const link = await page.getByLabel('Link pemulihanmu').inputValue()
+  await page.getByRole('button', { name: 'Sudah kusimpan, lanjut' }).click()
+  for (const name of ['Menabung', 'Olahraga rutin', 'Lebih banyak membaca buku']) await page.getByRole('button', { name }).click()
+  await page.getByRole('button', { name: 'Mulai dengan 3 tujuan' }).click()
+  await expect(page.getByRole('region', { name: 'Vision board' })).toContainText('Aku membaca sebelum membuka HP.')
+
+  // The picture is drawn for real, and a goal that is left out changes it.
+  await page.getByRole('button', { name: 'Bagikan' }).click()
+  const poster = page.getByRole('img', { name: 'Papanmu jadi gambar' })
+  await expect(poster).toBeVisible()
+  expect(await poster.evaluate(async (img: HTMLImageElement) => { await img.decode(); return [img.naturalWidth, img.naturalHeight] })).toEqual([1080, 1920])
+  const before = await poster.getAttribute('src')
+  await page.getByRole('checkbox', { name: 'Menabung' }).click()
+  await expect(poster).not.toHaveAttribute('src', before!)
+  const picture = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Simpan gambar' }).click()
+  expect((await picture).suggestedFilename()).toMatch(/^dimmer-20\d\d\.jpg$/)
+
+  // Everything can be taken along, and then deleted for good.
+  await page.getByRole('button', { name: 'Pengaturan' }).click()
+  const all = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Unduh semuanya' }).click()
+  expect((await all).suggestedFilename()).toBe('dimmer.zip')
+  await page.getByRole('button', { name: 'Hapus akunku' }).click()
+  await page.getByRole('button', { name: 'Ya, hapus semuanya' }).click()
+  await page.getByLabel('Kode undangan atau link pemulihan').fill(link)
+  await page.getByRole('button', { name: 'Gabung' }).click()
+  await expect(page.getByRole('alert')).toHaveText('Link atau sesi ini sudah tidak berlaku.')
+  expect(problems).toEqual([])
 })

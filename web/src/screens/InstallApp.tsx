@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { askToInstall, useInstall } from '../lib/install'
+import { t } from '../lib/words'
 
 const LATER = 'dimmer-install-later'
 
@@ -26,10 +27,10 @@ export function InstallNotice() {
     }
   }
   return (
-    <section className="notice stack" aria-label="Install">
-      <p>Keep Dimmer on your home screen, like any other app.</p>
-      <button className="secondary" onClick={() => void askToInstall()}>Install Dimmer</button>
-      <button className="plain" onClick={notNow}>Not now</button>
+    <section className="notice stack" aria-label={t('Install')}>
+      <p>{t('Keep Dimmer on your home screen, like any other app.')}</p>
+      <button className="secondary" onClick={() => void askToInstall()}>{t('Install Dimmer')}</button>
+      <button className="plain" onClick={notNow}>{t('Not now')}</button>
     </section>
   )
 }
@@ -40,15 +41,15 @@ export function InstallSettings() {
   if (state === 'installed') return null
   return (
     <section className="stack">
-      <h2>Install</h2>
+      <h2>{t('Install')}</h2>
       {state === 'ready' && (
         <>
-          <p>Dimmer opens from your home screen, without the browser around it.</p>
-          <button className="secondary" onClick={() => void askToInstall()}>Install Dimmer</button>
+          <p>{t('Dimmer opens from your home screen, without the browser around it.')}</p>
+          <button className="secondary" onClick={() => void askToInstall()}>{t('Install Dimmer')}</button>
         </>
       )}
-      {state === 'iphone' && <p>Make a restore link below and copy it. Then tap Share (it may be under the … button), choose Add to Home Screen, open Dimmer from there and paste the link.</p>}
-      {state === 'manual' && <p>If Dimmer isn't on your home screen yet, open your browser's menu and choose Install app or Add to Home screen.</p>}
+      {state === 'iphone' && <p>{t('Make a restore link below and copy it. Then tap Share (it may be under the … button), choose Add to Home Screen, open Dimmer from there and paste the link.')}</p>}
+      {state === 'manual' && <p>{t("If Dimmer isn't on your home screen yet, open your browser's menu and choose Install app or Add to Home screen.")}</p>}
     </section>
   )
 }

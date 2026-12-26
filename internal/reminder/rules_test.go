@@ -31,24 +31,41 @@ func TestDue(t *testing.T) {
 	first, second := goal("1", 5), goal("2", 5, 8)
 	for name, c := range map[string]struct {
 		list []goals.Goal
-		now  time.Time
-		sent bool
+		day  int
 		want string
 	}{
-		"highest ranked goal wins":       {[]goals.Goal{first, second}, at(5, "19:30"), false, "1"},
-		"a lower goal gets its own days": {[]goals.Goal{first, second}, at(8, "19:30"), false, "2"},
-		"only the top three remind":      {[]goals.Goal{first, first, first, goal("4", 8)}, at(8, "19:30"), false, ""},
-		"no goal today":                  {[]goals.Goal{first}, at(6, "19:30"), false, ""},
-		"no goals at all":                {nil, at(5, "19:30"), false, ""},
-		"not before its time":            {[]goals.Goal{first}, at(5, "19:29"), false, ""},
-		"a late start still sends":       {[]goals.Goal{first}, at(5, "20:29"), false, "1"},
-		"too late":                       {[]goals.Goal{first}, at(5, "20:31"), false, ""},
-		"once per day":                   {[]goals.Goal{first}, at(5, "19:30"), true, ""},
-		"already done today":             {[]goals.Goal{done(first), second}, at(5, "19:30"), false, ""},
+		"highest ranked goal wins":       {[]goals.Goal{first, second}, 5, "1"},
+		"a lower goal gets its own days": {[]goals.Goal{first, second}, 8, "2"},
+		"only the top three remind":      {[]goals.Goal{first, first, first, goal("4", 8)}, 8, ""},
+		"no goal today":                  {[]goals.Goal{first}, 6, ""},
+		"no goals at all":                {nil, 5, ""},
+		"already done today":             {[]goals.Goal{done(first), second}, 5, ""},
 	} {
-		got, ok := Due(c.list, c.now, "19:30", c.sent)
-		if ok != (c.want != "") || got.ID != c.want {
+		got, ok := Due(c.list, at(c.day, "00:00"))
+		if ok != (c.want != "") || ok && got.ID != c.want {
 			t.Errorf("%s: got %q, %v, want %q", name, got.ID, ok, c.want)
+		}
+	}
+}
+
+func TestSlot(t *testing.T) {
+	for name, c := range map[string]struct {
+		now      time.Time
+		remindAt string
+		want     int // the day of January, 0 for none
+	}{
+		"not before its time":      {at(5, "19:29"), "19:30", 0},
+		"on time":                  {at(5, "19:30"), "19:30", 5},
+		"a late start still sends": {at(5, "20:29"), "19:30", 5},
+		"too late":                 {at(5, "20:31"), "19:30", 0},
+		"a try after midnight":     {at(6, "00:20"), "23:59", 5},
+		"its own day comes first":  {at(6, "23:59"), "23:59", 6},
+		"midnight itself":          {at(6, "00:00"), "00:00", 6},
+		"no time":                  {at(5, "19:30"), "", 0},
+	} {
+		day, ok := Slot(c.now, c.remindAt)
+		if ok != (c.want != 0) || ok && day.Day() != c.want {
+			t.Errorf("%s: got %v, %v, want %d", name, day, ok, c.want)
 		}
 	}
 }

@@ -1,0 +1,78 @@
+import { useRef, useState } from 'react'
+import { ACTIVE, api, messageOf } from '../lib/api'
+import { TEMPLATES, ideaFor, type Topic } from '../lib/ideas'
+import { readOutline } from '../lib/outline'
+import { ready } from '../lib/photos'
+import { boardYear } from '../lib/progress'
+import { tinted } from '../lib/tinted'
+import { t } from '../lib/words'
+import { Banner } from './Banner'
+import { Check } from './Icons'
+import { Photo } from './Photo'
+
+const PER_WEEK = 3
+
+/** The first screen of a new board: tap what you want, and Dimmer writes the steps. */
+export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; onOwn: () => void; onSaved: () => Promise<void> }) {
+  const [picked, setPicked] = useState<Topic[]>([])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [created, setCreated] = useState<Topic[]>([]) // saved already, when a later one failed
+  const made = useRef(new Map<Topic, { key: string; id?: string }>()) // so a second try never makes a goal twice
+
+  const full = picked.length === ACTIVE
+  const toggle = (topic: Topic) => setPicked((old) => (old.includes(topic) ? old.filter((p) => p !== topic) : [...old, topic]))
+
+  async function start() {
+    if (busy) return
+    onStart()
+    setBusy(true)
+    setError('')
+    try {
+      for (const topic of picked) {
+        const idea = ideaFor({ title: '', topic })
+        const goal = made.current.get(topic) ?? { key: crypto.randomUUID() }
+        made.current.set(topic, goal)
+        goal.id ??= (await api.createGoal({
+          key: goal.key, topic, title: idea.title, why: '', line: idea.line, stepLow: idea.low, stepMedium: idea.medium, stepFull: idea.full,
+          perWeek: PER_WEEK, deadline: `${boardYear()}-12-31`, start: null, target: null, unit: '',
+        })).id
+        setCreated((old) => [...old, topic])
+        await api.setPieces(goal.id, readOutline(idea.pieces))
+      }
+      await onSaved()
+    } catch (e) {
+      setError(messageOf(e))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Banner of="goals"><h1>{t('What do you want in {year}?', { year: boardYear() })}</h1></Banner>
+      <div className="templates stack">
+        <p>{t('Pick up to three. Dimmer writes the small steps, and you can change everything later.')}</p>
+        <ul>
+          {TEMPLATES.map((topic) => {
+            const idea = ideaFor({ title: '', topic })
+            const on = picked.includes(topic)
+            return (
+              <li key={topic} style={tinted(idea.color)}>
+                <button aria-pressed={on} disabled={busy || created.includes(topic) || (full && !on)} onClick={() => toggle(topic)}>
+                  <Photo src={ready(idea.photos[0]!)} width="(min-width: 800px) 220px, 45vw" />
+                  <b>{idea.title}</b>
+                  <i><Check /></i>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        {error && <p role="alert">{error}</p>}
+        <div className="start">
+          {picked.length > 0 && <button className="primary" disabled={busy} onClick={() => void start()}>{busy ? t('Making your board…') : picked.length === 1 ? t('Start with 1 goal') : t('Start with {n} goals', { n: picked.length })}</button>}
+          <button className="secondary" disabled={busy} onClick={onOwn}>{t('Write my own goal')}</button>
+        </div>
+      </div>
+    </>
+  )
+}

@@ -9,19 +9,25 @@ export interface View {
   open?: string // Goals: a goal to show; Board: the picture that is opened
   form?: string // Goals: the goal to change, or "new"
   progress?: boolean // Goals: am I closer?
+  share?: boolean // Board: as one picture
 }
 
 const HOME: View = { tab: 'Today' }
+const REVIEW: View = { tab: 'Goals', progress: true }
+const asked = () => window.location.hash === '#review'
 
 interface Entry { view?: View; depth?: number }
 const entry = () => (window.history.state ?? {}) as Entry
-const same = (a: View, b: View) => a.tab === b.tab && a.open === b.open && a.form === b.form && !a.progress === !b.progress
+const same = (a: View, b: View) => a.tab === b.tab && a.open === b.open && a.form === b.form && !a.progress === !b.progress && !a.share === !b.share
 
 export function useView() {
-  const [view, setView] = useState<View>(HOME)
+  const [view, setView] = useState<View>(() => (asked() ? REVIEW : HOME))
 
   useEffect(() => {
-    window.history.replaceState({ view: HOME, depth: 0 }, '') // a fresh start is always Today
+    const review = asked()
+    // A fresh start is Today, unless the weekly message was tapped. Today is behind it then.
+    window.history.replaceState({ view: HOME, depth: 0 }, '', review ? '/' : undefined)
+    if (review) window.history.pushState({ view: REVIEW, depth: 1 }, '')
     const back = (event: PopStateEvent) => setView((event.state as Entry | null)?.view ?? HOME)
     window.addEventListener('popstate', back)
     return () => window.removeEventListener('popstate', back)

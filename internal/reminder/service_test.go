@@ -74,7 +74,7 @@ func (w *world) person(tz, endpoint string) (userID, goalID string) {
 	w.t.Helper()
 	ctx := context.Background()
 	a := account.New(w.pool, "test-invite-code", func() time.Time { return w.now })
-	session, _, err := a.Join(ctx, endpoint, "test-invite-code", tz)
+	session, _, err := a.Join(ctx, endpoint, "test-invite-code", tz, "en")
 	w.must(err)
 	u, err := a.User(ctx, session)
 	w.must(err)
@@ -198,7 +198,7 @@ func TestAnswerDoneSavesTheStep(t *testing.T) {
 	w.tick()
 	id := w.push.sent[0].message.ReminderID
 	w.now = w.now.Add(12 * time.Hour) // answered the next morning: still that day's step
-	next, err := w.svc.Answer(ctx, u, id, "done")
+	next, err := w.svc.Answer(ctx, u, "en", id, "done")
 	if err != nil || next != nil {
 		t.Fatalf("next %v, err %v", next, err)
 	}
@@ -207,7 +207,7 @@ func TestAnswerDoneSavesTheStep(t *testing.T) {
 	if level != "medium" || date != "2027-01-05" {
 		t.Fatalf("saved %s on %s", level, date)
 	}
-	if _, err := w.svc.Answer(ctx, u, id, "done"); err != nil {
+	if _, err := w.svc.Answer(ctx, u, "en", id, "done"); err != nil {
 		t.Fatalf("tapping twice: %v", err)
 	}
 }
@@ -218,11 +218,11 @@ func TestLowThenDoneSavesLow(t *testing.T) {
 	u, g := w.person("Asia/Jakarta", "phone")
 	w.tick()
 	id := w.push.sent[0].message.ReminderID
-	next, err := w.svc.Answer(ctx, u, id, "low")
+	next, err := w.svc.Answer(ctx, u, "en", id, "low")
 	if err != nil || next == nil || next.Title != "Reread one" || next.ReminderID != id || !slices.Equal(next.Actions, []string{"done", "later"}) {
 		t.Fatalf("next %+v, err %v", next, err)
 	}
-	_, err = w.svc.Answer(ctx, u, id, "done")
+	_, err = w.svc.Answer(ctx, u, "en", id, "done")
 	w.must(err)
 	var level string
 	w.must(w.pool.QueryRow(ctx, "SELECT level FROM done_steps WHERE goal_id = $1", g).Scan(&level))
@@ -262,11 +262,11 @@ func TestCannotAnswerAnotherUsersReminder(t *testing.T) {
 	w.tick()
 	id := w.push.sent[0].message.ReminderID
 	for _, c := range [][2]string{{stranger, id}, {u, "nope"}} {
-		if _, err := w.svc.Answer(ctx, c[0], c[1], "done"); !errors.Is(err, reminder.ErrNotFound) {
+		if _, err := w.svc.Answer(ctx, c[0], "en", c[1], "done"); !errors.Is(err, reminder.ErrNotFound) {
 			t.Errorf("got %v, want ErrNotFound", err)
 		}
 	}
-	if _, err := w.svc.Answer(ctx, u, id, "maybe"); !errors.Is(err, reminder.ErrAnswer) {
+	if _, err := w.svc.Answer(ctx, u, "en", id, "maybe"); !errors.Is(err, reminder.ErrAnswer) {
 		t.Errorf("got %v, want ErrAnswer", err)
 	}
 }
@@ -308,7 +308,7 @@ func TestLostReplyKeepsTheSameReminder(t *testing.T) {
 			t.Fatal("a retry used a new reminder")
 		}
 	}
-	if _, err := w.svc.Answer(ctx, u, first, "done"); err != nil {
+	if _, err := w.svc.Answer(ctx, u, "en", first, "done"); err != nil {
 		t.Fatalf("answering the first one: %v", err)
 	}
 }
@@ -362,7 +362,7 @@ func TestLaterMovesTheStepToAnotherDay(t *testing.T) {
 	w.must(err)
 	w.tick()
 	id := w.push.sent[0].message.ReminderID
-	if _, err := w.svc.Answer(ctx, u, id, "later"); err != nil {
+	if _, err := w.svc.Answer(ctx, u, "en", id, "later"); err != nil {
 		t.Fatal(err)
 	}
 	list, err := w.goals.List(ctx, u)
@@ -387,7 +387,7 @@ func TestDoneFinishesTheOfferedPiece(t *testing.T) {
 		t.Fatalf("offered %q, want the first piece", m.Title)
 	}
 	for range 2 {
-		_, err := w.svc.Answer(ctx, u, m.ReminderID, "done")
+		_, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done")
 		w.must(err)
 	}
 	list, err := w.goals.List(ctx, u)
@@ -405,5 +405,51 @@ func TestSundayInvitesToLookBack(t *testing.T) {
 		if sunday := w.now.Weekday() == time.Sunday; strings.Contains(m.Body, "look back") != sunday {
 			t.Fatalf("%s: %q", w.now.Weekday(), m.Body)
 		}
+	}
+}
+
+func TestSundayWithoutAStepIsARecap(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, g := w.person("Asia/Jakarta", "phone")
+	_, err := w.pool.Exec(ctx, "UPDATE users SET language = 'id' WHERE id = $1", u)
+	w.must(err)
+	w.must(w.goals.MarkDone(ctx, u, g, "low", "")) // Tuesday
+	w.now = w.now.Add(5 * 24 * time.Hour)          // Sunday, before the reminder is sent
+	w.must(w.goals.MarkDone(ctx, u, g, "low", ""))
+	w.tick()
+	w.now = w.now.Add(time.Minute)
+	w.tick()
+	if len(w.push.sent) != 1 {
+		t.Fatalf("sent %d, want one recap", len(w.push.sent))
+	}
+	if m := w.push.sent[0].message; m.Title != "Minggumu: 2 langkah" || m.Open != "review" || len(m.Actions) != 0 || m.Language != "id" {
+		t.Fatalf("recap %+v", m)
+	}
+}
+
+func TestAReminderNearMidnightIsTriedAgain(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, g := w.person("UTC", "phone")
+	_, err := w.pool.Exec(ctx, "UPDATE users SET remind_at = '23:59' WHERE id = $1", u)
+	w.must(err)
+	w.now = time.Date(2027, 1, 5, 23, 59, 0, 0, time.UTC)
+	w.push.fail["phone"] = errors.New("service is down")
+	if w.svc.Tick(ctx) == nil {
+		t.Fatal("want the failure")
+	}
+	delete(w.push.fail, "phone")
+	w.now = w.now.Add(5 * time.Minute)
+	w.tick()
+	if len(w.push.sent) != 1 {
+		t.Fatalf("sent %d, want 1", len(w.push.sent))
+	}
+	_, err = w.svc.Answer(ctx, u, "en", w.push.sent[0].message.ReminderID, "done")
+	w.must(err)
+	var date string
+	w.must(w.pool.QueryRow(ctx, "SELECT local_date::text FROM done_steps WHERE goal_id = $1", g).Scan(&date))
+	if date != "2027-01-05" {
+		t.Fatalf("saved on %s, want the day of the reminder", date)
 	}
 }

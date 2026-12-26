@@ -91,7 +91,7 @@ func schema() map[string]any {
 
 // Plan suggests a plan for a goal.
 func (p *Planner) Plan(ctx context.Context, in Request) (Plan, error) {
-	in, err := check(in)
+	in, err := Check(in)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -138,7 +138,8 @@ func (p *Planner) Plan(ctx context.Context, in Request) (Plan, error) {
 	return tidy(plan)
 }
 
-func check(in Request) (Request, error) {
+// Check trims a request and tells what is wrong with it, if anything.
+func Check(in Request) (Request, error) {
 	in.Title = strings.TrimSpace(in.Title)
 	if in.Title == "" {
 		return in, &goals.InvalidError{Field: "title", Message: "Name your goal."}

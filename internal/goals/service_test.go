@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -23,7 +24,7 @@ import (
 func user(t *testing.T, pool *pgxpool.Pool, tz string) string {
 	t.Helper()
 	a := account.New(pool, "test-invite-code", time.Now)
-	session, _, err := a.Join(context.Background(), "1.1.1.1", "test-invite-code", tz)
+	session, _, err := a.Join(context.Background(), "1.1.1.1", "test-invite-code", tz, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,6 +186,34 @@ func TestPhotoMustBeSmallJPEG(t *testing.T) {
 			t.Errorf("%s: got %v, want ErrPhoto", name, err)
 		}
 	}
+}
+
+func TestPhotosTogetherHaveALimit(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	s := goals.New(pool, time.Now)
+	u := user(t, pool, "UTC")
+	// A real JPEG with bytes behind it that a decoder ignores.
+	big := append(jpegBytes(t, 8), make([]byte, goals.MaxPhotoBytes-2000)...)
+	var last string
+	for i := range goals.MaxPhotosBytes/len(big) + 1 {
+		g, err := s.Create(ctx, u, input(fmt.Sprintf("Goal %d", i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.SetPhoto(ctx, u, g.ID, big); err != nil {
+			if last == "" || !errors.Is(err, goals.ErrPhotos) {
+				t.Fatalf("photo %d: %v", i, err)
+			}
+			// Replacing one that is there already still works.
+			if err := s.SetPhoto(ctx, u, last, big); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		last = g.ID
+	}
+	t.Fatal("the photos never reached a limit")
 }
 
 func TestInputIsChecked(t *testing.T) {

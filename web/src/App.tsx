@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiError, api, type Goal, type Me, type Todo } from './lib/api'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
 import { useView, type Tab } from './lib/view'
+import { fromServer, language, onLanguage, setLanguage, t } from './lib/words'
 import { Board } from './screens/Board'
 import { GoalForm } from './screens/GoalForm'
 import { Goals } from './screens/Goals'
 import { Join } from './screens/Join'
+import { KeepLink } from './screens/KeepLink'
+import { Privacy } from './screens/Privacy'
 import { Back, Gear } from './screens/Icons'
 import { Restore } from './screens/Restore'
 import { Review } from './screens/Review'
 import { Settings } from './screens/Settings'
+import { Share } from './screens/Share'
+import { Templates } from './screens/Templates'
 import { Today } from './screens/Today'
 
 const TABS: Tab[] = ['Today', 'Goals', 'Board'] // Settings has a button of its own
@@ -44,11 +49,19 @@ async function readState(): Promise<State> {
 }
 
 export function App() {
+  useSyncExternalStore(onLanguage, language) // every text on screen changes with it
+  return window.location.pathname === '/privacy' ? <Privacy /> : <Dimmer />
+}
+
+function Dimmer() {
   const [state, setState] = useState<State>(firstState)
   const { view, go, back } = useView()
   // Keeps the first form open until its photo is saved too, even if a refresh already sees the goal.
   const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
+  const [fresh, setFresh] = useState<string>() // the restore link of a board that was just made
+  const [own, setOwn] = useState(false) // writing the first goal instead of picking one
+  const [picking, setPicking] = useState(false) // keeps the ideas open until all picked goals are saved
 
   // Counts loads, so a slow older answer never covers a newer one.
   const latest = useRef(0)
@@ -59,7 +72,10 @@ export function App() {
     // With a board already on screen, a failed refresh is no reason to hide it.
     setState((old) => (next.name === 'unreachable' && old.name === 'in' ? { ...old, link: 'offline' } : next))
     if (next.name === 'out') forgetBoard()
-    if (next.name === 'in') refreshReminders(next.me.pushKey).catch(() => {})
+    if (next.name === 'in') {
+      setLanguage(next.me.language)
+      refreshReminders(next.me.pushKey).catch(() => {})
+    }
   }, [])
   const load = useCallback(() => {
     const turn = ++latest.current
@@ -99,7 +115,7 @@ export function App() {
     // Coming back to the app, or answering a notification, may have changed the board.
     const refresh = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', refresh)
-    const hear = (event: MessageEvent) => { if (event.data === 'today') go({ tab: 'Today' }); refresh() }
+    const hear = (event: MessageEvent) => { if (event.data === 'today') go({ tab: 'Today' }); if (event.data === 'review') go({ tab: 'Goals', progress: true }); refresh() }
     navigator.serviceWorker?.addEventListener('message', hear)
     window.addEventListener('online', refresh)
     return () => {
@@ -146,22 +162,46 @@ export function App() {
     return <Restore token={token} onLeave={() => { window.history.replaceState(null, '', '/'); setToken(null) }} />
   }
   if (state.name === 'loading') return <main className="page" aria-busy="true" />
-  if (state.name === 'out') return <Join onJoined={load} />
+  if (state.name === 'out') return <Join onJoined={(restore) => { setFresh(restore); return load() }} />
   if (state.name === 'unreachable') {
     return (
       <main className="page narrow stack">
         <h1>Dimmer</h1>
-        <p role="alert">Dimmer can't be reached. Check your connection.</p>
-        <button className="primary" onClick={() => void load()}>Try again</button>
+        <p role="alert">{t("Dimmer can't be reached. Check your connection.")}</p>
+        <button className="primary" onClick={() => void load()}>{t('Try again')}</button>
       </main>
     )
   }
 
   const { me, goals, todos } = state
+  if (fresh) return <KeepLink token={fresh} onDone={() => setFresh(undefined)} />
+  const settings = <Settings me={me} reload={load} onLeft={() => {
+    shown.current = ++latest.current // the old board may still be on its way
+    forgetBoard()
+    setState({ name: 'out' })
+    setOwn(false)
+    go({ tab: 'Today' })
+  }} />
+  const backButton = <button className="gear back" aria-label={t('Back')} onClick={() => back()}><Back /></button>
+  const gear = <button className="gear" aria-label={t('Settings')} onClick={() => go({ tab: 'Settings' })}><Gear /></button>
+  if ((goals.length === 0 && !own && !starting) || picking) {
+    // Leaving, or a new restore link, has to work without a goal too.
+    if (view.tab === 'Settings' && !picking) return <main className="page">{backButton}{settings}</main>
+    return (
+      <main className="page">
+        {!picking && gear}
+        <Templates
+          onStart={() => setPicking(true)}
+          onOwn={() => { setPicking(false); if (goals.length > 0) return go({ tab: 'Goals', form: 'new' }); setOwn(true); window.scrollTo(0, 0) }}
+          onSaved={async () => { go({ tab: 'Board' }); await reload(); setPicking(false) }}
+        />
+      </main>
+    )
+  }
   if (goals.length === 0 || starting) {
     return (
       <main className="page" onSubmit={() => setStarting(true)}>
-        <GoalForm heading="Your first goal" ai={me.ai} onSaved={async () => { await reload(); setStarting(false); go({ tab: 'Today' }) }} />
+        <GoalForm heading={t('Your first goal')} ai={me.ai} onCancel={() => { setOwn(false); setStarting(false); reload().catch(() => {}) }} onSaved={async () => { await reload(); setStarting(false); go({ tab: 'Today' }) }} />
       </main>
     )
   }
@@ -169,19 +209,20 @@ export function App() {
   const switchTo = (to: 'plan' | 'progress') => go({ tab: 'Goals', progress: to === 'progress' })
   return (
     <>
-      {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
+      {offline && <p className="offline" role="status">{t("No connection. You can look around, but changes won't be saved.")}</p>}
       <main className="page">
-        {tab !== 'Today' && <button className="gear back" aria-label="Back" onClick={() => back()}><Back /></button>}
-        {tab !== 'Settings' && <button className="gear" aria-label="Settings" onClick={() => go({ tab: 'Settings' })}><Gear /></button>}
+        {tab !== 'Today' && backButton}
+        {tab !== 'Settings' && gear}
         {tab === 'Today' && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
-        {tab === 'Board' && <Board goals={goals} lines={me.boardLines} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} />}
+        {tab === 'Board' && view.share && <Share goals={goals} />}
+        {tab === 'Board' && !view.share && <Board goals={goals} lines={me.boardLines.map(fromServer)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
         {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}
         {tab === 'Goals' && view.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go({ tab: 'Goals', form: id })} />}
-        {tab === 'Settings' && <Settings me={me} reload={load} />}
+        {tab === 'Settings' && settings}
       </main>
-      <nav aria-label="Main">
+      <nav aria-label={t('Main')}>
         {TABS.map((name) => (
-          <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => go({ tab: name })}>{name}</button>
+          <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => go({ tab: name })}>{t(name)}</button>
         ))}
       </nav>
     </>

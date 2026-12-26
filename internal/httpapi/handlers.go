@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -23,12 +24,12 @@ func setSession(w http.ResponseWriter, token string) {
 }
 
 func (d Deps) join(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Code, Timezone string }
+	in := struct{ Code, Timezone, Language string }{Language: "en"}
 	if err := readJSON(w, r, &in); err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	session, restore, err := d.Accounts.Join(r.Context(), d.clientIP(r), in.Code, in.Timezone)
+	session, restore, err := d.Accounts.Join(r.Context(), d.clientIP(r), in.Code, in.Timezone, in.Language)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -70,8 +71,71 @@ func (d Deps) signOutOthers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"restore": token})
 }
 
+func (d Deps) signOut(w http.ResponseWriter, r *http.Request) {
+	if err := d.Accounts.SignOut(r.Context(), user(r)); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	leave(w)
+}
+
+func (d Deps) deleteAccount(w http.ResponseWriter, r *http.Request) {
+	if err := d.Accounts.Delete(r.Context(), user(r).ID); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	leave(w)
+}
+
+// leave makes the browser forget the session and the photos it kept.
+func leave(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+	w.Header().Set("Clear-Site-Data", `"cache"`)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (d Deps) export(w http.ResponseWriter, r *http.Request) {
+	if !d.exportLimit.Allow(user(r).ID, time.Now()) {
+		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough copies for now. Try again in an hour.")
+		return
+	}
+	select { // one at a time: each copy is built in memory
+	case d.exporting <- struct{}{}:
+		defer func() { <-d.exporting }()
+	case <-r.Context().Done():
+		return
+	}
+	var file bytes.Buffer // complete before the first byte goes out, so half a file is never mistaken for a whole one
+	if err := d.Accounts.Export(r.Context(), user(r).ID, &file); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", `attachment; filename="dimmer.zip"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(file.Bytes()) //nolint:gosec // G705: a zip file, sent as a download with nosniff
+}
+
+func (d Deps) setLanguage(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Language string }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Accounts.SetLanguage(r.Context(), user(r).ID, in.Language))
+}
+
+func (d Deps) removeSubscription(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Endpoint string }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Subscriptions.Remove(r.Context(), user(r).ID, in.Endpoint))
+}
+
 func (d Deps) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil})
+	writeJSON(w, http.StatusOK, map[string]any{"timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil, "language": user(r).Language})
 }
 
 func (d Deps) setPreferences(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +222,10 @@ func (d Deps) getPhoto(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) setPhoto(w http.ResponseWriter, r *http.Request) {
+	if !d.photoLimit.Allow(user(r).ID, time.Now()) {
+		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough photos for now. Try again in an hour.")
+		return
+	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, goals.MaxPhotoBytes))
 	if err != nil {
 		d.fail(w, r, err)
@@ -203,8 +271,18 @@ func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	if !d.planLimit.Allow(user(r).ID, time.Now()) || !d.allPlansLimit.Allow("all", time.Now()) {
-		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough plans for now. Try again later, or write it yourself.")
+	in, err := planner.Check(in) // first, so a mistake doesn't cost a plan
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	allowed, err := d.Quota.Take(r.Context(), user(r).ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	if !allowed {
+		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough plans for today. Try again tomorrow, or write it yourself.")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second) // the server stops answering after 60
@@ -309,7 +387,7 @@ func (d Deps) pushTest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough tests for now. Try again in 10 minutes.")
 		return
 	}
-	delivered, err := d.Reminders.SendTest(r.Context(), user(r).ID)
+	delivered, err := d.Reminders.SendTest(r.Context(), user(r).ID, user(r).Language)
 	if delivered == 0 {
 		if err != nil {
 			d.Logger.Warn("test notification failed", "err", err)
@@ -326,7 +404,7 @@ func (d Deps) answer(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	next, err := d.Reminders.Answer(r.Context(), user(r).ID, pathID(r), in.Answer)
+	next, err := d.Reminders.Answer(r.Context(), user(r).ID, user(r).Language, pathID(r), in.Answer)
 	if err != nil {
 		d.fail(w, r, err)
 		return

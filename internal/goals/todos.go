@@ -3,6 +3,7 @@ package goals
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -10,6 +11,9 @@ import (
 
 // MaxTodos is how many unfinished to-dos a person can have.
 const MaxTodos = 100
+
+// MaxTodosADay keeps one account from filling the database with finished ones.
+const MaxTodosADay = 200
 
 // ErrTooManyTodos means the list is full.
 var ErrTooManyTodos = errors.New("goals: too many to-dos")
@@ -56,11 +60,12 @@ func (s *Service) AddTodo(ctx context.Context, userID string, t Todo) error {
 				return err
 			}
 		}
-		var open int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM todos WHERE user_id = $1 AND done_on IS NULL AND id <> $2", userID, id).Scan(&open); err != nil {
+		var open, today int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE done_on IS NULL), count(*) FILTER (WHERE created_at > $3)
+			FROM todos WHERE user_id = $1 AND id <> $2`, userID, id, s.now().Add(-24*time.Hour)).Scan(&open, &today); err != nil {
 			return err
 		}
-		if open >= MaxTodos {
+		if open >= MaxTodos || today >= MaxTodosADay {
 			return ErrTooManyTodos
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO todos (id, user_id, goal_id, title, created_at) VALUES ($1, $2, $3::text::uuid, $4, $5)
@@ -75,11 +80,11 @@ func (s *Service) TickTodo(ctx context.Context, userID, id string, done bool) er
 	if err != nil {
 		return err
 	}
-	return s.one(ctx, "tick to-do", "UPDATE todos SET done_on = CASE WHEN $3 THEN COALESCE(done_on, $4::date) END WHERE user_id = $1 AND id::text = $2",
+	return s.one(ctx, "tick to-do", "UPDATE todos SET done_on = CASE WHEN $3 THEN COALESCE(done_on, $4::date) END WHERE user_id = $1 AND id = $2",
 		userID, id, done, today)
 }
 
 // DeleteTodo removes a to-do.
 func (s *Service) DeleteTodo(ctx context.Context, userID, id string) error {
-	return s.one(ctx, "delete to-do", "DELETE FROM todos WHERE user_id = $1 AND id::text = $2", userID, id)
+	return s.one(ctx, "delete to-do", "DELETE FROM todos WHERE user_id = $1 AND id = $2", userID, id)
 }
