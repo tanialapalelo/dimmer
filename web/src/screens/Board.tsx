@@ -20,6 +20,7 @@ interface Props {
   board: Arranged
   opened?: string // a goal whose picture is opened
   arranging: boolean
+  checking: boolean // the board may still be an old copy, so arranging it would undo what another phone did
   onPin: (goalId: string) => void
   onGoal: (goalId: string) => void
   onShare: () => void
@@ -29,14 +30,14 @@ interface Props {
 }
 
 /** The vision board: pictures, sentences and how far each goal is, in columns to scroll through. */
-export function Board({ goals, me, board, opened, arranging, onPin, onGoal, onShare, onArrange, onChange, onDone }: Props) {
+export function Board({ goals, me, board, opened, arranging, checking, onPin, onGoal, onShare, onArrange, onChange, onDone }: Props) {
   const [seed, setSeed] = useState(daySeed)
   const [tapped, setTapped] = useState<{ id: string; goalId: string; src?: string }>() // the pin that grows into the opened picture
   const goal = goals.find((g) => g.id === opened)
   if (goal) return <Opened goal={goal} pictures={picturesOf([goal]).get(goal.id)!} tapped={tapped?.goalId === goal.id ? tapped : undefined} onGoal={() => onGoal(goal.id)} />
 
   const mixed = pinsFor(goals, me.boardLines, seed, board.photos)
-  if (arranging) return <Arrange goals={goals} me={me} board={board} mixed={mixed} onChange={onChange} onDone={onDone} />
+  if (arranging && !checking) return <Arrange goals={goals} me={me} board={board} mixed={mixed} onChange={onChange} onDone={onDone} />
   const pins = board.pins ? arrangedPins(board.pins, goals, me.boardLines, board.photos).on : mixed
   const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, goalId: id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
   return (
@@ -48,7 +49,7 @@ export function Board({ goals, me, board, opened, arranging, onPin, onGoal, onSh
         }}
       </Columns>
       <div className="mix">
-        <button onClick={onArrange}><Move />{t('Arrange')}</button>
+        <button disabled={checking} onClick={onArrange}><Move />{t('Arrange')}</button>
         {!board.pins && <button onClick={() => move(() => setSeed((old) => old + 7919))}><Mix />{t('Mix it up')}</button>}
         <button onClick={onShare}><Up />{t('Share')}</button>
       </div>

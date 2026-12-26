@@ -256,3 +256,46 @@ func TestSignOutOthers(t *testing.T) {
 		t.Errorf("the new link does not work: %v", err)
 	}
 }
+
+func TestPhotosOnTheBoardKeepAPlace(t *testing.T) {
+	pool := testdb.New(t)
+	s := account.New(pool, code, time.Now)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", account.MaxUsers); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO board_photos (user_id, id, photo, added_at) SELECT id, gen_random_uuid(), 'x', now() FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrFull) {
+		t.Fatalf("got %v, want ErrFull", err)
+	}
+}
+
+func TestOldSessionsMakeRoom(t *testing.T) {
+	pool := testdb.New(t)
+	now := time.Now()
+	s := account.New(pool, code, func() time.Time { return now })
+	ctx := context.Background()
+	first, link, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var last string
+	for range 25 {
+		now = now.Add(time.Minute)
+		if last, err = s.Restore(ctx, "1.1.1.1", link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var kept int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM sessions").Scan(&kept); err != nil || kept != 20 {
+		t.Fatalf("%d sessions, %v", kept, err)
+	}
+	if _, err := s.User(ctx, first); !errors.Is(err, account.ErrNoSession) {
+		t.Fatalf("the oldest: %v", err)
+	}
+	if _, err := s.User(ctx, last); err != nil {
+		t.Fatalf("the newest: %v", err)
+	}
+}

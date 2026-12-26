@@ -744,6 +744,24 @@ describe('board and goals', () => {
       expect(pinned(calls).at(-1)![0]).toMatchObject({ id: 'say-A', height: 1.9 })
     })
 
+    it('waits for the newest board before it can be arranged', async () => {
+      await open('Board', [goal('A', 'A')])
+      cleanup() // the next visit starts with the copy on this phone
+      let answer = () => {}
+      const calls = fakeServer({
+        'GET /api/me': me, 'GET /api/goals': { body: [goal('A', 'A')] }, 'PUT /api/board': {},
+        'GET /api/board': () => new Promise((done) => { answer = () => done({ body: { pins: [{ id: 'say-A', height: 1.5 }], photos: [] } }) }),
+      })
+      render(<App />)
+      await user.click(await screen.findByRole('button', { name: 'Board' }))
+      expect(screen.getByRole('button', { name: 'Arrange' })).toBeDisabled()
+      await waitFor(() => expect(calls.some((c) => c.route === 'GET /api/board')).toBe(true))
+      answer()
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Arrange' })).toBeEnabled())
+      expect(screen.queryByRole('button', { name: 'Mix it up' })).toBeNull() // arranged on another phone
+      expect(pinned(calls)).toHaveLength(0)
+    })
+
     it('drops one picture on another', async () => {
       const calls = await arrange()
       const pin = (name: string) => screen.getByRole('button', { name }).closest('li')!

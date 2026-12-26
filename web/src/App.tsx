@@ -146,8 +146,9 @@ function Dimmer() {
   // Browsers don't always tell when the connection returns, and never when it
   // was the server that was away.
   const offline = state.name === 'in' && state.link === 'offline'
+  const unsure = state.name === 'in' && state.link !== undefined // also when a change made the app ignore the first answer
   useEffect(() => {
-    if (!offline) return
+    if (!unsure) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const tryLater = () => {
@@ -161,7 +162,7 @@ function Dimmer() {
       stopped = true
       clearTimeout(timer)
     }
-  }, [offline, load])
+  }, [unsure, load])
 
   if (token) {
     return <Restore token={token} onLeave={() => { window.history.replaceState(null, '', '/'); setToken(null) }} />
@@ -220,7 +221,7 @@ function Dimmer() {
         {tab !== 'Settings' && gear}
         {tab === 'Today' && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
         {tab === 'Board' && view.share && <Share goals={goals} board={board} />}
-        {tab === 'Board' && !view.share && <Board goals={goals} me={me} board={board} arranging={view.arrange === true} onArrange={() => go({ tab: 'Board', arrange: true })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
+        {tab === 'Board' && !view.share && <Board goals={goals} me={me} board={board} checking={state.link === 'checking'} arranging={view.arrange === true} onArrange={() => go({ tab: 'Board', arrange: true })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
         {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}
         {tab === 'Goals' && view.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go({ tab: 'Goals', form: id })} />}
         {tab === 'Settings' && settings}
