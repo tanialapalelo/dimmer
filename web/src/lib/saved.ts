@@ -1,4 +1,4 @@
-import type { Goal, Me, Todo } from './api'
+import type { Arranged, Goal, Me, Todo } from './api'
 
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
@@ -7,7 +7,7 @@ const KEY = 'dimmer-board-4'
 
 export const today = () => new Date().toDateString()
 
-interface Kept { me: Me; goals: Goal[]; todos: Todo[] }
+interface Kept { me: Me; goals: Goal[]; todos: Todo[]; board: Arranged }
 
 /** The same goals on a new day: nothing is done yet. */
 export const nextDay = <T extends Kept>(kept: T): T => ({
@@ -16,9 +16,9 @@ export const nextDay = <T extends Kept>(kept: T): T => ({
   todos: kept.todos.filter((t) => !t.done),
 })
 
-export function saveBoard({ me, goals, todos }: Kept): void {
+export function saveBoard({ me, goals, todos, board }: Kept): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ date: today(), me, goals, todos }))
+    localStorage.setItem(KEY, JSON.stringify({ date: today(), me, goals, todos, board }))
   } catch {
     // Storage is full or turned off: the app works, only not offline.
   }
@@ -26,7 +26,8 @@ export function saveBoard({ me, goals, todos }: Kept): void {
 
 export function savedBoard(): Kept | null {
   try {
-    const { date, ...kept } = JSON.parse(localStorage.getItem(KEY)!) as Kept & { date: string }
+    const { date, ...saved } = JSON.parse(localStorage.getItem(KEY)!) as Omit<Kept, 'board'> & { date: string }
+    const kept: Kept = { board: { pins: null, photos: [] }, ...saved } // a board saved before it could be arranged has none
     if (kept.goals.length === 0) return null
     return date === today() ? kept : nextDay(kept)
   } catch {

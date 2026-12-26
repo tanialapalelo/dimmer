@@ -1,4 +1,5 @@
 import { IDEAS_ID } from './ideas.id'
+import type { Goal } from './api'
 import { language } from './words'
 
 export type Topic = 'money' | 'run' | 'food' | 'move' | 'read' | 'travel' | 'work' | 'care' | 'calm' | 'people'
@@ -133,3 +134,6 @@ export function colorsOf(goals: (About & { id: string })[]): Map<string, string>
   }
   return colors
 }
+
+/** The sentence a goal has on the board. */
+export const sayingOf = (goal: Goal) => goal.line || sentenceFor(goal)

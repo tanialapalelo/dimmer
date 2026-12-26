@@ -160,7 +160,11 @@ func TestAdviceProtectsPriorities(t *testing.T) {
 func TestWaitingGoalsOweNothing(t *testing.T) {
 	b := newBook(t)
 	for _, title := range []string{"A", "B", "C", "D"} {
-		b.add(input(title))
+		in := input(title)
+		if title == "D" {
+			in.PerWeek = 0 // it rests
+		}
+		b.add(in)
 	}
 	b.on(1, 6)
 	r := b.review("week", "")

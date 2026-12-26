@@ -40,6 +40,31 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await board.locator('img').evaluateAll(async (all) => { for (const img of all) { img.scrollIntoView(); await new Promise((r) => setTimeout(r, 50)) } })
   await expect.poll(() => board.locator('img').evaluateAll((all) => (all as HTMLImageElement[]).filter((img) => !img.naturalWidth).length)).toBe(0)
 
+  // Moved by hand it stays that way, also after opening the app again. Its own photo is on it.
+  await page.getByRole('button', { name: 'Arrange' }).click()
+  const arranging = page.getByRole('region', { name: 'Arrange your board' })
+  await page.getByLabel('Your photos').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+  await expect(arranging.getByRole('button', { name: 'A photo of yours' })).toBeVisible()
+  await expect(page.getByText('Tap one to change')).toBeVisible()
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 4000 }) // everything in view, so nothing scrolls while dragging
+  const spots = () => arranging.getByRole('listitem').getByRole('button').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))
+  const untouched = await spots()
+  await arranging.getByRole('button', { name: 'Run a 10K, progress' }).dragTo(arranging.getByRole('button', { name: 'I run far and enjoy it.' }))
+  const trades: Record<string, string> = { 'Run a 10K, progress': 'I run far and enjoy it.', 'I run far and enjoy it.': 'Run a 10K, progress' }
+  await expect.poll(spots).toEqual(untouched.map((name) => trades[name!] ?? name))
+  await page.setViewportSize(size)
+  await arranging.getByRole('button', { name: 'Small steps count.' }).click()
+  await page.getByRole('button', { name: 'Take off' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(board).not.toContainText('Small steps count.')
+  const order = () => board.getByRole('listitem').evaluateAll((all) => all.map((li) => li.textContent || li.querySelector('img')?.getAttribute('src')))
+  const arranged = await order()
+  await page.reload()
+  await page.getByRole('button', { name: 'Board' }).click()
+  await expect(board).toBeVisible()
+  expect(await order()).toEqual(arranged)
+
   // A picture opens, and the browser's own back button closes it again.
   await board.getByRole('button', { name: 'I run far and enjoy it.' }).click()
   await expect(page.getByRole('button', { name: 'Open this goal' })).toBeVisible()

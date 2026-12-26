@@ -36,7 +36,7 @@ func TestDue(t *testing.T) {
 	}{
 		"highest ranked goal wins":       {[]goals.Goal{first, second}, 5, "1"},
 		"a lower goal gets its own days": {[]goals.Goal{first, second}, 8, "2"},
-		"only the top three remind":      {[]goals.Goal{first, first, first, goal("4", 8)}, 8, ""},
+		"every goal can remind":          {[]goals.Goal{first, first, first, goal("4", 8)}, 8, "4"},
 		"no goal today":                  {[]goals.Goal{first}, 6, ""},
 		"no goals at all":                {nil, 5, ""},
 		"already done today":             {[]goals.Goal{done(first), second}, 5, ""},

@@ -42,7 +42,8 @@ func (s *Service) Export(ctx context.Context, userID string, to io.Writer) error
 		if err := add(z, "dimmer.json", []byte(data)); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT id::text, photo FROM goals WHERE user_id = $1 AND photo IS NOT NULL ORDER BY position", userID)
+		rows, err := tx.Query(ctx, `SELECT id::text, photo FROM goals WHERE user_id = $1 AND photo IS NOT NULL
+			UNION ALL SELECT 'board-' || id, photo FROM board_photos WHERE user_id = $1`, userID)
 		if err != nil {
 			return err
 		}

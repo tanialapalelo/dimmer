@@ -21,8 +21,6 @@ import (
 )
 
 const (
-	// Active is how many goals, from the top, send reminders. The rest wait.
-	Active = 3
 	// MaxGoals keeps one account from filling the database.
 	MaxGoals = 20
 	// MaxPhotoBytes is far above what the app sends after shrinking a photo.
@@ -59,7 +57,7 @@ type Input struct {
 	StepLow    string   `json:"stepLow"`
 	StepMedium string   `json:"stepMedium"`
 	StepFull   string   `json:"stepFull"`
-	PerWeek    int      `json:"perWeek"`
+	PerWeek    int      `json:"perWeek"`  // 0 is a goal that rests: on the board, without days
 	Deadline   *string  `json:"deadline"` // "2027-12-31"
 	Start      *float64 `json:"start"`    // where a goal with a number began
 	Target     *float64 `json:"target"`
@@ -296,11 +294,7 @@ func (s *Service) Reorder(ctx context.Context, userID string, ids []string) erro
 
 // SetPhoto stores a goal's photo.
 func (s *Service) SetPhoto(ctx context.Context, userID, goalID string, data []byte) error {
-	if len(data) > MaxPhotoBytes {
-		return ErrPhoto
-	}
-	c, err := jpeg.DecodeConfig(bytes.NewReader(data))
-	if err != nil || c.Width > maxPhotoSide || c.Height > maxPhotoSide {
+	if !validPhoto(data) {
 		return ErrPhoto
 	}
 	return wrap("set photo", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -310,16 +304,21 @@ func (s *Service) SetPhoto(ctx context.Context, userID, goalID string, data []by
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
-		var others int
-		if err := tx.QueryRow(ctx, "SELECT COALESCE(sum(octet_length(photo)), 0) FROM goals WHERE user_id = $1 AND id <> $2", userID, goalID).Scan(&others); err != nil {
+		if err := roomFor(ctx, tx, userID, strings.ToLower(goalID), data); err != nil {
 			return err
-		}
-		if others+len(data) > MaxPhotosBytes {
-			return ErrPhotos
 		}
 		_, err := tx.Exec(ctx, "UPDATE goals SET photo = $2, photo_updated_at = $3 WHERE id = $1", goalID, data, s.now())
 		return err
 	}))
+}
+
+// validPhoto reports whether data is a JPEG of a normal size.
+func validPhoto(data []byte) bool {
+	if len(data) > MaxPhotoBytes {
+		return false
+	}
+	c, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	return err == nil && c.Width <= maxPhotoSide && c.Height <= maxPhotoSide
 }
 
 // Photo returns a goal's photo.
@@ -451,7 +450,7 @@ func wrap(what string, err error) error {
 	if BadID(err) {
 		return ErrNotFound
 	}
-	if err == nil || errors.Is(err, ErrPhotos) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrTooManyTodos) {
+	if err == nil || errors.Is(err, ErrPhotos) || errors.Is(err, ErrBoardPhotos) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrTooManyTodos) {
 		return err
 	}
 	return fmt.Errorf("goals: %s: %w", what, err)
@@ -486,8 +485,8 @@ func clean(in Input) (Input, error) {
 	if !slices.Contains(Topics, in.Topic) {
 		return in, &InvalidError{"topic", "isn't known"}
 	}
-	if in.PerWeek < 1 || in.PerWeek > 7 {
-		return in, &InvalidError{"perWeek", "Pick 1 to 7 times a week."}
+	if in.PerWeek < 0 || in.PerWeek > 7 {
+		return in, &InvalidError{"perWeek", "Pick 0 to 7 times a week."}
 	}
 	if in.Deadline != nil {
 		if d, err := time.Parse(time.DateOnly, *in.Deadline); err != nil || d.Year() < 2000 || d.Year() > 2100 {

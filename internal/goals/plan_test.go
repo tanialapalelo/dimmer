@@ -36,15 +36,16 @@ func TestPlan(t *testing.T) {
 		want  [][]int
 	}{
 		"days are apart, and goals keep out of each other's way": {4, []week{{3, old, nil, nil}, {2, old, nil, nil}}, [][]int{{4, 6, 8}, {7, 10}}},
-		"only the first three get days":                          {4, []week{{1, old, nil, nil}, {1, old, nil, nil}, {1, old, nil, nil}, {7, old, nil, nil}}, [][]int{{4}, {5}, {6}, {}}},
-		"nothing before the goal existed":                        {10, []week{{3, jan(11), nil, nil}}, [][]int{{}}},
-		"every day":                                              {4, []week{{7, old, nil, nil}}, [][]int{{4, 5, 6, 7, 8, 9, 10}}},
-		"not today moves to a free day":                          {4, []week{{3, old, nil, []time.Time{jan(4)}}}, [][]int{{5, 6, 8}}},
-		"a missed step moves too":                                {5, []week{{3, old, nil, nil}}, [][]int{{5, 6, 8}}},
-		"an extra step frees the last day":                       {5, []week{{3, old, []time.Time{jan(4), jan(5)}, nil}}, [][]int{{6}}},
-		"finished for the week":                                  {7, []week{{2, old, []time.Time{jan(4), jan(5)}, nil}}, [][]int{{}}},
-		"no room left is no problem":                             {10, []week{{3, old, nil, []time.Time{jan(10)}}}, [][]int{{}}},
-		"a goal made on Saturday has a light start":              {9, []week{{3, jan(9), nil, nil}}, [][]int{{9}}},
+		"every goal gets days":                      {4, []week{{1, old, nil, nil}, {1, old, nil, nil}, {1, old, nil, nil}, {2, old, nil, nil}}, [][]int{{4}, {5}, {6}, {7, 10}}},
+		"a goal that rests gets none":               {4, []week{{0, old, nil, nil}, {1, old, nil, nil}}, [][]int{{}, {4}}},
+		"nothing before the goal existed":           {10, []week{{3, jan(11), nil, nil}}, [][]int{{}}},
+		"every day":                                 {4, []week{{7, old, nil, nil}}, [][]int{{4, 5, 6, 7, 8, 9, 10}}},
+		"not today moves to a free day":             {4, []week{{3, old, nil, []time.Time{jan(4)}}}, [][]int{{5, 6, 8}}},
+		"a missed step moves too":                   {5, []week{{3, old, nil, nil}}, [][]int{{5, 6, 8}}},
+		"an extra step frees the last day":          {5, []week{{3, old, []time.Time{jan(4), jan(5)}, nil}}, [][]int{{6}}},
+		"finished for the week":                     {7, []week{{2, old, []time.Time{jan(4), jan(5)}, nil}}, [][]int{{}}},
+		"no room left is no problem":                {10, []week{{3, old, nil, []time.Time{jan(10)}}}, [][]int{{}}},
+		"a goal made on Saturday has a light start": {9, []week{{3, jan(9), nil, nil}}, [][]int{{9}}},
 		"no goals": {4, nil, nil},
 	} {
 		if got := planOf(t, c.today, c.list...); !slices.EqualFunc(got, c.want, slices.Equal) {

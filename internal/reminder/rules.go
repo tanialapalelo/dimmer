@@ -36,7 +36,7 @@ func Slot(now time.Time, remindAt string) (day time.Time, ok bool) {
 // the highest-ranked goal of the day counts, and none once that one is done.
 func Due(list []goals.Goal, day time.Time) (goals.Goal, bool) {
 	date := day.Format(time.DateOnly)
-	for _, g := range list[:min(len(list), goals.Active)] {
+	for _, g := range list {
 		if slices.ContainsFunc(g.Week, func(d goals.Day) bool { return d.Date == date }) {
 			return g, !g.DoneToday
 		}

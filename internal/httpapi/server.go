@@ -111,6 +111,11 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("POST /api/checkins", d.checkIn)
 	private.HandleFunc("GET /api/review", d.review)
 	private.HandleFunc("PUT /api/preferences", d.setPreferences)
+	private.HandleFunc("GET /api/board", d.board)
+	private.HandleFunc("PUT /api/board", d.arrangeBoard)
+	private.HandleFunc("GET /api/board/photos/{id}", d.getBoardPhoto)
+	private.HandleFunc("PUT /api/board/photos/{id}", d.addBoardPhoto)
+	private.HandleFunc("DELETE /api/board/photos/{id}", d.deleteBoardPhoto)
 	private.HandleFunc("GET /api/steps", d.history)
 	private.HandleFunc("GET /api/streak", d.streak)
 	private.HandleFunc("POST /api/push-subscriptions", d.saveSubscription)
@@ -198,7 +203,11 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, goals.ErrPhoto):
 		writeError(w, http.StatusUnsupportedMediaType, "bad_photo", "That photo couldn't be saved. Try a different one.")
 	case errors.Is(err, goals.ErrPhotos):
-		writeError(w, http.StatusConflict, "too_many_photos", "Your photos take up all the room there is. Use a smaller one.")
+		writeError(w, http.StatusConflict, "too_many_photos", "Your photos take up all the room there is. Delete one first.")
+	case errors.Is(err, goals.ErrBoardPhotos):
+		writeError(w, http.StatusConflict, "too_many_photos", "Your board holds 30 photos of your own. Delete one first.")
+	case errors.Is(err, goals.ErrPins):
+		writeError(w, http.StatusBadRequest, "bad_board", "The board couldn't be saved. Reload and try again.")
 	case errors.Is(err, push.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "bad_subscription", "This browser's notifications aren't supported.")
 	case errors.Is(err, reminder.ErrAnswer):

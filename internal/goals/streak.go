@@ -23,7 +23,7 @@ const weekSteps = `SELECT
 		WHERE g.user_id = $1 AND d.local_date >= $2::date AND d.local_date < $2::date + 7)::int,
 	COALESCE((SELECT ceil(sum(greatest(1, round(t.per_week * least(7, $2::date + 7 - t.started) / 7.0))) / 2)
 		FROM (SELECT g.per_week, (g.created_at AT TIME ZONE u.timezone)::date AS started FROM goals g JOIN users u ON u.id = g.user_id
-			WHERE g.user_id = $1 ORDER BY g.position, g.created_at LIMIT $3) t
+			WHERE g.user_id = $1 AND g.per_week > 0) t
 		WHERE t.started < $2::date + 7), 1)::int`
 
 // keepWeek writes down that the week of date is kept, once enough is done.
@@ -40,7 +40,7 @@ func keepWeek(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, und
 	}
 	monday := Monday(date)
 	var done, needed int
-	if err := tx.QueryRow(ctx, weekSteps, userID, monday, Active).Scan(&done, &needed); err != nil {
+	if err := tx.QueryRow(ctx, weekSteps, userID, monday).Scan(&done, &needed); err != nil {
 		return err
 	}
 	var err error
@@ -60,7 +60,7 @@ func (s *Service) Streak(ctx context.Context, userID string) (Streak, error) {
 	}
 	monday := Monday(today)
 	var done, needed int
-	if err := s.pool.QueryRow(ctx, weekSteps, userID, monday, Active).Scan(&done, &needed); err != nil {
+	if err := s.pool.QueryRow(ctx, weekSteps, userID, monday).Scan(&done, &needed); err != nil {
 		return Streak{}, wrap("streak", err)
 	}
 	rows, err := s.pool.Query(ctx, "SELECT monday FROM kept_weeks WHERE user_id = $1", userID)

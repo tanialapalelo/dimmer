@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { ACTIVE, api, extraFor, messageOf, stepCount, stepFor, type Goal, type Level, type Todo } from '../lib/api'
+import { api, extraFor, messageOf, stepCount, stepFor, type Goal, type Level, type Todo } from '../lib/api'
 import { LEVELS, energyToday, setEnergy } from '../lib/energy'
 import { dateOf } from '../lib/month'
 import { colorsOf, ideaFor } from '../lib/ideas'
@@ -102,7 +102,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
             </section>
           )}
         </div>
-        <Week goals={goals.slice(0, ACTIVE)} today={now} pictures={pictures} />
+        <Week goals={goals.filter((g) => g.week.length > 0)} today={now} pictures={pictures} />
       </div>
       </div>
     </>
@@ -113,7 +113,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
 function bannerOf(goals: Goal[], now: Date): string[] {
   const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000)
   const pick = (names: string[], i: number) => names[(day + i) % names.length]!
-  const own = goals.slice(0, ACTIVE).map((g, i) => pick(ideaFor(g).photos, i))
+  const own = goals.slice(0, 3).map((g, i) => pick(ideaFor(g).photos, i))
   const rest = ['sun', 'peony', 'latte', 'cove', 'roses', 'dusk', 'bouquet', 'wing', 'cocoa']
   return [...new Set([...own, ...rest.map((_, i) => pick(rest, i))])].slice(0, 6)
 }

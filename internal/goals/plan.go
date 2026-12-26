@@ -23,9 +23,9 @@ func Monday(day time.Time) time.Time {
 	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
 }
 
-// plan spreads the steps of one week over its days. list is in priority order,
-// and only the first Active goals get days. Each goal has usual days, evenly
-// apart and on the emptiest days left by the goals above it. A step that was
+// plan spreads the steps of one week over its days. list is in priority order.
+// Each goal has usual days, evenly apart and on the emptiest days left by the
+// goals above it; a goal that rests has none. A step that was
 // missed or put off moves to the emptiest day that is still to come; when the
 // week has no room left it is simply gone, and next week starts fresh.
 func plan(list []week, today time.Time) [][]Day {
@@ -35,7 +35,10 @@ func plan(list []week, today time.Time) [][]Day {
 	usual, busy := [7]int{}, [7]int{}
 	index := func(day time.Time) int { return int(day.Sub(monday).Hours() / 24) }
 
-	for i, w := range list[:min(len(list), Active)] {
+	for i, w := range list {
+		if w.perWeek == 0 {
+			continue
+		}
 		target := 0
 		var ahead []time.Time
 		for _, d := range usualDays(w.perWeek, &usual) {

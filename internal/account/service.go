@@ -40,7 +40,10 @@ const SessionLife = 400 * 24 * time.Hour
 // MaxUsers keeps a leaked invite code from filling the disk with photos.
 const MaxUsers = 50
 
-// emptyLife is how long a board without goals takes a place. Someone who joined
+// maxSessions is how many browsers stay signed in per person; the oldest go first.
+const maxSessions = 20
+
+// emptyLife is how long a board without goals or photos takes a place. Someone who joined
 // twice, or never came back, doesn't keep a friend out for good.
 const emptyLife = 7 * 24 * time.Hour
 
@@ -112,7 +115,8 @@ func (s *Service) Join(ctx context.Context, address, code, timezone, language st
 		}
 		var id string
 		if err := tx.QueryRow(ctx, `INSERT INTO users (restore_hash, timezone, language) SELECT $1, $2, $3
-			WHERE (SELECT count(*) FROM users u WHERE u.created_at > $4 OR EXISTS (SELECT FROM goals g WHERE g.user_id = u.id)) < $5 RETURNING id`,
+			WHERE (SELECT count(*) FROM users u WHERE u.created_at > $4 OR EXISTS (SELECT FROM goals g WHERE g.user_id = u.id)
+				OR EXISTS (SELECT FROM board_photos b WHERE b.user_id = u.id)) < $5 RETURNING id`,
 			restoreHash, timezone, language, s.now().Add(-emptyLife), MaxUsers).Scan(&id); err != nil {
 			return err
 		}
@@ -245,7 +249,7 @@ func (s *Service) SetTimezone(ctx context.Context, userID, timezone string) erro
 }
 
 // MaxBoardLines is how many extra sentences fit on the vision board.
-const MaxBoardLines = 3
+const MaxBoardLines = 12
 
 // SetPreferences saves the reminder time and the extra sentences on the board.
 func (s *Service) SetPreferences(ctx context.Context, userID, remindAt string, lines []string) error {
@@ -279,7 +283,8 @@ func ValidTimezone(name string) bool {
 
 func (s *Service) newSession(ctx context.Context, tx pgx.Tx, userID string) (string, error) {
 	token, tokenHash := newToken()
-	if _, err := tx.Exec(ctx, "DELETE FROM sessions WHERE user_id = $1 AND expires_at <= $2", userID, s.now()); err != nil {
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1 AND (expires_at <= $2 OR token_hash IN
+		(SELECT token_hash FROM sessions WHERE user_id = $1 ORDER BY expires_at DESC OFFSET $3))`, userID, s.now(), maxSessions-1); err != nil {
 		return "", err
 	}
 	_, err := tx.Exec(ctx, "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1, $2, $3)",

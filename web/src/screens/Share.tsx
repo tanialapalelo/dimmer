@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import type { Goal } from '../lib/api'
+import { useEffect, useMemo, useState } from 'react'
+import type { Arranged, Goal } from '../lib/api'
+import { ownOnBoard } from '../lib/pins'
 import { drawPoster } from '../lib/poster'
 import { boardYear } from '../lib/progress'
 import { saveFile } from '../lib/save'
@@ -7,7 +8,9 @@ import { t } from '../lib/words'
 import { Check } from './Icons'
 
 /** The board as one picture, for friends or for the lock screen. Goals can be left out. */
-export function Share({ goals }: { goals: Goal[] }) {
+export function Share({ goals, board }: { goals: Goal[]; board: Arranged }) {
+  const own = useMemo(() => ownOnBoard(board), [board])
+  const [withOwn, setWithOwn] = useState(true)
   const [hidden, setHidden] = useState<string[]>([])
   const [made, setMade] = useState<{ file: File; url: string }>()
   const [error, setError] = useState('')
@@ -16,7 +19,7 @@ export function Share({ goals }: { goals: Goal[] }) {
     let current = true
     let url = ''
     const year = boardYear()
-    drawPoster(goals.filter((g) => !hidden.includes(g.id)), year).then((blob) => {
+    drawPoster(goals.filter((g) => !hidden.includes(g.id)), year, withOwn ? own : []).then((blob) => {
       if (!current) return
       url = URL.createObjectURL(blob)
       setMade({ file: new File([blob], `dimmer-${year}.jpg`, { type: 'image/jpeg' }), url })
@@ -27,7 +30,7 @@ export function Share({ goals }: { goals: Goal[] }) {
       if (url) URL.revokeObjectURL(url)
       setMade(undefined) // a picture with a goal that was just left out must not be shared
     }
-  }, [goals, hidden])
+  }, [goals, hidden, own, withOwn])
 
   const canShare = made !== undefined && navigator.canShare?.({ files: [made.file] }) === true
   async function share() {
@@ -52,6 +55,7 @@ export function Share({ goals }: { goals: Goal[] }) {
             const on = !hidden.includes(g.id)
             return <button key={g.id} className="tick" role="checkbox" aria-checked={on} onClick={() => setHidden(on ? [...hidden, g.id] : hidden.filter((id) => id !== g.id))}><i>{on && <Check />}</i>{g.title}</button>
           })}
+          {own.length > 0 && <button className="tick" role="checkbox" aria-checked={withOwn} onClick={() => setWithOwn(!withOwn)}><i>{withOwn && <Check />}</i>{t('Photos I added to the board')}</button>}
         </fieldset>
       </div>
     </section>

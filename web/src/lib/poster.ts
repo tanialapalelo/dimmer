@@ -13,7 +13,7 @@ const YEAR = 330 // room for the year, above the first column
 export interface Tile { x: number; y: number; width: number; height: number; src: string; text: string }
 
 /** Where every photo goes: columns of different photos that fill the whole screen. */
-export function tilesFor(goals: Goal[]): Tile[] {
+export function tilesFor(goals: Goal[], own: string[] = []): Tile[] {
   const count = goals.length > 4 ? 3 : 2
   const least = count === 3 ? 11 : 6
   const used = new Set<string>()
@@ -25,7 +25,7 @@ export function tilesFor(goals: Goal[]): Tile[] {
   const says = goals.map((goal): Pin => ({ id: goal.id, kind: 'say', height: 1.35, goal, src: goal.photoVersion ? photoUrl(goal) : take(ideaFor(goal).photos) }))
   const photos: Pin[] = []
   for (let i = 0; says.length + photos.length < least; i++) {
-    photos.push({ id: `photo-${i}`, kind: 'photo', height: i % 2 ? 1.05 : 1.3, src: take(goals.length ? ideaFor(goals[i % goals.length]!).photos : FILL) })
+    photos.push({ id: `photo-${i}`, kind: 'photo', height: i % 2 ? 1.05 : 1.3, src: own[i] ?? take(goals.length ? ideaFor(goals[i % goals.length]!).photos : FILL) })
   }
   // Photos with and without words take turns.
   const pins: Pin[] = []
@@ -56,8 +56,8 @@ async function photoOf(src: string): Promise<ImageBitmap | undefined> {
 }
 
 /** Draws the board as one picture. It happens on the phone; nothing is sent. */
-export async function drawPoster(goals: Goal[], year: number): Promise<Blob> {
-  const tiles = tilesFor(goals)
+export async function drawPoster(goals: Goal[], year: number, own: string[]): Promise<Blob> {
+  const tiles = tilesFor(goals, own)
   const [photos] = await Promise.all([
     Promise.all(tiles.map((tile) => photoOf(tile.src))),
     document.fonts.load('italic 40px "EB Garamond Variable"'),

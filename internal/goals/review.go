@@ -160,7 +160,7 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 
 	r := Review{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Later: to.Before(today), Goals: []GoalReview{}}
 	share := map[string]float64{} // how much of what was due got done, for goals with days
-	for i, g := range list {
+	for _, g := range list {
 		started, err := time.Parse(time.DateOnly, g.Started)
 		if err != nil {
 			return Review{}, wrap("review", err)
@@ -181,7 +181,7 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 			end = to
 		}
 		days := end.Sub(later(from, started)).Hours()/24 + 1
-		if i < Active {
+		if g.PerWeek > 0 {
 			gr.Planned = max(1, int(math.Round(float64(g.PerWeek)*days/7)))
 			// Steps that are planned for later this week are not late.
 			due := gr.Planned

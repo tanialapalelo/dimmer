@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { ApiError, api, type Goal, type Me, type Todo } from './lib/api'
+import { ApiError, api, type Arranged, type Goal, type Me, type Todo } from './lib/api'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
 import { useView, type Tab } from './lib/view'
-import { fromServer, language, onLanguage, setLanguage, t } from './lib/words'
+import { language, onLanguage, setLanguage, t } from './lib/words'
 import { Board } from './screens/Board'
 import { GoalForm } from './screens/GoalForm'
 import { Goals } from './screens/Goals'
@@ -23,7 +23,7 @@ const TABS: Tab[] = ['Today', 'Goals', 'Board'] // Settings has a button of its 
 type State = { name: 'loading' } | { name: 'out' } | { name: 'unreachable' } | In
 
 /** date is the day doneToday is about; link is set while the server hasn't confirmed the goals. */
-interface In { name: 'in'; me: Me; goals: Goal[]; todos: Todo[]; date: string; link?: 'checking' | 'offline' }
+interface In { name: 'in'; me: Me; goals: Goal[]; todos: Todo[]; board: Arranged; date: string; link?: 'checking' | 'offline' }
 
 function restoreToken(): string | null {
   return window.location.pathname === '/restore' && window.location.hash.length > 1 ? window.location.hash.slice(1) : null
@@ -41,8 +41,8 @@ async function readState(): Promise<State> {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     // Follow the phone first: the server decides what "today" is from it.
     if (me.timezone !== here) await api.setTimezone(here).catch(() => {})
-    const [goals, todos] = await Promise.all([api.goals(), api.todos()])
-    return { name: 'in', me, goals, todos, date: today() }
+    const [goals, todos, board] = await Promise.all([api.goals(), api.todos(), api.board()])
+    return { name: 'in', me, goals, todos, board, date: today() }
   } catch (error) {
     return { name: error instanceof ApiError && error.status === 401 ? 'out' : 'unreachable' }
   }
@@ -91,14 +91,19 @@ function Dimmer() {
     setState((old) => (old.name === 'in' ? { ...old, goals, todos, date: today(), link: undefined } : old))
   }, [])
 
+  /** Shows what was just changed, and ignores answers still on their way, which don't know it. */
+  const change = useCallback((by: (old: In) => Partial<In>) => {
+    shown.current = ++latest.current
+    setState((old) => (old.name === 'in' ? { ...old, ...by(old) } : old))
+  }, [])
+
   // The server has saved this change, so show it now; loading the goals again may be slow or fail.
-  const saved = useCallback((change: (old: In) => Partial<In>) => {
-    shown.current = ++latest.current // answers that are still on their way don't know this change
-    setState((old) => (old.name === 'in' ? { ...old, ...change(old) } : old))
+  const saved = useCallback((by: (old: In) => Partial<In>) => {
+    change(by)
     reload().catch((error) => {
       if (error instanceof ApiError && error.status === 0) setState((old) => (old.name === 'in' ? { ...old, link: 'offline' } : old))
     })
-  }, [reload])
+  }, [change, reload])
 
   const stepSaved = (id: string, done: boolean, step: string) => saved((old) => ({
     goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, doneStep: done ? step : '', steps: g.steps + (done ? 1 : -1) } : g)),
@@ -141,8 +146,9 @@ function Dimmer() {
   // Browsers don't always tell when the connection returns, and never when it
   // was the server that was away.
   const offline = state.name === 'in' && state.link === 'offline'
+  const unsure = state.name === 'in' && state.link !== undefined // also when a change made the app ignore the first answer
   useEffect(() => {
-    if (!offline) return
+    if (!unsure) return
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const tryLater = () => {
@@ -156,7 +162,7 @@ function Dimmer() {
       stopped = true
       clearTimeout(timer)
     }
-  }, [offline, load])
+  }, [unsure, load])
 
   if (token) {
     return <Restore token={token} onLeave={() => { window.history.replaceState(null, '', '/'); setToken(null) }} />
@@ -173,7 +179,7 @@ function Dimmer() {
     )
   }
 
-  const { me, goals, todos } = state
+  const { me, goals, todos, board } = state
   if (fresh) return <KeepLink token={fresh} onDone={() => setFresh(undefined)} />
   const settings = <Settings me={me} reload={load} onLeft={() => {
     shown.current = ++latest.current // the old board may still be on its way
@@ -214,8 +220,8 @@ function Dimmer() {
         {tab !== 'Today' && backButton}
         {tab !== 'Settings' && gear}
         {tab === 'Today' && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
-        {tab === 'Board' && view.share && <Share goals={goals} />}
-        {tab === 'Board' && !view.share && <Board goals={goals} lines={me.boardLines.map(fromServer)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
+        {tab === 'Board' && view.share && <Share goals={goals} board={board} />}
+        {tab === 'Board' && !view.share && <Board goals={goals} me={me} board={board} checking={state.link === 'checking'} arranging={view.arrange === true} onArrange={() => go({ tab: 'Board', arrange: true })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
         {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}
         {tab === 'Goals' && view.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go({ tab: 'Goals', form: id })} />}
         {tab === 'Settings' && settings}
