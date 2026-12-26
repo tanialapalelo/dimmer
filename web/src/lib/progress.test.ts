@@ -3,7 +3,7 @@ import { ideaFor } from './ideas'
 import { readOutline, writeOutline } from './outline'
 import { matchBoard } from './photo'
 import { picturesOf } from './photos'
-import { inColumns, pinsFor } from './pins'
+import { arrangedPins, inColumns, ownOnBoard, pinsFor, toSaved, trade } from './pins'
 import { boardYear, checkInDue, dueDates, progressOf, readNumber, rungs, written } from './progress'
 
 const piece = (title: string, done = false, pieces: ReturnType<typeof goal>['pieces'] = []) => ({ id: title, title, done, pieces })
@@ -86,6 +86,28 @@ describe('pictures', () => {
     expect(columns.flat()).toHaveLength(pins.length)
     const heights = columns.map((c) => c.reduce((sum, p) => sum + p.height, 0))
     expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2.5)
+  })
+
+  it('keep the place someone gave them', () => {
+    const goals = [goal('a', 'Run'), goal('b', 'Read')]
+    const start = pinsFor(goals, ['Calm.'], 5, ['p1'])
+    const { on, off } = arrangedPins(toSaved(start, []), goals, ['Calm.'], ['p1'])
+    expect([on, off]).toEqual([start, []])
+
+    // A goal, a sentence and a photo that are gone leave nothing behind; what is new comes first.
+    const later = arrangedPins(toSaved(start, []), [goals[0]!, goal('c', 'Cook')], [], ['p2'])
+    const ids = later.on.map((p) => p.id)
+    expect(ids.slice(0, 4).sort()).toEqual(['own-p2', 'photo-c', 'say-c', 'way-c'])
+    expect(ids.slice(4)).toEqual(start.map((p) => p.id).filter((id) => !/-b$|^words|own-p1/.test(id)))
+    const all = later.on.flatMap((p) => ('src' in p ? [p.src] : []))
+    expect(new Set(all).size).toBe(all.length)
+
+    const [first, , third] = start
+    const traded = trade(start, first!.id, third!.id)
+    expect(traded.map((p) => p.height)).toEqual(start.map((p) => p.height))
+    expect([traded[0]!.id, traded[2]!.id]).toEqual([third!.id, first!.id])
+    expect(arrangedPins([{ id: 'fill-1', height: 1, photo: 'no-such-photo' }], [], [], []).on).toEqual([])
+    expect(ownOnBoard({ pins: [{ id: 'own-p1', height: 1, off: true }], photos: ['p1', 'p2'] })).toEqual(['/api/board/photos/p2'])
   })
 
   it('still fill the board with many goals', () => {

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { ApiError, api, messageOf, photoUrl, stepCount, type Goal, type GoalInput } from '../lib/api'
+import { ApiError, api, messageOf, photoUrl, stepCount, timesAWeek, type Goal, type GoalInput } from '../lib/api'
 import { Banner } from './Banner'
 import { Pieces } from './Pieces'
 import { Photo } from './Photo'
 import { TEMPLATES, ideaFor, known } from '../lib/ideas'
 import { ready } from '../lib/photos'
 import { tinted } from '../lib/tinted'
-import { keepFinished, readOutline, writeOutline } from '../lib/outline'
+import { firstOpen, keepFinished, readOutline, writeOutline } from '../lib/outline'
 import { shrinkPhoto } from '../lib/photo'
 import { amount, boardYear, readNumber, written } from '../lib/progress'
 import { t, type Text } from '../lib/words'
@@ -75,7 +75,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     setPlanning(true)
     setError('')
     try {
-      const p = await api.plan({ title: input.title, deadline: input.deadline ?? '', perWeek: input.perWeek })
+      const p = await api.plan({ title: input.title, deadline: input.deadline ?? '', perWeek: Math.max(1, input.perWeek) })
       setInput((old) => ({ ...old, topic: p.topic, stepLow: p.stepLow, stepMedium: p.stepMedium, stepFull: p.stepFull, ...(goal ? {} : { line: p.line, unit: p.unit }) }))
       setOwn({ line: true, stepLow: true, stepMedium: true, stepFull: true })
       setOutline(writeOutline(keepFinished(goal?.pieces ?? [], p.pieces)))
@@ -152,6 +152,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
 
   const named = goal !== undefined || input.title.trim() !== ''
   const idea = ideaFor(input)
+  const nextStep = firstOpen(outline, goal?.pieces ?? [])
   const photoShown = preview ?? (goal?.photoVersion ? photoUrl(goal) : undefined)
   const text = (key: 'why' | 'unit' | Filled, max: number, placeholder: string) => ({
     name: key, value: input[key], maxLength: max, placeholder,
@@ -190,8 +191,9 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
             <fieldset>
               <legend>{goal ? t('Times a week') : t('How many times a week?')}</legend>
               <div className="seven">
-                {[1, 2, 3, 4, 5, 6, 7].map((n) => <button key={n} type="button" className="word" aria-label={t('{n} times a week', { n })} aria-pressed={input.perWeek === n} onClick={() => set('perWeek', n)}>{n}</button>)}
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => <button key={n} type="button" className="word" aria-label={timesAWeek(n)} aria-pressed={input.perWeek === n} onClick={() => set('perWeek', n)}>{n}</button>)}
               </div>
+              {input.perWeek === 0 && <p className="soft">{t('It rests: it stays on your board, without days in your week.')}</p>}
             </fieldset>
 
             {ai && (
@@ -203,7 +205,8 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
 
             <section className="stack">
               <h2>{t('Small steps')}</h2>
-              <p className="soft">{t('The first open one becomes your step of the day.')}</p>
+              <p className="soft">{t('Your goal, cut into things you can finish. Dimmer gives you one at a time, from top to bottom. Tick it off, and the next one comes.')}</p>
+              <p className="soft">{nextStep ? t('First up: {step}', { step: nextStep }) : t('Without small steps, Dimmer repeats your step for a normal day.')}</p>
               <Pieces text={outline} onChange={(text) => { setOutline(text); setOwnOutline(true) }} />
               {!outline.trim() && <button type="button" className="secondary" onClick={() => setOutline(idea.pieces)}>{t('Suggest steps')}</button>}
             </section>

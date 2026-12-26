@@ -26,6 +26,12 @@ export function readOutline(text: string): PieceInput[] {
   return pieces
 }
 
+/** The first step in the text that isn't finished: the one Dimmer gives next. */
+export function firstOpen(text: string, old: Piece[]): string | undefined {
+  const done = new Set(old.flatMap((p) => (p.pieces.length ? p.pieces : [p]).filter((s) => s.done).map((s) => s.title)))
+  return readOutline(text).flatMap((p) => (p.pieces.length ? p.pieces : [p.title])).find((title) => !done.has(title))
+}
+
 export const writeOutline = (pieces: PieceInput[]) =>
   pieces.map((p) => [p.title, ...p.pieces.map((s) => `- ${s}`)].join('\n')).join('\n')
 

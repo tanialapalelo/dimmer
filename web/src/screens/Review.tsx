@@ -115,7 +115,7 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
   } else if (r.pace) {
     facts.push(r.pace === 'ahead' ? t('Ahead of an even pace') : t('On pace'))
   }
-  facts.push(r.planned ? t('{done} of {steps}', { done: r.done, steps: stepCount(r.planned) }) : t('{steps}, waiting for a place in your first three', { steps: stepCount(r.done) }))
+  facts.push(r.planned ? t('{done} of {steps}', { done: r.done, steps: stepCount(r.planned) }) : t('{steps}, and it rests', { steps: stepCount(r.done) }))
   return (
     <li data-verdict={r.verdict} style={tinted(color)}>
       <Photo src={picture} width="34vw" />

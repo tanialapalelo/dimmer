@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, api, exportAll, messageOf, type Me } from '../lib/api'
 import { disableReminders, renewReminders } from '../lib/push'
 import { saveFile } from '../lib/save'
-import { fromServer, t } from '../lib/words'
+import { t } from '../lib/words'
 import { Banner } from './Banner'
 import { InstallSettings } from './InstallApp'
 import { Language } from './Language'
@@ -15,7 +15,6 @@ const TIMES = [['07:00', 'Morning'], ['12:00', 'Midday'], ['19:30', 'Evening'], 
 export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise<void>; onLeft: () => void }) {
   const { pushKey } = me
   const [time, setTime] = useState(me.remindAt)
-  const [typed, setTyped] = useState<Record<number, string>>({}) // sentences changed here; the others stay as saved
   const [link, setLink] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -62,13 +61,15 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
     onLeft()
     return ''
   })
-  const savePreferences = (remindAt: string, lines: string[], done: string) => run(async () => {
-    if (!remindAt) return t('Pick a time.')
-    await api.setPreferences(remindAt, lines)
-    await reload()
-    return done
-  })
-  const pickTime = (value: string) => { setTime(value); void savePreferences(value, me.boardLines, t('Your daily step comes at {time}.', { time: value })) }
+  const pickTime = (value: string) => {
+    setTime(value)
+    void run(async () => {
+      if (!value) return t('Pick a time.')
+      await api.setPreferences(value, me.boardLines)
+      await reload()
+      return t('Your daily step comes at {time}.', { time: value })
+    })
+  }
 
   const test = () => run(async () => {
     try {
@@ -105,12 +106,6 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
       <section className="stack panel">
         <h2>{t('Language')}</h2>
         <Language onPick={(code) => run(async () => { await api.setLanguage(code); await reload(); return '' })} />
-      </section>
-      <section className="stack panel">
-        <h2>{t('Sentences on your board')}</h2>
-        <p>{t('These join the sentences of your goals.')}</p>
-        {[0, 1, 2].map((i) => <input key={i} className="text" aria-label={t('Sentence {n}', { n: i + 1 })} maxLength={60} value={typed[i] ?? fromServer(me.boardLines[i] ?? '')} onChange={(e) => setTyped({ ...typed, [i]: e.target.value })} />)}
-        <button className="secondary" onClick={() => void savePreferences(time || me.remindAt, [0, 1, 2].map((i) => typed[i] ?? me.boardLines[i] ?? ''), t('Your board is updated.')).then(() => setTyped({}))}>{t('Save sentences')}</button>
       </section>
       <InstallSettings />
       <section className="stack panel">

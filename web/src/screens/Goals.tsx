@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ACTIVE, api, messageOf, stepCount, stepFor, type Goal, type Piece } from '../lib/api'
+import { api, messageOf, stepCount, stepFor, timesAWeek, type Goal, type Piece } from '../lib/api'
 import { colorsOf } from '../lib/ideas'
 import { picturesOf } from '../lib/photos'
 import { amount, dueDates, longDate, progressOf, rungs, shortDate } from '../lib/progress'
@@ -58,12 +58,13 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
 
   const pictures = picturesOf(goals)
   const colors = colorsOf(goals)
+  const week = goals.reduce((sum, g) => sum + g.perWeek, 0)
   return (
     <>
       <Banner of="goals"><h1>{t('Goals')}</h1></Banner>
       <div className="goals">
       <Switch on="plan" onChange={onSwitch} />
-      <p className="soft">{t('In order of priority. The first three get days in your week; the rest wait their turn.')}</p>
+      <p className="soft">{t('In order of priority: when two goals share a day, the higher one is in your reminder. Together they ask for {steps} a week.', { steps: stepCount(week) })}{week > 21 && ` ${t('That is a lot. Let a goal rest, or give it fewer days.')}`}</p>
       {error && <p role="alert">{error}</p>}
       <ol aria-label={t('Goals')}>
         {goals.map((g, i) => {
@@ -73,7 +74,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
               <button className="strip" aria-expanded={shown} onClick={() => setOpen(shown ? undefined : g.id)}>
                 {pictures.get(g.id)!.slice(0, 4).map((src, j) => <Photo key={j} src={src} width="(min-width: 800px) 340px, 32vw" loading="lazy" />)}
                 <span className="tint" />
-                <span className="pool"><b>{g.title}</b><span>{i < ACTIVE ? t('{n} times a week', { n: g.perWeek }) : t('waiting')}</span></span>
+                <span className="pool"><b>{g.title}</b><span>{g.perWeek ? timesAWeek(g.perWeek) : t('resting')}</span></span>
                 <i className="open"><Down /></i>
               </button>
               {shown && (

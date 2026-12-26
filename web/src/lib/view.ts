@@ -10,6 +10,7 @@ export interface View {
   form?: string // Goals: the goal to change, or "new"
   progress?: boolean // Goals: am I closer?
   share?: boolean // Board: as one picture
+  arrange?: boolean // Board: move things around
 }
 
 const HOME: View = { tab: 'Today' }
@@ -18,7 +19,7 @@ const asked = () => window.location.hash === '#review'
 
 interface Entry { view?: View; depth?: number }
 const entry = () => (window.history.state ?? {}) as Entry
-const same = (a: View, b: View) => a.tab === b.tab && a.open === b.open && a.form === b.form && !a.progress === !b.progress && !a.share === !b.share
+const same = (a: View, b: View) => a.tab === b.tab && a.open === b.open && a.form === b.form && !a.progress === !b.progress && !a.share === !b.share && !a.arrange === !b.arrange
 
 export function useView() {
   const [view, setView] = useState<View>(() => (asked() ? REVIEW : HOME))

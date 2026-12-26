@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -148,7 +149,7 @@ func TestEveryRouteNeedsASession(t *testing.T) {
 	c := &client{t: t, base: newServer(t).URL}
 	for _, route := range []string{
 		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
-		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps", "GET /api/streak",
+		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps", "GET /api/streak", "GET /api/board", "PUT /api/board", "GET /api/board/photos/x", "PUT /api/board/photos/x", "DELETE /api/board/photos/x",
 		"POST /api/goals/x/not-today", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
@@ -202,6 +203,19 @@ func TestGoalJourney(t *testing.T) {
 	c.want(415, "PUT", "/api/goals/"+id+"/photo", "not a photo")
 	c.want(413, "PUT", "/api/goals/"+id+"/photo", make([]byte, goals.MaxPhotoBytes+1))
 	stranger.want(404, "GET", "/api/goals/"+id+"/photo", nil)
+
+	own := "/api/board/photos/" + id // any UUID will do
+	c.want(204, "PUT", own, photo.Bytes())
+	c.want(200, "GET", own, nil)
+	stranger.want(404, "GET", own, nil)
+	stranger.want(404, "DELETE", own, nil)
+	c.want(415, "PUT", own, "not a photo")
+	c.want(204, "PUT", "/api/board", map[string]any{"pins": []any{map[string]any{"id": "own-" + id, "height": 1.2}}})
+	c.want(400, "PUT", "/api/board", map[string]any{"pins": []any{map[string]any{"id": "<script>", "height": 1.2}}})
+	if got := string(c.want(200, "GET", "/api/board", nil)); !strings.Contains(got, `"pins":[{"id":"own-`+id) || !strings.Contains(got, `"photos":["`+id) {
+		t.Fatalf("board: %s", got)
+	}
+	c.want(204, "DELETE", own, nil)
 	stranger.want(404, "DELETE", "/api/goals/"+id, nil)
 
 	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low"})
@@ -349,7 +363,7 @@ func TestWrongInviteCode(t *testing.T) {
 
 func TestBadIDsAreNotFound(t *testing.T) {
 	c, _ := join(t, newServer(t))
-	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "DELETE /api/goals/x/done", "POST /api/goals/x/not-today", "POST /api/pieces/%00/done", "PUT /api/goals/x/pieces", "POST /api/reminders/%00/answer"} {
+	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "GET /api/board/photos/x", "DELETE /api/board/photos/%00", "DELETE /api/goals/x/done", "POST /api/goals/x/not-today", "POST /api/pieces/%00/done", "PUT /api/goals/x/pieces", "POST /api/reminders/%00/answer"} {
 		method, path, _ := strings.Cut(route, " ")
 		c.want(404, method, path, map[string]string{"answer": "done"})
 	}
@@ -413,7 +427,7 @@ func TestPreferences(t *testing.T) {
 		t.Fatalf("me: %s", data)
 	}
 	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "7:00"})
-	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": []string{"a", "b", "c", "d"}})
+	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": slices.Repeat([]string{"a"}, 13)})
 	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": []string{strings.Repeat("a", 61)}})
 }
 
@@ -428,6 +442,7 @@ func TestTakingDataAlongAndLeaving(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.want(204, "PUT", "/api/goals/"+id+"/photo", photo.Bytes())
+	c.want(204, "PUT", "/api/board/photos/"+id, photo.Bytes())
 	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low"})
 
 	data := c.want(200, "GET", "/api/export", nil)
@@ -435,7 +450,7 @@ func TestTakingDataAlongAndLeaving(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(z.File) != 2 || z.File[0].Name != "dimmer.json" || z.File[1].Name != "photos/"+id+".jpg" {
+	if len(z.File) != 3 || z.File[2].Name != "photos/board-"+id+".jpg" || z.File[0].Name != "dimmer.json" || z.File[1].Name != "photos/"+id+".jpg" {
 		t.Fatalf("files: %v", z.File)
 	}
 	f, err := z.File[0].Open()

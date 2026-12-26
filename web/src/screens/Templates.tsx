@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ACTIVE, api, messageOf } from '../lib/api'
+import { api, messageOf } from '../lib/api'
 import { TEMPLATES, ideaFor, type Topic } from '../lib/ideas'
 import { readOutline } from '../lib/outline'
 import { ready } from '../lib/photos'
@@ -10,7 +10,8 @@ import { Banner } from './Banner'
 import { Check } from './Icons'
 import { Photo } from './Photo'
 
-const PER_WEEK = 3
+/** The more goals, the fewer days for each, so the week stays doable. */
+const perWeekFor = (goals: number) => (goals <= 3 ? 3 : goals <= 5 ? 2 : 1)
 
 /** The first screen of a new board: tap what you want, and Dimmer writes the steps. */
 export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; onOwn: () => void; onSaved: () => Promise<void> }) {
@@ -20,7 +21,6 @@ export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; on
   const [created, setCreated] = useState<Topic[]>([]) // saved already, when a later one failed
   const made = useRef(new Map<Topic, { key: string; id?: string }>()) // so a second try never makes a goal twice
 
-  const full = picked.length === ACTIVE
   const toggle = (topic: Topic) => setPicked((old) => (old.includes(topic) ? old.filter((p) => p !== topic) : [...old, topic]))
 
   async function start() {
@@ -35,7 +35,7 @@ export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; on
         made.current.set(topic, goal)
         goal.id ??= (await api.createGoal({
           key: goal.key, topic, title: idea.title, why: '', line: idea.line, stepLow: idea.low, stepMedium: idea.medium, stepFull: idea.full,
-          perWeek: PER_WEEK, deadline: `${boardYear()}-12-31`, start: null, target: null, unit: '',
+          perWeek: perWeekFor(picked.length), deadline: `${boardYear()}-12-31`, start: null, target: null, unit: '',
         })).id
         setCreated((old) => [...old, topic])
         await api.setPieces(goal.id, readOutline(idea.pieces))
@@ -51,14 +51,14 @@ export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; on
     <>
       <Banner of="goals"><h1>{t('What do you want in {year}?', { year: boardYear() })}</h1></Banner>
       <div className="templates stack">
-        <p>{t('Pick up to three. Dimmer writes the small steps, and you can change everything later.')}</p>
+        <p>{t('Tap everything you want this year. Dimmer writes the small steps, and gives each goal fewer days when you pick many. You can change it all later, and add goals of your own.')}</p>
         <ul className="tiles">
           {TEMPLATES.map((topic) => {
             const idea = ideaFor({ title: '', topic })
             const on = picked.includes(topic)
             return (
               <li key={topic} style={tinted(idea.color)}>
-                <button aria-pressed={on} disabled={busy || created.includes(topic) || (full && !on)} onClick={() => toggle(topic)}>
+                <button aria-pressed={on} disabled={busy || created.includes(topic)} onClick={() => toggle(topic)}>
                   <Photo src={ready(idea.photos[0]!)} width="(min-width: 800px) 280px, 45vw" />
                   <b>{idea.title}</b>
                   <i><Check /></i>

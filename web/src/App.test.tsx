@@ -2,14 +2,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from './App'
-import type { Piece } from './lib/api'
+import type { Arranged, Piece, SavedPin } from './lib/api'
 import * as install from './lib/install'
 import * as photo from './lib/photo'
 import * as push from './lib/push'
 import * as poster from './lib/poster'
 import { setLanguage } from './lib/words'
 import { dateOf } from './lib/month'
-import { fakeServer, goal } from './test/server'
+import { fakeServer, goal, type Call } from './test/server'
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const me = { body: { timezone: zone, pushKey: 'key', remindAt: '19:30', boardLines: ['Small steps count.'], ai: false, language: 'en' } }
@@ -145,13 +145,22 @@ describe('first goals', () => {
     expect(await screen.findByRole('button', { name: 'Save money' })).toBeVisible()
   })
 
-  it('stops at three', async () => {
-    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
+  it('takes as many goals as someone wants, with fewer days for each', async () => {
+    let list: unknown[] = []
+    const calls = fakeServer({
+      'GET /api/me': me, 'GET /api/goals': () => ({ body: list }),
+      'POST /api/goals': (body) => { list = [...list, goal((body as { topic: string }).topic, 'x')]; return { status: 201, body: list.at(-1) } },
+      ...Object.fromEntries(['money', 'read', 'run', 'travel', 'food', 'move', 'work', 'care', 'calm', 'people'].map((id) => [`PUT /api/goals/${id}/pieces`, {}])),
+    })
     render(<App />)
-    for (const name of ['Save money', 'Read more books', 'Run 5 km']) await user.click(await screen.findByRole('button', { name }))
-    expect(screen.getByRole('button', { name: 'Travel somewhere new' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Run 5 km' }))
-    expect(screen.getByRole('button', { name: 'Travel somewhere new' })).toBeEnabled()
+    await screen.findByRole('button', { name: 'Save money' })
+    const ideas = within(screen.getByRole('list')).getAllByRole('button')
+    expect(ideas).toHaveLength(10)
+    for (const idea of ideas) await user.click(idea)
+    await user.click(screen.getByRole('button', { name: 'Start with 10 goals' }))
+    expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
+    const made = calls.filter((c) => c.route === 'POST /api/goals').map((c) => (c.body as { perWeek: number }).perWeek)
+    expect(made).toEqual(Array(10).fill(1))
   })
 
   it('fills the form from an idea', async () => {
@@ -630,7 +639,7 @@ describe('today', () => {
     expect(await screen.findByText(/No connection/)).toBeVisible()
     expect(tick('A')).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(calls.map((c) => c.route)).toEqual(['GET /api/me', 'GET /api/goals', 'GET /api/todos', 'GET /api/streak'])
+    expect(calls.map((c) => c.route)).toEqual(['GET /api/me', 'GET /api/goals', 'GET /api/todos', 'GET /api/board', 'GET /api/streak'])
   })
 
   it('never lets a slow older answer undo a newer one', async () => {
@@ -697,6 +706,104 @@ describe('board and goals', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByRole('list', { name: 'To do today' })).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  })
+
+  describe('arranged by hand', () => {
+    const pinned = (calls: Call[]) => calls.filter((c) => c.route === 'PUT /api/board').map((c) => (c.body as { pins: SavedPin[] | null }).pins)
+    const names = () => within(screen.getByRole('region', { name: 'Arrange your board' })).getAllByRole('listitem').map((li) => within(li).getByRole('button').getAttribute('aria-label'))
+    async function arrange(routes = {}, board: Arranged = { pins: null, photos: [] }) {
+      const calls = await open('Board', [goal('A', 'A'), goal('B', 'B')], { 'GET /api/board': { body: board }, 'PUT /api/board': {}, ...routes })
+      await user.click(screen.getByRole('button', { name: 'Arrange' }))
+      return calls
+    }
+
+    it('trades places, changes a size, takes something off and puts it back', async () => {
+      const calls = await arrange()
+      const before = names()
+      await user.click(screen.getByRole('button', { name: 'A line' }))
+      expect(screen.getByRole('button', { name: 'A line' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(screen.getByRole('button', { name: 'B line' }))
+      const swapped = before.map((n) => (n === 'A line' ? 'B line' : n === 'B line' ? 'A line' : n))
+      expect(names()).toEqual(swapped) // and nothing else moved
+      await waitFor(() => expect(pinned(calls)).toHaveLength(1))
+
+      await user.click(screen.getByRole('button', { name: 'A line' }))
+      await user.click(screen.getByRole('button', { name: 'Taller' }))
+      await user.click(screen.getByRole('button', { name: 'Take off' }))
+      expect(within(screen.getByRole('region', { name: 'Arrange your board' })).queryByRole('button', { name: 'A line' })).toBeNull()
+      await waitFor(() => expect(pinned(calls).at(-1)!.at(-1)).toMatchObject({ id: 'say-A', height: 1.7, off: true }))
+      await user.click(screen.getByRole('button', { name: 'Put back: A line' }))
+      await waitFor(() => expect(pinned(calls).at(-1)![0]).toMatchObject({ id: 'say-A' }))
+
+      await user.click(screen.getByRole('button', { name: 'Taller' })) // it is still chosen
+      await user.keyboard('{Escape}')
+      await user.click(screen.getByRole('button', { name: 'Done' }))
+      // It stays like this: no mixing any more.
+      expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
+      expect(screen.queryByRole('button', { name: 'Mix it up' })).toBeNull()
+      expect(pinned(calls).at(-1)![0]).toMatchObject({ id: 'say-A', height: 1.9 })
+    })
+
+    it('drops one picture on another', async () => {
+      const calls = await arrange()
+      const pin = (name: string) => screen.getByRole('button', { name }).closest('li')!
+      const dataTransfer = { setData: () => {} }
+      const before = names()
+      fireEvent.dragStart(pin('A line'), { dataTransfer })
+      fireEvent.drop(pin('B line'), { dataTransfer })
+      expect(names()).toEqual(before.map((n) => (n === 'A line' ? 'B line' : n === 'B line' ? 'A line' : n)))
+      await waitFor(() => expect(pinned(calls)).toHaveLength(1))
+    })
+
+    it('adds and deletes a sentence and a photo', async () => {
+      const id = '00000000-0000-4000-8000-000000000001'
+      vi.spyOn(crypto, 'randomUUID').mockReturnValue(id)
+      const calls = await arrange({ 'PUT /api/preferences': {}, [`PUT /api/board/photos/${id}`]: {}, [`DELETE /api/board/photos/${id}`]: {} })
+      await user.click(screen.getByRole('button', { name: 'Add a sentence' }))
+      await user.type(screen.getByLabelText('Your sentence'), 'Calm.{Enter}')
+      await waitFor(() => expect(names()).toContain('Calm.'))
+      expect(calls).toContainEqual({ route: 'PUT /api/preferences', body: { remindAt: '19:30', boardLines: ['Small steps count.', 'Calm.'] } })
+
+      await user.upload(screen.getByLabelText('Your photos'), new File(['x'], 'me.jpg', { type: 'image/jpeg' }))
+      await waitFor(() => expect(names()).toContain('A photo of yours'))
+      await waitFor(() => expect(pinned(calls).at(-1)![0]!.id).toBe(`own-${id}`))
+
+      await user.click(screen.getByRole('button', { name: 'A photo of yours' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      expect(calls.some((c) => c.route.startsWith('DELETE'))).toBe(false)
+      await user.click(screen.getByRole('button', { name: 'Delete this photo for good' }))
+      await waitFor(() => expect(names()).not.toContain('A photo of yours'))
+      expect(calls.some((c) => c.route === `DELETE /api/board/photos/${id}`)).toBe(true)
+
+      await user.click(screen.getByRole('button', { name: 'Calm.' }))
+      await user.click(screen.getByRole('button', { name: 'Delete' }))
+      await waitFor(() => expect(names()).not.toContain('Calm.'))
+      expect(calls).toContainEqual({ route: 'PUT /api/preferences', body: { remindAt: '19:30', boardLines: ['Small steps count.'] } })
+    })
+
+    it('says when it is not saved, and tries again', async () => {
+      let working = false
+      const calls = await arrange({ 'PUT /api/board': () => (working ? {} : { status: 500, body: { message: 'Something went wrong on our side. Try again.' } }) })
+      await user.click(screen.getByRole('button', { name: 'A line' }))
+      await user.click(screen.getByRole('button', { name: 'B line' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side')
+      await user.click(screen.getByRole('button', { name: 'Done' }))
+      expect(screen.getByRole('region', { name: 'Arrange your board' })).toBeVisible() // it doesn't leave as if all were well
+      working = true
+      await user.click(screen.getByRole('button', { name: 'Try again' }))
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+      await user.click(screen.getByRole('button', { name: 'Done' }))
+      expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
+      expect(pinned(calls)).toHaveLength(2)
+    })
+
+    it('goes back to a new order every day', async () => {
+      const calls = await arrange({}, { pins: [{ id: 'say-B', height: 1.5 }], photos: [] })
+      await user.click(screen.getByRole('button', { name: 'Let Dimmer arrange it' }))
+      await user.click(screen.getByRole('button', { name: 'Yes, mix it every day' }))
+      expect(await screen.findByRole('button', { name: 'Mix it up' })).toBeVisible()
+      expect(pinned(calls)).toEqual([null])
+    })
   })
 
   it('shows the breakdown and ticks a piece', async () => {
@@ -947,16 +1054,13 @@ describe('settings', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Turning on…' })).toBeNull())
   })
 
-  it('changes the time with one tap, and the sentences', async () => {
+  it('changes the time with one tap', async () => {
     const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Job')] }, 'PUT /api/preferences': {} })
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
     await user.click(screen.getByRole('button', { name: 'Morning, 07:00' }))
     expect(await screen.findByText('Your daily step comes at 07:00.')).toBeVisible()
     expect(calls).toContainEqual({ route: 'PUT /api/preferences', body: { remindAt: '07:00', boardLines: ['Small steps count.'] } })
-    await user.type(screen.getByLabelText('Sentence 2'), 'Calm.')
-    await user.click(screen.getByRole('button', { name: 'Save sentences' }))
-    await waitFor(() => expect(calls).toContainEqual({ route: 'PUT /api/preferences', body: { remindAt: expect.any(String), boardLines: ['Small steps count.', 'Calm.', ''] } }))
   })
 
   it('signs out other phones and shows the new link', async () => {

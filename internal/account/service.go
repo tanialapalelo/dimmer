@@ -245,7 +245,7 @@ func (s *Service) SetTimezone(ctx context.Context, userID, timezone string) erro
 }
 
 // MaxBoardLines is how many extra sentences fit on the vision board.
-const MaxBoardLines = 3
+const MaxBoardLines = 12
 
 // SetPreferences saves the reminder time and the extra sentences on the board.
 func (s *Service) SetPreferences(ctx context.Context, userID, remindAt string, lines []string) error {

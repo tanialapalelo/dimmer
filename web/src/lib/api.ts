@@ -9,7 +9,7 @@ export interface GoalInput {
   stepLow: string
   stepMedium: string
   stepFull: string
-  perWeek: number
+  perWeek: number // 0 is a goal that rests: on the board, without days
   deadline: string | null // "2027-12-31"
   start: number | null // where a goal with a number began
   target: number | null
@@ -74,6 +74,19 @@ export interface Plan {
   pieces: PieceInput[]
 }
 
+/** One thing on a board that someone arranged themselves. */
+export interface SavedPin {
+  id: string
+  height: number // as a part of its width
+  photo?: string // the name of a ready-made photo
+  off?: boolean // taken off the board, and can be put back
+}
+
+export interface Arranged {
+  pins: SavedPin[] | null // null when Dimmer arranges the board
+  photos: string[] // IDs of their own photos, oldest first
+}
+
 export type Period = 'week' | 'month' | 'quarter' | 'year'
 
 export interface GoalReview {
@@ -113,9 +126,6 @@ export interface History {
   steps: { goalId: string; date: string }[] // date like "2027-01-05"
   earlier: boolean // whether there are steps before it
 }
-
-/** How many goals, from the top, get days in the week. The rest wait. */
-export const ACTIVE = 3
 
 /** An error whose message can be shown as it is. */
 export class ApiError extends Error {
@@ -181,6 +191,10 @@ export const api = {
   checkIn: (items: CheckIn[]) => call('POST', '/api/checkins', { items }),
   review: (period: Period, at: string) => call<Review>('GET', `/api/review?period=${period}${at && `&at=${at}`}`),
   setPreferences: (remindAt: string, boardLines: string[]) => call('PUT', '/api/preferences', { remindAt, boardLines }),
+  board: () => call<Arranged>('GET', '/api/board'),
+  arrange: (pins: SavedPin[] | null) => call('PUT', '/api/board', { pins }),
+  addBoardPhoto: (id: string, photo: Blob) => call('PUT', `/api/board/photos/${id}`, photo),
+  deleteBoardPhoto: (id: string) => call('DELETE', `/api/board/photos/${id}`),
   undoDone: (id: string) => call('DELETE', `/api/goals/${id}/done`),
   streak: () => call<Streak>('GET', '/api/streak'),
   history: (month: string) => call<History>('GET', `/api/steps?month=${month}`),
@@ -193,10 +207,12 @@ export const api = {
 }
 
 export const photoUrl = (goal: Goal) => `/api/goals/${goal.id}/photo?v=${goal.photoVersion}`
+export const boardPhotoUrl = (id: string) => `/api/board/photos/${id}`
 /** On a day with enough energy the next piece comes first, like in the notification. */
 export const stepFor = (goal: Goal, level: Level) => (level !== 'low' && goal.next ? goal.next.title : { low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull }[level])
 /** What a day with much energy adds, so it always asks for more than a normal day. */
 export const extraFor = (goal: Goal, level: Level) =>
   level !== 'full' || (!goal.next && goal.stepFull !== goal.stepMedium) ? '' : goal.next && goal.stepFull !== goal.stepMedium ? goal.stepFull : t('a little more than usual')
 export const stepCount = (n: number) => (n === 1 ? t('1 step') : t('{n} steps', { n }))
+export const timesAWeek = (n: number) => (n === 0 ? t('Let it rest') : n === 1 ? t('once a week') : t('{n} times a week', { n }))
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : t('Something went wrong. Try again.'))

@@ -210,18 +210,38 @@ func (d Deps) reorderGoals(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) getPhoto(w http.ResponseWriter, r *http.Request) {
-	data, err := d.Goals.Photo(r.Context(), user(r).ID, pathID(r))
+	d.sendPhoto(w, r, d.Goals.Photo)
+}
+
+func (d Deps) setPhoto(w http.ResponseWriter, r *http.Request) {
+	d.savePhoto(w, r, d.Goals.SetPhoto)
+}
+
+func (d Deps) getBoardPhoto(w http.ResponseWriter, r *http.Request) {
+	d.sendPhoto(w, r, d.Goals.BoardPhoto)
+}
+
+func (d Deps) addBoardPhoto(w http.ResponseWriter, r *http.Request) {
+	d.savePhoto(w, r, d.Goals.AddBoardPhoto)
+}
+
+func (d Deps) deleteBoardPhoto(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Goals.DeleteBoardPhoto(r.Context(), user(r).ID, pathID(r)))
+}
+
+func (d Deps) sendPhoto(w http.ResponseWriter, r *http.Request, read func(ctx context.Context, userID, id string) ([]byte, error)) {
+	data, err := read(r.Context(), user(r).ID, pathID(r))
 	if err != nil {
 		d.fail(w, r, err)
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
-	// The app adds the photo's version to the address, so a copy never goes stale.
+	// The address changes with the photo, so a copy never goes stale.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	_, _ = w.Write(data) //nolint:gosec // G705: only checked JPEGs are stored, sent as image/jpeg with nosniff
 }
 
-func (d Deps) setPhoto(w http.ResponseWriter, r *http.Request) {
+func (d Deps) savePhoto(w http.ResponseWriter, r *http.Request, save func(ctx context.Context, userID, id string, data []byte) error) {
 	if !d.photoLimit.Allow(user(r).ID, time.Now()) {
 		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough photos for now. Try again in an hour.")
 		return
@@ -231,7 +251,25 @@ func (d Deps) setPhoto(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	d.done(w, r, d.Goals.SetPhoto(r.Context(), user(r).ID, pathID(r), data))
+	d.done(w, r, save(r.Context(), user(r).ID, pathID(r), data))
+}
+
+func (d Deps) board(w http.ResponseWriter, r *http.Request) {
+	b, err := d.Goals.Board(r.Context(), user(r).ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, b)
+}
+
+func (d Deps) arrangeBoard(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Pins []goals.Pin }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.ArrangeBoard(r.Context(), user(r).ID, in.Pins))
 }
 
 func (d Deps) markDone(w http.ResponseWriter, r *http.Request) {
