@@ -120,7 +120,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.reload()
   await expect(page.getByText('No connection.')).toBeVisible()
   await expect(page.getByText('Run a 10K, 1 step so far')).toBeVisible()
-  await expect.poll(() => page.locator('.todos img[src^="/api/goals/"]').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1080)
+  await expect.poll(() => page.locator('.todos img[src^="/api/goals/"]').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1080)
   await page.getByRole('checkbox', { name: 'Run and walk for 20 minutes, Run a 10K' }).click()
   await expect(page.getByRole('alert')).toContainText('Check your connection')
   await page.context().setOffline(false)
