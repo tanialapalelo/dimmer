@@ -16,6 +16,7 @@ import (
 
 	"github.com/tanialapalelo/dimmer/internal/account"
 	"github.com/tanialapalelo/dimmer/internal/goals"
+	"github.com/tanialapalelo/dimmer/internal/planner"
 	"github.com/tanialapalelo/dimmer/internal/push"
 	"github.com/tanialapalelo/dimmer/internal/ratelimit"
 	"github.com/tanialapalelo/dimmer/internal/reminder"
@@ -26,6 +27,11 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Planner suggests how to break a goal into pieces.
+type Planner interface {
+	Plan(ctx context.Context, in planner.Request) (planner.Plan, error)
+}
+
 // Deps are the things the handlers need.
 type Deps struct {
 	DB            Pinger
@@ -33,6 +39,7 @@ type Deps struct {
 	Goals         *goals.Service
 	Subscriptions *push.Store
 	Reminders     *reminder.Service
+	Planner       Planner // nil when no API key is set
 	// PushKey is the public VAPID key the browser subscribes with.
 	PushKey string
 	Static  fs.FS // the built web app; nil or empty serves a placeholder page
@@ -43,6 +50,8 @@ type Deps struct {
 	TrustProxy bool
 
 	testLimit *ratelimit.Limiter
+	// Plans cost money, so both one person and everyone together have a limit.
+	planLimit, allPlansLimit *ratelimit.Limiter
 }
 
 const (
@@ -60,6 +69,8 @@ func New(d Deps) http.Handler {
 		d.Logger = slog.Default()
 	}
 	d.testLimit = ratelimit.New(4, 10*time.Minute)
+	d.planLimit = ratelimit.New(10, time.Hour)
+	d.allPlansLimit = ratelimit.New(60, 24*time.Hour)
 
 	private := http.NewServeMux()
 	private.HandleFunc("GET /api/me", d.me)
@@ -79,6 +90,12 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("PUT /api/goals/{id}/pieces", d.setPieces)
 	private.HandleFunc("POST /api/pieces/{id}/done", d.tickPiece)
 	private.HandleFunc("DELETE /api/pieces/{id}/done", d.tickPiece)
+	private.HandleFunc("POST /api/plan", d.plan)
+	private.HandleFunc("GET /api/todos", d.listTodos)
+	private.HandleFunc("POST /api/todos", d.addTodo)
+	private.HandleFunc("DELETE /api/todos/{id}", d.deleteTodo)
+	private.HandleFunc("POST /api/todos/{id}/done", d.tickTodo)
+	private.HandleFunc("DELETE /api/todos/{id}/done", d.tickTodo)
 	private.HandleFunc("POST /api/checkins", d.checkIn)
 	private.HandleFunc("GET /api/review", d.review)
 	private.HandleFunc("PUT /api/preferences", d.setPreferences)
@@ -152,6 +169,8 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "bad_order", "Your goals changed. Reload and try again.")
 	case errors.Is(err, goals.ErrTooMany):
 		writeError(w, http.StatusConflict, "too_many_goals", "You have 20 goals, which is the most you can keep.")
+	case errors.Is(err, goals.ErrTooManyTodos):
+		writeError(w, http.StatusConflict, "too_many_todos", "That's 100 open to-dos. Finish or remove a few first.")
 	case errors.Is(err, goals.ErrPhoto):
 		writeError(w, http.StatusUnsupportedMediaType, "bad_photo", "That photo couldn't be saved. Try a different one.")
 	case errors.Is(err, push.ErrInvalid):

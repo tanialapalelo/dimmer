@@ -1,10 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api, messageOf, stepCount, type CheckIn, type Goal, type GoalReview, type Period, type Review as Data } from '../lib/api'
 import { dateOf } from '../lib/month'
+import { colorsOf } from '../lib/ideas'
+import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
 import { amount, asksCheckIn, checkInDue, readNumber, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
+import { Switch } from './Switch'
 import { Back, Forward } from './Icons'
 
 const PERIODS: Period[] = ['week', 'month', 'quarter', 'year']
@@ -16,7 +19,7 @@ function nextTo(date: string, days: number): string {
 }
 
 /** Looks back: is each goal closer or further, and did the important ones come first? */
-export function Review({ goals, reload, onEdit }: { goals: Goal[]; reload: () => Promise<void>; onEdit: (id: string) => void }) {
+export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; reload: () => Promise<void>; onSwitch: (to: 'plan' | 'progress') => void; onEdit: (id: string) => void }) {
   const [period, setPeriod] = useState<Period>('week')
   const [at, setAt] = useState('') // a day in an earlier period; empty is now
   const [loaded, setLoaded] = useState<{ key: string; data: Data }>()
@@ -42,6 +45,7 @@ export function Review({ goals, reload, onEdit }: { goals: Goal[]; reload: () =>
   const count = (verdict: GoalReview['verdict']) => data?.goals.filter((g) => g.verdict === verdict).length ?? 0
   const summary = [[count('closer'), 'closer'], [count('still'), 'standing still'], [count('further'), 'further away']].filter(([n]) => n).map(([n, word]) => `${n} ${word}`).join(', ')
   const pictures = picturesOf(goals)
+  const colors = colorsOf(goals)
   const asked = goals.filter(asksCheckIn)
 
   return (
@@ -51,6 +55,7 @@ export function Review({ goals, reload, onEdit }: { goals: Goal[]; reload: () =>
       <p>{data ? summary || 'Nothing to compare yet' : ' '}</p>
     </Banner>
     <div className="review" aria-busy={!data && !error}>
+      <Switch on="progress" onChange={onSwitch} />
       <div className="periods">
         <button className="arrow" aria-label={`Previous ${period}`} aria-disabled={!data?.earlier} onClick={() => { if (data?.earlier) setAt(nextTo(data.from, -1)) }}><Back /></button>
         <div className="row" role="group" aria-label="Look back on">
@@ -74,7 +79,7 @@ export function Review({ goals, reload, onEdit }: { goals: Goal[]; reload: () =>
         <ol className="verdicts" aria-label="Goals by priority">
           {data.goals.map((r) => {
             const goal = goals.find((g) => g.id === r.goalId)
-            return goal && <Verdict key={r.goalId} goal={goal} review={r} picture={pictureOf(goal, pictures)} period={period} />
+            return goal && <Verdict key={r.goalId} goal={goal} review={r} picture={pictureOf(goal, pictures)} color={colors.get(goal.id)} period={period} />
           })}
         </ol>
       )}
@@ -84,7 +89,7 @@ export function Review({ goals, reload, onEdit }: { goals: Goal[]; reload: () =>
   )
 }
 
-function Verdict({ goal, review: r, picture, period }: { goal: Goal; review: GoalReview; picture: string; period: Period }) {
+function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; review: GoalReview; picture: string; color?: string; period: Period }) {
   const at = (n: number) => `${Math.min(1, Math.max(0, n)) * 100}%`
   const facts: string[] = []
   if (goal.target !== null && r.value !== null) {
@@ -101,7 +106,7 @@ function Verdict({ goal, review: r, picture, period }: { goal: Goal; review: Goa
   }
   facts.push(r.planned ? `${r.done} of ${r.planned} ${r.planned === 1 ? 'step' : 'steps'}` : `${stepCount(r.done)}, waiting for a place in your first three`)
   return (
-    <li data-verdict={r.verdict}>
+    <li data-verdict={r.verdict} style={tinted(color)}>
       <img src={picture} alt="" />
       <div>
         <h2>{goal.title}</h2>

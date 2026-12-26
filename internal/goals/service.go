@@ -37,6 +37,9 @@ var (
 	ErrTooMany  = errors.New("goals: too many goals")
 )
 
+// Topics are what a goal can be about. The app has photos for each.
+var Topics = []string{"", "money", "run", "food", "move", "read", "travel", "work", "care", "calm", "people"}
+
 // InvalidError names the field that needs fixing.
 type InvalidError struct {
 	Field, Message string
@@ -57,6 +60,7 @@ type Input struct {
 	Start      *float64 `json:"start"`    // where a goal with a number began
 	Target     *float64 `json:"target"`
 	Unit       string   `json:"unit"`
+	Topic      string   `json:"topic"` // one of Topics; empty lets the app look at the title
 	// Key is a UUID the app makes for a new goal, so saving it again after a
 	// lost answer doesn't make a second one. It becomes the goal's ID.
 	Key string `json:"key,omitempty"`
@@ -68,6 +72,7 @@ type Goal struct {
 	Input
 	Steps        int      `json:"steps"`
 	DoneToday    bool     `json:"doneToday"`
+	DoneStep     string   `json:"doneStep"`     // what was done today, empty before that
 	PhotoVersion int64    `json:"photoVersion"` // 0 without a photo; changes with every new one
 	Started      string   `json:"started"`      // the day the goal was made
 	Value        *float64 `json:"value"`        // the latest number, for a goal that has one
@@ -116,9 +121,10 @@ func (s *Service) List(ctx context.Context, userID string) ([]Goal, error) {
 	}
 	var weeks []week
 	rows, err := s.pool.Query(ctx, `SELECT g.id, g.title, g.why, g.line, g.step_low, g.step_medium, g.step_full, g.per_week,
-			to_char(g.deadline, 'YYYY-MM-DD'), g.start_value, g.target_value, g.unit,
+			to_char(g.deadline, 'YYYY-MM-DD'), g.start_value, g.target_value, g.unit, g.topic,
 			(SELECT count(*) FROM done_steps d WHERE d.goal_id = g.id),
-			EXISTS (SELECT 1 FROM done_steps d WHERE d.goal_id = g.id AND d.local_date = $2),
+			COALESCE((SELECT COALESCE(p.title, CASE d.level WHEN 'low' THEN g.step_low WHEN 'full' THEN g.step_full ELSE g.step_medium END)
+				FROM done_steps d LEFT JOIN pieces p ON p.id = d.piece_id WHERE d.goal_id = g.id AND d.local_date = $2), ''),
 			COALESCE((extract(epoch FROM g.photo_updated_at) * 1000)::bigint, 0),
 			(g.created_at AT TIME ZONE $4)::date,
 			(SELECT value FROM checkins c WHERE c.goal_id = g.id AND c.value IS NOT NULL ORDER BY c.local_date DESC LIMIT 1),
@@ -133,9 +139,10 @@ func (s *Service) List(ctx context.Context, userID string) ([]Goal, error) {
 		var g Goal
 		var w week
 		err := row.Scan(&g.ID, &g.Title, &g.Why, &g.Line, &g.StepLow, &g.StepMedium, &g.StepFull, &g.PerWeek,
-			&g.Deadline, &g.Start, &g.Target, &g.Unit,
-			&g.Steps, &g.DoneToday, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped)
+			&g.Deadline, &g.Start, &g.Target, &g.Unit, &g.Topic,
+			&g.Steps, &g.DoneStep, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped)
 		w.perWeek = g.PerWeek
+		g.DoneToday = g.DoneStep != ""
 		weeks = append(weeks, w)
 		g.Started = w.started.Format(time.DateOnly)
 		g.Pieces = append([]Piece{}, pieces[g.ID]...) // [] instead of null
@@ -214,9 +221,9 @@ func (s *Service) Create(ctx context.Context, userID string, in Input) (Goal, er
 		if count >= MaxGoals {
 			return ErrTooMany
 		}
-		return tx.QueryRow(ctx, `INSERT INTO goals (user_id, title, why, line, step_low, step_medium, step_full, per_week, deadline, start_value, target_value, unit, position, created_at, id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::date, $10, $11, $12, $13, $14, COALESCE($15, gen_random_uuid())) RETURNING id`,
-			userID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, last+1, s.now(), key).Scan(&g.ID)
+		return tx.QueryRow(ctx, `INSERT INTO goals (user_id, title, why, line, step_low, step_medium, step_full, per_week, deadline, start_value, target_value, unit, position, created_at, id, topic)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::date, $10, $11, $12, $13, $14, COALESCE($15, gen_random_uuid()), $16) RETURNING id`,
+			userID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, last+1, s.now(), key, in.Topic).Scan(&g.ID)
 	})
 	return g, wrap("create", err)
 }
@@ -228,9 +235,9 @@ func (s *Service) Update(ctx context.Context, userID, goalID string, in Input) (
 		return Goal{}, err
 	}
 	err = s.one(ctx, "update", `UPDATE goals SET title = $3, why = $4, line = $5, step_low = $6, step_medium = $7, step_full = $8,
-			per_week = $9, deadline = $10::text::date, start_value = $11, target_value = $12, unit = $13
+			per_week = $9, deadline = $10::text::date, start_value = $11, target_value = $12, unit = $13, topic = $14
 		WHERE user_id = $1 AND id::text = $2`,
-		userID, goalID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit)
+		userID, goalID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, in.Topic)
 	return Goal{ID: goalID, Input: in}, err
 }
 
@@ -393,7 +400,7 @@ func lockUser(ctx context.Context, tx pgx.Tx, userID string) error {
 }
 
 func wrap(what string, err error) error {
-	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) {
+	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrTooManyTodos) {
 		return err
 	}
 	return fmt.Errorf("goals: %s: %w", what, err)
@@ -417,6 +424,9 @@ func clean(in Input) (Input, error) {
 			return in, &InvalidError{f.name, "Fill this in first."}
 		}
 		*f.text = text
+	}
+	if !slices.Contains(Topics, in.Topic) {
+		return in, &InvalidError{"topic", "isn't known"}
 	}
 	if in.PerWeek < 1 || in.PerWeek > 7 {
 		return in, &InvalidError{"perWeek", "Pick 1 to 7 times a week."}

@@ -12,7 +12,7 @@ export const ready = (name: string) => files[`../photos/${name}.webp`]!
 export function picturesOf(goals: Goal[]): Map<string, string[]> {
   const seen = new Map<string, number>()
   return new Map(goals.map((goal) => {
-    const { photos } = ideaFor(goal.title)
+    const { photos } = ideaFor(goal)
     // Two goals about the same thing start with different pictures.
     const turn = seen.get(photos[0]!) ?? 0
     seen.set(photos[0]!, turn + 1)
@@ -32,7 +32,7 @@ const FILL = ['peony', 'desk', 'satin', 'bouquet', 'latte', 'arch', 'view', 'ros
 
 /** Which picture goes on each place of the board. dark says which places lie under words. */
 export function fillBoard(goals: Goal[], dark: boolean[]): string[] {
-  const wanted = [0, 1, 2, 3, 4].flatMap((i) => goals.map((g) => ideaFor(g.title).photos[i]!))
+  const wanted = [0, 1, 2, 3, 4].flatMap((i) => goals.map((g) => ideaFor(g).photos[i]!))
   const best = [...new Set([...wanted, ...FILL, ...NAMES])]
   const shadows = [...new Set([...DARK.filter((n) => wanted.includes(n)), ...DARK])].slice(0, dark.filter(Boolean).length)
   const lights = best.filter((n) => !shadows.includes(n)).map(ready)

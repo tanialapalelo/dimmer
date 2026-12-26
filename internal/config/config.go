@@ -21,6 +21,8 @@ type Config struct {
 	VAPIDPublicKey, VAPIDPrivateKey string
 	// SiteURL is the public address, given to push services as the contact.
 	SiteURL string
+	// AnthropicKey pays for plans made by AI. Without it the app works the same, minus that button.
+	AnthropicKey string
 	// TrustProxy means nginx is the only way in, so the client address comes
 	// from X-Forwarded-For instead of the socket.
 	TrustProxy bool
@@ -29,7 +31,7 @@ type Config struct {
 const minInviteCode = 12
 
 // FromEnv builds a Config from environment variables. Everything is required
-// except PORT (default 8080) and TRUST_PROXY (default false).
+// except PORT (default 8080), TRUST_PROXY (default false) and ANTHROPIC_API_KEY.
 func FromEnv() (Config, error) {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -45,6 +47,7 @@ func FromEnv() (Config, error) {
 		VAPIDPublicKey:  os.Getenv("VAPID_PUBLIC_KEY"),
 		VAPIDPrivateKey: os.Getenv("VAPID_PRIVATE_KEY"),
 		SiteURL:         os.Getenv("SITE_URL"),
+		AnthropicKey:    os.Getenv("ANTHROPIC_API_KEY"),
 		TrustProxy:      os.Getenv("TRUST_PROXY") == "true",
 	}
 	switch {

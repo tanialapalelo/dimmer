@@ -1,4 +1,4 @@
-import type { Piece, PieceInput } from './api'
+import type { PieceInput } from './api'
 
 /** Reads pieces from plain text: one per line, and smaller ones start with a dash. */
 export function readOutline(text: string): PieceInput[] {
@@ -14,5 +14,5 @@ export function readOutline(text: string): PieceInput[] {
   return pieces
 }
 
-export const writeOutline = (pieces: Piece[]) =>
-  pieces.map((p) => [p.title, ...p.pieces.map((s) => `- ${s.title}`)].join('\n')).join('\n')
+export const writeOutline = (pieces: PieceInput[]) =>
+  pieces.map((p) => [p.title, ...p.pieces.map((s) => `- ${s}`)].join('\n')).join('\n')

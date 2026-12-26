@@ -2,14 +2,20 @@
 
 A vision board that sends you one small step a day, sized to your energy.
 
-- **Board**: photos from edge to edge with a sentence for every goal. Dimmer
-  picks photos that fit; your own are toned to match.
-- **Today**: the steps planned for today, for low, medium or full energy. Tap
-  one when it is done, or move it with "Not today".
+- **Today**: a list to tick off. It holds one step for each goal planned today
+  and the to-dos you add yourself. "Low energy today" makes every step smaller.
 - **Goals**: a big goal broken down to the smallest piece. A number is split
   into quarters, months and weeks. The next open piece becomes today's step.
-- **Review**: per week, month, quarter or year, whether each goal came closer,
-  stood still or moved further away, and whether the important ones came first.
+  "Am I closer?" shows per week, month, quarter or year whether each goal came
+  closer, stood still or moved away, and whether the important ones came first.
+- **Board**: photos from edge to edge with a sentence for every goal. Dimmer
+  picks photos that fit; your own are toned to match.
+
+A new goal needs three answers: what, by when and how often. With an Anthropic
+API key, "Plan it with AI" breaks it into pieces that you check before saving.
+It sends the goal's name, its date and the times a week to Claude, only when
+you press the button. Without a key, Dimmer suggests pieces from the words in
+the name.
 
 You choose one time and how often a week; Dimmer picks the days for your first
 three goals and sends one step a day, with **Done** and **Low energy** on the
@@ -41,6 +47,7 @@ All settings come from the environment.
 | `INVITE_CODE` | Lets a new person in; at least 12 characters |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Sign the notifications; `server -vapid` makes a pair |
 | `SITE_URL` | Public address, starting with `https://` |
+| `ANTHROPIC_API_KEY` | Optional. Turns on AI plans: 10 an hour per person, 60 a day for everyone |
 | `TRUST_PROXY` | `true` only when a reverse proxy is the only way in |
 | `PORT` | Default `8080` |
 

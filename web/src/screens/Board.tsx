@@ -49,7 +49,7 @@ export function Board({ goals, lines, onOpen }: { goals: Goal[]; lines: string[]
       <ul>
         {shown.map((g, i) => (
           <li key={g.id} className="say pool" style={spot(spots.goals[i]!)}>
-            <button onClick={() => onOpen(g.id)} aria-label={`Open ${g.title}`}>{g.line || sentenceFor(g.title)}<Drawn name={ideaFor(g.title).icon} /></button>
+            <button onClick={() => onOpen(g.id)} aria-label={`Open ${g.title}`}>{g.line || sentenceFor(g)}<Drawn name={ideaFor(g).icon} /></button>
           </li>
         ))}
         {lines.slice(0, spots.lines.length).map((line, i) => (

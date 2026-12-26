@@ -12,7 +12,7 @@ export function fakeServer(routes: Record<string, Reply | ((body: unknown) => Re
     const route = `${init.method ?? 'GET'} ${path}`
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body
     calls.push({ route, body })
-    const match = routes[route] ?? (route.startsWith('GET /api/review') ? { body: { from: '2027-01-04', to: '2027-01-10', earlier: false, later: false, goals: [], advice: null } } : undefined)
+    const match = routes[route] ?? (route === 'GET /api/todos' ? { body: [] } : route.startsWith('GET /api/review') ? { body: { from: '2027-01-04', to: '2027-01-10', earlier: false, later: false, goals: [], advice: null } } : undefined)
     const reply = typeof match === 'function' ? match(body) : match
     if (!reply) throw new TypeError(`no reply for ${route}`)
     const status = reply.status ?? (reply.body === undefined ? 204 : 200)
@@ -24,7 +24,7 @@ export function fakeServer(routes: Record<string, Reply | ((body: unknown) => Re
 export function goal(id: string, title: string, more: Partial<Goal> = {}): Goal {
   return {
     id, title, why: `why ${title}`, line: `${title} line`, stepLow: `${title} low`, stepMedium: `${title} medium`, stepFull: `${title} full`,
-    perWeek: 3, deadline: null, start: null, target: null, unit: '', steps: 0, doneToday: false, photoVersion: 0,
+    perWeek: 3, deadline: null, start: null, target: null, unit: '', topic: '', steps: 0, doneToday: false, doneStep: '', photoVersion: 0,
     started: dateOf(new Date()), value: null, checkedIn: null, pieces: [], next: null, week: [{ date: dateOf(new Date()), done: false }], ...more,
   }
 }

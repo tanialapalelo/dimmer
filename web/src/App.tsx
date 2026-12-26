@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, api, type Goal, type Me } from './lib/api'
+import { ApiError, api, type Goal, type Me, type Todo } from './lib/api'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
 import { Board } from './screens/Board'
 import { GoalForm } from './screens/GoalForm'
 import { Goals } from './screens/Goals'
 import { Join } from './screens/Join'
+import { Gear } from './screens/Icons'
 import { Restore } from './screens/Restore'
 import { Review } from './screens/Review'
 import { Settings } from './screens/Settings'
 import { Today } from './screens/Today'
 
-type Tab = 'Board' | 'Today' | 'Goals' | 'Review' | 'Settings'
-const TABS: Tab[] = ['Board', 'Today', 'Goals', 'Review', 'Settings']
+type Tab = 'Today' | 'Goals' | 'Board' | 'Settings'
+const TABS: Tab[] = ['Today', 'Goals', 'Board'] // Settings has a button of its own
 
 type State = { name: 'loading' } | { name: 'out' } | { name: 'unreachable' } | In
 
 /** date is the day doneToday is about; link is set while the server hasn't confirmed the goals. */
-interface In { name: 'in'; me: Me; goals: Goal[]; date: string; link?: 'checking' | 'offline' }
+interface In { name: 'in'; me: Me; goals: Goal[]; todos: Todo[]; date: string; link?: 'checking' | 'offline' }
 
 function restoreToken(): string | null {
   return window.location.pathname === '/restore' && window.location.hash.length > 1 ? window.location.hash.slice(1) : null
@@ -35,7 +36,8 @@ async function readState(): Promise<State> {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     // Follow the phone first: the server decides what "today" is from it.
     if (me.timezone !== here) await api.setTimezone(here).catch(() => {})
-    return { name: 'in', me, goals: await api.goals(), date: today() }
+    const [goals, todos] = await Promise.all([api.goals(), api.todos()])
+    return { name: 'in', me, goals, todos, date: today() }
   } catch (error) {
     return { name: error instanceof ApiError && error.status === 401 ? 'out' : 'unreachable' }
   }
@@ -43,8 +45,8 @@ async function readState(): Promise<State> {
 
 export function App() {
   const [state, setState] = useState<State>(firstState)
-  const [tab, setTab] = useState<Tab>(() => (window.location.hash === '#today' ? 'Today' : 'Board')) // a notification opens #today
-  const [goal, setGoal] = useState<{ open?: string; edit?: string }>({}) // to start with on Goals
+  const [tab, setTab] = useState<Tab>('Today')
+  const [goal, setGoal] = useState<{ open?: string; edit?: string; progress?: boolean }>({}) // to start with on Goals
   // Keeps the first form open until its photo is saved too, even if a refresh already sees the goal.
   const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
@@ -62,7 +64,7 @@ export function App() {
   }, [])
   const load = useCallback(() => {
     const turn = ++latest.current
-    setState((old) => (old.name === 'in' && old.date !== today() ? { ...old, goals: nextDay(old.goals), date: today(), link: 'checking' } : old))
+    setState((old) => (old.name === 'in' && old.date !== today() ? { ...nextDay(old), date: today(), link: 'checking' } : old))
     return readState().then((next) => show(next, turn))
   }, [show])
 
@@ -74,20 +76,21 @@ export function App() {
     setState((old) => (old.name === 'in' ? { ...old, goals, date: today(), link: undefined } : old))
   }, [])
 
-  // The server has saved this step, so show it now; loading the goals again may be slow or fail.
-  const stepSaved = useCallback((id: string, done: boolean) => {
-    shown.current = ++latest.current // answers that are still on their way don't know this step
-    setState((old) => (old.name !== 'in' ? old : {
-      ...old,
-      goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, steps: g.steps + (done ? 1 : -1) } : g)),
-    }))
+  // The server has saved this change, so show it now; loading the goals again may be slow or fail.
+  const saved = useCallback((change: (old: In) => Partial<In>) => {
+    shown.current = ++latest.current // answers that are still on their way don't know this change
+    setState((old) => (old.name === 'in' ? { ...old, ...change(old) } : old))
     reload().catch((error) => {
       if (error instanceof ApiError && error.status === 0) setState((old) => (old.name === 'in' ? { ...old, link: 'offline' } : old))
     })
   }, [reload])
 
+  const stepSaved = (id: string, done: boolean, step: string) => saved((old) => ({
+    goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, doneStep: done ? step : '', steps: g.steps + (done ? 1 : -1) } : g)),
+  }))
+
   useEffect(() => {
-    if (state.name === 'in' && !state.link) saveBoard(state.me, state.goals)
+    if (state.name === 'in' && !state.link) saveBoard(state)
   }, [state])
 
   useEffect(() => {
@@ -155,23 +158,25 @@ export function App() {
     )
   }
 
-  const { me, goals } = state
+  const { me, goals, todos } = state
   if (goals.length === 0 || starting) {
     return (
-      <main className="page narrow" onSubmit={() => setStarting(true)}>
-        <GoalForm heading="Your first goal" onSaved={async () => { await reload(); setStarting(false); setTab('Board') }} />
+      <main className="page" onSubmit={() => setStarting(true)}>
+        <GoalForm heading="Your first goal" ai={me.ai} onSaved={async () => { await reload(); setStarting(false); setTab('Today') }} />
       </main>
     )
   }
   const go = (name: Tab, start: typeof goal = {}) => { setGoal(start); setTab(name); window.scrollTo(0, 0) }
+  const switchTo = (to: 'plan' | 'progress') => go('Goals', { progress: to === 'progress' })
   return (
     <>
       <main className="page">
+        {tab !== 'Settings' && <button className="gear" aria-label="Settings" onClick={() => go('Settings')}><Gear /></button>}
         {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
-        {tab === 'Today' && <Today goals={goals} link={state.link} pushKey={me.pushKey} onSaved={stepSaved} reload={reload} onReview={() => go('Review')} />}
+        {tab === 'Today' && <Today goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
         {tab === 'Board' && <Board goals={goals} lines={me.boardLines} onOpen={(id) => go('Goals', { open: id })} />}
-        {tab === 'Goals' && <Goals goals={goals} checking={state.link === 'checking'} openId={goal.open} editId={goal.edit} reload={reload} />}
-        {tab === 'Review' && <Review goals={goals} reload={reload} onEdit={(id) => go('Goals', { edit: id })} />}
+        {tab === 'Goals' && !goal.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={goal.open} editId={goal.edit} reload={reload} onSwitch={switchTo} />}
+        {tab === 'Goals' && goal.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go('Goals', { edit: id })} />}
         {tab === 'Settings' && <Settings me={me} reload={load} />}
       </main>
       <nav aria-label="Main">

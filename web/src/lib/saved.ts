@@ -1,28 +1,34 @@
-import type { Goal, Me } from './api'
+import type { Goal, Me, Todo } from './api'
 
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
-// Raise the number when Goal or Me changes, so an old shape is never read.
-const KEY = 'dimmer-board-2'
+// Raise the number when Goal, Todo or Me changes, so an old shape is never read.
+const KEY = 'dimmer-board-3'
 
 export const today = () => new Date().toDateString()
 
-/** The same goals on a new day: nothing is done yet. */
-export const nextDay = (goals: Goal[]) => goals.map((g) => ({ ...g, doneToday: false }))
+interface Kept { me: Me; goals: Goal[]; todos: Todo[] }
 
-export function saveBoard(me: Me, goals: Goal[]): void {
+/** The same goals on a new day: nothing is done yet. */
+export const nextDay = <T extends Kept>(kept: T): T => ({
+  ...kept,
+  goals: kept.goals.map((g) => ({ ...g, doneToday: false, doneStep: '' })),
+  todos: kept.todos.filter((t) => !t.done),
+})
+
+export function saveBoard({ me, goals, todos }: Kept): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ date: today(), me, goals }))
+    localStorage.setItem(KEY, JSON.stringify({ date: today(), me, goals, todos }))
   } catch {
     // Storage is full or turned off: the app works, only not offline.
   }
 }
 
-export function savedBoard(): { me: Me; goals: Goal[] } | null {
+export function savedBoard(): Kept | null {
   try {
-    const { date, me, goals } = JSON.parse(localStorage.getItem(KEY)!) as { date: string; me: Me; goals: Goal[] }
-    if (goals.length === 0) return null
-    return { me, goals: date === today() ? goals : nextDay(goals) }
+    const { date, ...kept } = JSON.parse(localStorage.getItem(KEY)!) as Kept & { date: string }
+    if (kept.goals.length === 0) return null
+    return date === today() ? kept : nextDay(kept)
   } catch {
     return null
   }
@@ -31,7 +37,7 @@ export function savedBoard(): { me: Me; goals: Goal[] } | null {
 export function forgetBoard(): void {
   try {
     localStorage.removeItem(KEY)
-    localStorage.removeItem('dimmer-board-1') // from the first version
+    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-low']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }

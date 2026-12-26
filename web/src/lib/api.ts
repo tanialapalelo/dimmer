@@ -12,6 +12,7 @@ export interface GoalInput {
   start: number | null // where a goal with a number began
   target: number | null
   unit: string
+  topic: string // chosen by AI; empty lets the words in the name decide
 }
 
 export interface Piece {
@@ -30,6 +31,7 @@ export interface Goal extends GoalInput {
   id: string
   steps: number
   doneToday: boolean
+  doneStep: string // what was done today, empty before that
   photoVersion: number // 0 without a photo
   started: string // the day the goal was made
   value: number | null // the latest number
@@ -39,11 +41,34 @@ export interface Goal extends GoalInput {
   week: { date: string; done: boolean }[] // finished and planned days, this week only
 }
 
+/** Something to do once, added by hand. */
+export interface Todo {
+  id: string
+  title: string
+  goalId: string | null
+  done: boolean
+}
+
 export interface Me {
   timezone: string
   pushKey: string
   remindAt: string // "19:30"
   boardLines: string[]
+  ai: boolean // whether AI can plan a goal here
+}
+
+/** What AI suggests for a goal. Nothing is saved yet. */
+export interface Plan {
+  topic: string
+  line: string
+  stepLow: string
+  stepMedium: string
+  stepFull: string
+  hasNumber: boolean
+  start: number
+  target: number
+  unit: string
+  pieces: PieceInput[]
 }
 
 export type Period = 'week' | 'month' | 'quarter' | 'year'
@@ -124,6 +149,11 @@ export const api = {
   notToday: (id: string) => call('POST', `/api/goals/${id}/not-today`),
   setPieces: (id: string, pieces: PieceInput[]) => call('PUT', `/api/goals/${id}/pieces`, { pieces }),
   tickPiece: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/pieces/${id}/done`),
+  plan: (goal: { title: string; deadline: string; perWeek: number }) => call<Plan>('POST', '/api/plan', goal),
+  todos: () => call<Todo[]>('GET', '/api/todos'),
+  addTodo: (todo: Omit<Todo, 'done'>) => call('POST', '/api/todos', todo),
+  tickTodo: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/todos/${id}/done`),
+  deleteTodo: (id: string) => call('DELETE', `/api/todos/${id}`),
   checkIn: (items: CheckIn[]) => call('POST', '/api/checkins', { items }),
   review: (period: Period, at: string) => call<Review>('GET', `/api/review?period=${period}${at && `&at=${at}`}`),
   setPreferences: (remindAt: string, boardLines: string[]) => call('PUT', '/api/preferences', { remindAt, boardLines }),
