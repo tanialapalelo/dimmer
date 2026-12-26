@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Level } from '../lib/api'
+import type { Idea } from '../lib/ideas'
 
 const Icon = ({ children }: { children: ReactNode }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{children}</svg>
 
@@ -7,22 +7,25 @@ export const Check = () => <Icon><path d="M5 12.5l4.5 4.5L19 7.5" /></Icon>
 export const Back = () => <Icon><path d="M15 5l-7 7 7 7" /></Icon>
 export const Forward = () => <Icon><path d="M9 5l7 7-7 7" /></Icon>
 
-const BARS: Record<Level, number> = { low: 1, medium: 2, full: 3 }
-
-export function Battery({ level }: { level: Level }) {
-  return (
-    <Icon>
-      <rect x="2" y="7" width="17" height="10" rx="2.5" />
-      <path d="M22 11v2" />
-      {[6, 10.5, 15].slice(0, BARS[level]).map((x) => <path key={x} d={`M${x} 10.5v3`} />)}
-    </Icon>
-  )
+const DRAWN: Record<Idea['icon'], string> = {
+  heart: 'M17 23C8 16 4 12 5 7c1-4 8-5 12 1 4-6 11-5 12-1 1 5-4 9-12 16z',
+  bow: 'M17 9C12 2 4 3 5 8s8 4 12 1c4 3 11 4 12-1S22 2 17 9zm0 0c-2 5-4 9-8 14m8-14c2 5 4 9 8 14',
+  star: 'M17 2c1 8 3 10 11 11-8 1-10 3-11 11-1-8-3-10-11-11 8-1 10-3 11-11z',
+  wave: 'M3 8c4-4 5 4 9 0s5 4 9 0 5 4 9 0M3 15c4-4 5 4 9 0s5 4 9 0 5 4 9 0M7 22c4-4 5 4 9 0s5 4 9 0',
+  up: 'M4 21l8-8 5 4L29 5m-7 0h7v7',
+  book: 'M17 7C13 4 8 4 4 5v15c4-1 9-1 13 2 4-3 9-3 13-2V5c-4-1-9-1-13 2zm0 0v15',
 }
 
-const TABS = {
-  Today: <Icon><path d="M8 6h13M8 12h13M8 18h13M3 6l1 1 1.5-2M3 12l1 1 1.5-2M3 18l1 1 1.5-2" /></Icon>,
-  Board: <Icon><rect x="3" y="4.5" width="18" height="16.5" rx="3" /><path d="M3 10h18M8 2.5v4M16 2.5v4" /></Icon>,
-  Settings: <Icon><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></Icon>,
-}
+/** A small drawing under a sentence on the board. */
+export const Drawn = ({ name }: { name: Idea['icon'] }) => <svg className="pen" viewBox="0 0 34 26" aria-hidden="true"><path d={DRAWN[name]} /></svg>
 
-export const TabIcon = ({ name }: { name: keyof typeof TABS }) => TABS[name]
+export const Flourish = () => (
+  <svg className="pen flourish" viewBox="0 0 170 22" aria-hidden="true"><path d="M4 11h66M100 11h66M85 1c1 8 2 9 10 10-8 1-9 2-10 10-1-8-2-9-10-10 8-1 9-2 10-10z" /></svg>
+)
+
+/** The pencil circle around a finished step. */
+export const Ring = () => (
+  <svg className="pen ring" viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true">
+    <path pathLength="1" vectorEffect="non-scaling-stroke" d="M150 8C95-3 8 6 6 40c-2 32 70 38 122 33 45-4 72-20 66-42C188 8 120 2 62 10" />
+  </svg>
+)

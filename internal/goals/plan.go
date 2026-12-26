@@ -58,9 +58,12 @@ func plan(list []week, today time.Time) [][]Day {
 	for i, w := range list {
 		for ; missing[i] > 0; missing[i]-- {
 			best := -1
-			for d := index(today); d < 7; d++ {
+			for d := range busy {
+				if d < index(today) {
+					continue
+				}
 				day := monday.AddDate(0, 0, d)
-				if w.free(day) && !slices.ContainsFunc(planned[i], day.Equal) && (best < 0 || busy[d] < busy[best]) {
+				if w.free(day) && !slices.ContainsFunc(planned[i], day.Equal) && (best < 0 || busy[d] < busy[best]) { //nolint:gosec // G602: best is a day of the week by now
 					best = d
 				}
 			}
@@ -68,7 +71,7 @@ func plan(list []week, today time.Time) [][]Day {
 				break
 			}
 			planned[i] = append(planned[i], monday.AddDate(0, 0, best))
-			busy[best]++
+			busy[best]++ //nolint:gosec // G602: same
 		}
 		result[i] = []Day{}
 		for d := range 7 {

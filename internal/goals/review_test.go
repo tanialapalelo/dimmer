@@ -133,6 +133,10 @@ func TestAdviceProtectsPriorities(t *testing.T) {
 	first, second := b.add(input("First")), b.add(input("Second"))
 	b.on(1, 5)
 	b.must(b.s.MarkDone(ctx, b.u, second, "low", ""))
+	if a := b.review("week", "").Advice; a != nil {
+		t.Fatalf("got %+v on a Tuesday, which is too early", a)
+	}
+	b.on(1, 8)
 	if a := b.review("week", "").Advice; a == nil || a.GoalID != first || a.OtherID != second {
 		t.Fatalf("got %+v, want advice about the first goal", a)
 	}

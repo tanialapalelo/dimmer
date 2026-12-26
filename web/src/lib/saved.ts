@@ -3,7 +3,7 @@ import type { Goal, Me } from './api'
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
 // Raise the number when Goal or Me changes, so an old shape is never read.
-const KEY = 'dimmer-board-1'
+const KEY = 'dimmer-board-2'
 
 export const today = () => new Date().toDateString()
 
@@ -31,6 +31,7 @@ export function savedBoard(): { me: Me; goals: Goal[] } | null {
 export function forgetBoard(): void {
   try {
     localStorage.removeItem(KEY)
+    localStorage.removeItem('dimmer-board-1') // from the first version
   } catch {
     // Nothing could have been saved either.
   }

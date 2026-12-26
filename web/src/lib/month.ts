@@ -10,11 +10,6 @@ function firstDay(month: string): Date {
   return new Date(year!, number! - 1, 1)
 }
 
-export function addMonths(month: string, by: number): string {
-  const first = firstDay(month)
-  return monthOf(new Date(first.getFullYear(), first.getMonth() + by, 1))
-}
-
 /** Every day of the month, and how many places to leave empty in a week that starts on Monday. */
 export function daysOf(month: string): { days: Date[]; empty: number } {
   const first = firstDay(month)

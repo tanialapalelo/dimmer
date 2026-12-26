@@ -4,14 +4,15 @@ import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
 import { Board } from './screens/Board'
 import { GoalForm } from './screens/GoalForm'
-import { TabIcon } from './screens/Icons'
+import { Goals } from './screens/Goals'
 import { Join } from './screens/Join'
 import { Restore } from './screens/Restore'
+import { Review } from './screens/Review'
 import { Settings } from './screens/Settings'
 import { Today } from './screens/Today'
 
-type Tab = 'Today' | 'Board' | 'Settings'
-const TABS: Tab[] = ['Today', 'Board', 'Settings']
+type Tab = 'Board' | 'Today' | 'Goals' | 'Review' | 'Settings'
+const TABS: Tab[] = ['Board', 'Today', 'Goals', 'Review', 'Settings']
 
 type State = { name: 'loading' } | { name: 'out' } | { name: 'unreachable' } | In
 
@@ -42,7 +43,8 @@ async function readState(): Promise<State> {
 
 export function App() {
   const [state, setState] = useState<State>(firstState)
-  const [tab, setTab] = useState<Tab>('Today')
+  const [tab, setTab] = useState<Tab>(() => (window.location.hash === '#today' ? 'Today' : 'Board')) // a notification opens #today
+  const [goal, setGoal] = useState<{ open?: string; edit?: string }>({}) // to start with on Goals
   // Keeps the first form open until its photo is saved too, even if a refresh already sees the goal.
   const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
@@ -95,11 +97,12 @@ export function App() {
     // Coming back to the app, or answering a notification, may have changed the board.
     const refresh = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', refresh)
-    navigator.serviceWorker?.addEventListener('message', refresh)
+    const hear = (event: MessageEvent) => { if (event.data === 'today') setTab('Today'); refresh() }
+    navigator.serviceWorker?.addEventListener('message', hear)
     window.addEventListener('online', refresh)
     return () => {
       document.removeEventListener('visibilitychange', refresh)
-      navigator.serviceWorker?.removeEventListener('message', refresh)
+      navigator.serviceWorker?.removeEventListener('message', hear)
       window.removeEventListener('online', refresh)
     }
   }, [load, show, token])
@@ -156,21 +159,24 @@ export function App() {
   if (goals.length === 0 || starting) {
     return (
       <main className="page narrow" onSubmit={() => setStarting(true)}>
-        <GoalForm heading="Your first goal" onSaved={async () => { await reload(); setStarting(false); setTab('Today') }} />
+        <GoalForm heading="Your first goal" onSaved={async () => { await reload(); setStarting(false); setTab('Board') }} />
       </main>
     )
   }
+  const go = (name: Tab, start: typeof goal = {}) => { setGoal(start); setTab(name); window.scrollTo(0, 0) }
   return (
     <>
       <main className="page">
         {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
-        {tab === 'Today' && <Today goals={goals} checking={state.link === 'checking'} pushKey={me.pushKey} onSaved={stepSaved} />}
-        {tab === 'Board' && <Board goals={goals} reload={reload} />}
-        {tab === 'Settings' && <Settings pushKey={me.pushKey} />}
+        {tab === 'Today' && <Today goals={goals} checking={state.link === 'checking'} pushKey={me.pushKey} onSaved={stepSaved} reload={reload} onReview={() => go('Review')} />}
+        {tab === 'Board' && <Board goals={goals} lines={me.boardLines} onOpen={(id) => go('Goals', { open: id })} />}
+        {tab === 'Goals' && <Goals goals={goals} openId={goal.open} editId={goal.edit} reload={reload} />}
+        {tab === 'Review' && <Review goals={goals} reload={reload} onEdit={(id) => go('Goals', { edit: id })} />}
+        {tab === 'Settings' && <Settings me={me} reload={load} />}
       </main>
       <nav aria-label="Main">
         {TABS.map((name) => (
-          <button key={name} aria-current={tab === name ? 'page' : undefined} aria-label={name} onClick={() => { setTab(name); window.scrollTo(0, 0) }}><TabIcon name={name} /></button>
+          <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => go(name)}>{name}</button>
         ))}
       </nav>
     </>

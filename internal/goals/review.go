@@ -183,7 +183,10 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 		gr.Planned = max(1, int(math.Round(float64(g.PerWeek)*days/7)))
 		r.Goals = append(r.Goals, gr)
 	}
-	r.Advice = advise(r.Goals[:min(len(r.Goals), Active)])
+	// After a day or two the shares still jump around too much to mean anything.
+	if until.Sub(from).Hours()/24 >= 3 {
+		r.Advice = advise(r.Goals[:min(len(r.Goals), Active)])
+	}
 	return r, nil
 }
 
@@ -274,7 +277,7 @@ func advise(list []GoalReview) *Advice {
 	share := func(g GoalReview) float64 { return min(1, float64(g.Done)/float64(g.Planned)) }
 	for i, g := range list {
 		for _, below := range list[i+1:] {
-			if share(below)-share(g) >= 0.3 {
+			if g.Planned > 1 && share(below)-share(g) >= 0.3 {
 				return &Advice{GoalID: g.GoalID, OtherID: below.GoalID}
 			}
 		}

@@ -2,7 +2,7 @@
 // opening the app, and lets the app open without a connection. It keeps only
 // the app itself; the page remembers the board (src/lib/saved.ts).
 const CACHE = 'app'
-const LABELS = { done: 'Done', low: 'Low energy' }
+const LABELS = { done: 'Done', low: 'Low energy', later: 'Not today' }
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -25,8 +25,8 @@ async function keepApp(response) {
   await cache.put('/', response)
   for (const request of await cache.keys()) {
     const { pathname } = new URL(request.url)
-    // Fonts stay: the page doesn't name them, and the new version most likely uses the same ones.
-    if (pathname !== '/' && !assets.includes(pathname) && !pathname.endsWith('.woff2')) await cache.delete(request)
+    // Fonts and photos stay: the page doesn't name them, and the new version most likely uses the same ones.
+    if (pathname !== '/' && !assets.includes(pathname) && !/\.(woff2|webp)$/.test(pathname)) await cache.delete(request)
   }
 }
 
@@ -59,7 +59,7 @@ async function openAsset(request) {
   const saved = await cache.match(request)
   if (saved) return saved
   const response = await fetch(request)
-  if (response.ok) await cache.put(request, response.clone()) // fonts, which the page doesn't name
+  if (response.ok) await cache.put(request, response.clone()) // fonts and photos, which the page doesn't name
   return response
 }
 
@@ -87,8 +87,9 @@ function show(message, renotify = false) {
 
 async function openApp() {
   const windows = await self.clients.matchAll({ type: 'window' })
-  if (windows[0]) return windows[0].focus()
-  return self.clients.openWindow('/')
+  if (!windows[0]) return self.clients.openWindow('/#today')
+  windows[0].postMessage('today')
+  return windows[0].focus()
 }
 
 // A tap must never vanish silently, for example without a connection. Trying
