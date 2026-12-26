@@ -12,11 +12,12 @@ interface Props {
   goals: Goal[]
   openId?: string // a goal to show right away, tapped on the board
   editId?: string // a goal to change right away, from the review
+  checking: boolean // the goals may have changed since they were saved here
   reload: () => Promise<void>
 }
 
 /** Every goal in order of priority, from the big aim down to today's step. */
-export function Goals({ goals, openId, editId, reload }: Props) {
+export function Goals({ goals, openId, editId, checking, reload }: Props) {
   const editing = goals.find((g) => g.id === editId)
   const [view, setView] = useState<View>(editing ? { name: 'edit', goal: editing } : { name: 'list' })
   const [open, setOpen] = useState(openId ?? goals[0]?.id)
@@ -36,7 +37,7 @@ export function Goals({ goals, openId, editId, reload }: Props) {
   }
 
   async function run(action: () => Promise<unknown>) {
-    if (busy) return
+    if (busy || checking) return
     setBusy(true)
     setError('')
     try {
@@ -76,7 +77,7 @@ export function Goals({ goals, openId, editId, reload }: Props) {
                   {(g.why || progressOf(g) !== undefined) && <div>{g.why && <p className="why">{g.why}</p>}<Way goal={g} /></div>}
                   <Ladder goal={g} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} />
                   <div className="row">
-                    <button className="secondary" aria-label={`Edit ${g.title}`} onClick={() => setView({ name: 'edit', goal: g })}>Edit</button>
+                    <button className="secondary" aria-label={`Edit ${g.title}`} disabled={checking} onClick={() => setView({ name: 'edit', goal: g })}>Edit</button>
                     <button className="secondary" aria-label={`Move ${g.title} up`} disabled={i === 0} onClick={() => move(i, -1)}>More important</button>
                     <button className="secondary" aria-label={`Move ${g.title} down`} disabled={i === goals.length - 1} onClick={() => move(i, 1)}>Less important</button>
                   </div>

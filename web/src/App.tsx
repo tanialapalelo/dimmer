@@ -168,9 +168,9 @@ export function App() {
     <>
       <main className="page">
         {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
-        {tab === 'Today' && <Today goals={goals} checking={state.link === 'checking'} pushKey={me.pushKey} onSaved={stepSaved} reload={reload} onReview={() => go('Review')} />}
+        {tab === 'Today' && <Today goals={goals} link={state.link} pushKey={me.pushKey} onSaved={stepSaved} reload={reload} onReview={() => go('Review')} />}
         {tab === 'Board' && <Board goals={goals} lines={me.boardLines} onOpen={(id) => go('Goals', { open: id })} />}
-        {tab === 'Goals' && <Goals goals={goals} openId={goal.open} editId={goal.edit} reload={reload} />}
+        {tab === 'Goals' && <Goals goals={goals} checking={state.link === 'checking'} openId={goal.open} editId={goal.edit} reload={reload} />}
         {tab === 'Review' && <Review goals={goals} reload={reload} onEdit={(id) => go('Goals', { edit: id })} />}
         {tab === 'Settings' && <Settings me={me} reload={load} />}
       </main>

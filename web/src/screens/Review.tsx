@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, messageOf, type CheckIn, type Goal, type GoalReview, type Period, type Review as Data } from '../lib/api'
+import { api, messageOf, stepCount, type CheckIn, type Goal, type GoalReview, type Period, type Review as Data } from '../lib/api'
 import { dateOf } from '../lib/month'
 import { pictureOf, picturesOf } from '../lib/photos'
-import { amount, asksCheckIn, checkInDue, shortDate } from '../lib/progress'
+import { amount, asksCheckIn, checkInDue, readNumber, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
 import { Back, Forward } from './Icons'
@@ -36,6 +36,8 @@ export function Review({ goals, reload, onEdit }: { goals: Goal[]; reload: () =>
   }, [period, at, goals, tries])
 
   const data = loaded?.key === key ? loaded.data : undefined
+  // Going forward again also ends in the current period.
+  const isCurrent = at === '' || (data !== undefined && data.to >= dateOf(new Date()))
   const nameOf = (id: string) => goals.find((g) => g.id === id)?.title ?? ''
   const count = (verdict: GoalReview['verdict']) => data?.goals.filter((g) => g.verdict === verdict).length ?? 0
   const summary = [[count('closer'), 'closer'], [count('still'), 'standing still'], [count('further'), 'further away']].filter(([n]) => n).map(([n, word]) => `${n} ${word}`).join(', ')
@@ -54,11 +56,11 @@ export function Review({ goals, reload, onEdit }: { goals: Goal[]; reload: () =>
         <div className="row" role="group" aria-label="Look back on">
         {PERIODS.map((p) => <button key={p} className="word" aria-pressed={p === period} onClick={() => { setPeriod(p); setAt('') }}>{p[0]!.toUpperCase() + p.slice(1)}</button>)}
         </div>
-        <button className="arrow" aria-label={`Next ${period}`} aria-disabled={!data?.later} onClick={() => { if (data?.later) setAt(nextTo(data.to, 1) >= dateOf(new Date()) ? '' : nextTo(data.to, 1)) }}><Forward /></button>
+        <button className="arrow" aria-label={`Next ${period}`} aria-disabled={!data?.later} onClick={() => { if (data?.later) setAt(nextTo(data.to, 1)) }}><Forward /></button>
       </div>
       {error && <div className="notice stack"><p role="alert">{error}</p><button className="secondary" onClick={() => setTries(tries + 1)}>Try again</button></div>}
 
-      {asked.length > 0 && at === '' && (checking
+      {asked.length > 0 && isCurrent && (checking
         ? <CheckInForm goals={asked} onSaved={async () => { await reload(); setChecking(false) }} />
         : <button className="secondary" onClick={() => setChecking(true)}>Check in</button>)}
 
@@ -97,7 +99,7 @@ function Verdict({ goal, review: r, picture, period }: { goal: Goal; review: Goa
   } else if (r.pace) {
     facts.push(r.pace === 'ahead' ? 'Ahead of an even pace' : 'On pace')
   }
-  facts.push(`${r.done} of ${r.planned} ${r.planned === 1 ? 'step' : 'steps'}`)
+  facts.push(r.planned ? `${r.done} of ${r.planned} ${r.planned === 1 ? 'step' : 'steps'}` : `${stepCount(r.done)}, waiting for a place in your first three`)
   return (
     <li data-verdict={r.verdict}>
       <img src={picture} alt="" />
@@ -122,7 +124,7 @@ const FEELINGS = [{ value: 1, label: 'Closer' }, { value: 0, label: 'The same' }
 
 /** One number or one tap for each goal. */
 function CheckInForm({ goals, onSaved }: { goals: Goal[]; onSaved: () => Promise<void> }) {
-  const [numbers, setNumbers] = useState<Record<string, string>>(() => Object.fromEntries(goals.filter((g) => g.target !== null).map((g) => [g.id, String(g.value ?? g.start ?? 0)])))
+  const [numbers, setNumbers] = useState<Record<string, string>>({})
   const [feelings, setFeelings] = useState<Record<string, -1 | 0 | 1>>({})
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -139,8 +141,8 @@ function CheckInForm({ goals, onSaved }: { goals: Goal[]; onSaved: () => Promise
       }
       const text = numbers[g.id] ?? ''
       if (text.trim() === '') continue // left out this time
-      const value = Number(text)
-      if (!Number.isFinite(value)) return setError(`Fill in a number for ${g.title}.`)
+      const value = readNumber(text)
+      if (value === undefined) return setError(`Fill in a number for ${g.title}.`)
       items.push({ goalId: g.id, value })
     }
     if (items.length === 0) return setError('Fill in at least one goal.')
@@ -159,8 +161,9 @@ function CheckInForm({ goals, onSaved }: { goals: Goal[]; onSaved: () => Promise
   return (
     <form className="notice stack" aria-label="Check in" onSubmit={submit} noValidate>
       <h2>Where are you now?</h2>
+      <p className="soft">Leave out what you don't know.</p>
       {goals.map((g) => (g.target !== null
-        ? <label key={g.id} className="field">{g.title}{g.unit && `, in ${g.unit}`}<input type="number" step="any" inputMode="decimal" value={numbers[g.id]} onChange={(e) => setNumbers({ ...numbers, [g.id]: e.target.value })} /></label>
+        ? <label key={g.id} className="field">{g.title}{g.unit && `, in ${g.unit}`}<span className="soft">Last time {amount(g.value ?? g.start ?? 0, g.unit)}</span><input inputMode="decimal" value={numbers[g.id] ?? ''} onChange={(e) => setNumbers({ ...numbers, [g.id]: e.target.value })} /></label>
         : (
           <fieldset key={g.id}>
             <legend>{g.title}</legend>

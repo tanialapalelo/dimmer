@@ -3,7 +3,7 @@ import { ApiError, api, messageOf, photoUrl, stepCount, type Goal, type GoalInpu
 import { ideaFor } from '../lib/ideas'
 import { readOutline, writeOutline } from '../lib/outline'
 import { shrinkPhoto } from '../lib/photo'
-import { amount, boardYear } from '../lib/progress'
+import { amount, boardYear, readNumber, written } from '../lib/progress'
 
 const EMPTY: GoalInput = { title: '', why: '', line: '', stepLow: '', stepMedium: '', stepFull: '', perWeek: 3, deadline: null, start: null, target: null, unit: '' }
 const REQUIRED: [keyof GoalInput, string][] = [
@@ -31,7 +31,7 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
   })
   const [own, setOwn] = useState<Partial<Record<Filled, boolean>>>({}) // words the person wrote
   const [counted, setCounted] = useState(goal ? goal.target !== null : false)
-  const [numbers, setNumbers] = useState({ start: String(goal?.start ?? ''), target: String(goal?.target ?? '') })
+  const [numbers, setNumbers] = useState({ start: written(goal?.start ?? null), target: written(goal?.target ?? null) })
   const before = goal ? writeOutline(goal.pieces) : ''
   const [outline, setOutline] = useState(before)
   const [photo, setPhoto] = useState<Blob>()
@@ -45,6 +45,7 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
   const [asking, setAsking] = useState(false)
   // Set once the goal exists, so a retry after a failed photo never makes a second goal.
   const savedId = useRef(goal?.id)
+  const key = useRef(crypto.randomUUID()) // the same for every try to save this goal
   const form = useRef<HTMLFormElement>(null)
 
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
@@ -95,13 +96,13 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
     if (busy || preparing) return
     const missing = REQUIRED.find(([key]) => !String(input[key]).trim())
     if (missing) return explain(missing[1], missing[0])
-    const [start, target] = [Number(numbers.start || 0), Number(numbers.target)]
-    if (counted && (!numbers.target.trim() || !Number.isFinite(target))) return explain('Fill in the number you want to reach.', 'target')
-    if (counted && !Number.isFinite(start)) return explain('Fill in where you are now.', 'start')
-    const complete = { ...input, deadline: input.deadline || null, ...(counted ? { start, target } : { start: null, target: null, unit: '' }) }
+    const [start, target] = [readNumber(numbers.start || '0'), readNumber(numbers.target)]
+    if (counted && target === undefined) return explain('Fill in the number you want to reach.', 'target')
+    if (counted && start === undefined) return explain(goal ? 'Fill in where you started.' : 'Fill in where you are now.', 'start')
+    const complete = { ...input, deadline: input.deadline || null, ...(counted ? { start: start!, target: target! } : { start: null, target: null, unit: '' }) }
     await run(async () => {
       if (savedId.current) await api.updateGoal(savedId.current, complete)
-      else savedId.current = (await api.createGoal(complete)).id
+      else savedId.current = (await api.createGoal({ ...complete, key: key.current })).id
       if (outline.trim() !== before) await api.setPieces(savedId.current, readOutline(outline))
       if (photo) await api.setPhoto(savedId.current, photo)
       await onSaved()
@@ -140,12 +141,12 @@ export function GoalForm({ heading, goal, onSaved, onCancel }: Props) {
         </div>
         {counted && (
           <div className="three">
-            <label className="field">Now<input type="number" step="any" inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
-            <label className="field">Goal number<input type="number" step="any" inputMode="decimal" name="target" value={numbers.target} onChange={(e) => setNumbers({ ...numbers, target: e.target.value })} /></label>
+            <label className="field">{goal ? 'Started at' : 'Now'}<input inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
+            <label className="field">Goal number<input inputMode="decimal" name="target" value={numbers.target} onChange={(e) => setNumbers({ ...numbers, target: e.target.value })} /></label>
             <label className="field">Unit<input {...text('unit', 12, 'IDR, km')} /></label>
           </div>
         )}
-        <p className="soft">{counted ? `${Number(numbers.target) ? `From ${amount(Number(numbers.start) || 0, '')} to ${amount(Number(numbers.target), input.unit)}. ` : ''}Dimmer splits it into quarters, months and weeks.` : 'Dimmer counts the pieces below, or asks how it feels once a week.'}</p>
+        <p className="soft">{counted ? `${readNumber(numbers.target) ? `From ${amount(readNumber(numbers.start) ?? 0, '')} to ${amount(readNumber(numbers.target)!, input.unit)}. ` : ''}Dimmer splits it into quarters, months and weeks.` : 'Dimmer counts the pieces below, or asks how it feels once a week.'}</p>
       </fieldset>
 
       <label className="field">Break it into pieces

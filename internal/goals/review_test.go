@@ -3,6 +3,7 @@ package goals_test
 import (
 	"context"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
@@ -133,16 +134,106 @@ func TestAdviceProtectsPriorities(t *testing.T) {
 	first, second := b.add(input("First")), b.add(input("Second"))
 	b.on(1, 5)
 	b.must(b.s.MarkDone(ctx, b.u, second, "low", ""))
+	b.on(1, 7)
 	if a := b.review("week", "").Advice; a != nil {
-		t.Fatalf("got %+v on a Tuesday, which is too early", a)
+		t.Fatalf("got %+v while every step still has a day", a)
 	}
-	b.on(1, 8)
+	b.on(1, 10)
 	if a := b.review("week", "").Advice; a == nil || a.GoalID != first || a.OtherID != second {
 		t.Fatalf("got %+v, want advice about the first goal", a)
 	}
-	b.must(b.s.MarkDone(ctx, b.u, first, "low", ""))
+	for _, day := range []int{9, 10} {
+		b.on(1, day)
+		b.must(b.s.MarkDone(ctx, b.u, first, "low", ""))
+	}
 	if a := b.review("week", "").Advice; a != nil {
 		t.Fatalf("got %+v, want none", a)
+	}
+}
+
+func TestWaitingGoalsOweNothing(t *testing.T) {
+	b := newBook(t)
+	for _, title := range []string{"A", "B", "C", "D"} {
+		b.add(input(title))
+	}
+	b.on(1, 6)
+	r := b.review("week", "")
+	if r.Goals[2].Planned == 0 || r.Goals[3].Planned != 0 {
+		t.Fatalf("got %+v", r.Goals)
+	}
+}
+
+func TestPiecesStayDoneWhenMoved(t *testing.T) {
+	b := newBook(t)
+	ctx := context.Background()
+	id := b.add(input("Run"))
+	set := func(p ...goals.PieceInput) { t.Helper(); b.must(b.s.SetPieces(ctx, b.u, id, p)) }
+	piece := func(title string, small ...string) goals.PieceInput {
+		return goals.PieceInput{Title: title, Pieces: small}
+	}
+	set(piece("Lern", "One", "Two"), piece("Race"))
+	for _, p := range b.list()[0].Pieces[0].Pieces {
+		b.must(b.s.TickPiece(ctx, b.u, p.ID, true))
+	}
+	done := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, big := range b.list()[0].Pieces {
+			if len(big.Pieces) == 0 && big.Done {
+				got = append(got, big.Title)
+			}
+			for _, small := range big.Pieces {
+				if small.Done {
+					got = append(got, small.Title)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("done: %q, want %q", got, want)
+		}
+	}
+	set(piece("Learn", "One", "Two"), piece("Race"), piece("Rest")) // a typo and a new piece at once
+	done("One", "Two")
+	set(piece("Learn", "Two"), piece("Race", "One", "Sign up")) // to another big piece
+	done("Two", "One")
+	set(piece("Learn", "Two"), piece("One"), piece("Race", "Sign up")) // to a piece of its own
+	done("Two", "One")
+	set(piece("Learn"), piece("One"), piece("Race", "Sign up")) // its small pieces are gone
+	done("Learn", "One")
+	set(piece("Learn", "More"), piece("Race", "Sign up"))
+	done()
+}
+
+func TestUntickingLeavesTheDayToAnotherPiece(t *testing.T) {
+	b := newBook(t)
+	ctx := context.Background()
+	id := b.add(input("Run"))
+	b.must(b.s.SetPieces(ctx, b.u, id, []goals.PieceInput{{Title: "One"}, {Title: "Two"}}))
+	one, two := b.list()[0].Pieces[0].ID, b.list()[0].Pieces[1].ID
+	b.must(b.s.TickPiece(ctx, b.u, one, true))
+	b.must(b.s.TickPiece(ctx, b.u, two, true))
+	b.must(b.s.TickPiece(ctx, b.u, one, false))
+	if g := b.list()[0]; !g.DoneToday || g.Steps != 1 || g.Pieces[0].Done {
+		t.Fatalf("got %+v", g)
+	}
+	b.must(b.s.TickPiece(ctx, b.u, two, false))
+	if g := b.list()[0]; g.DoneToday {
+		t.Fatalf("got %+v", g)
+	}
+}
+
+func TestCreatingTwiceMakesOneGoal(t *testing.T) {
+	b := newBook(t)
+	in := input("Run")
+	in.Key = "11111111-1111-4111-8111-111111111111"
+	b.add(in)
+	in.Title = "Run far"
+	if id := b.add(in); id != in.Key || len(b.list()) != 1 || b.list()[0].Title != "Run far" {
+		t.Fatalf("got %+v", b.list())
+	}
+	in.Key = "nonsense"
+	if _, err := b.s.Create(context.Background(), b.u, in); err == nil {
+		t.Fatal("saved a bad key")
 	}
 }
 

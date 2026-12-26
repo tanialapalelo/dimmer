@@ -82,7 +82,7 @@ export function Settings({ me, reload }: { me: Me; reload: () => Promise<void> }
         <h2>Sentences on your board</h2>
         <p>These join the sentences of your goals.</p>
         {lines.map((line, i) => <input key={i} className="text" aria-label={`Sentence ${i + 1}`} maxLength={60} value={line} onChange={(e) => setLines(lines.map((l, j) => (j === i ? e.target.value : l)))} />)}
-        <button className="secondary" onClick={() => void savePreferences(me.remindAt, 'Your board is updated.')}>Save sentences</button>
+        <button className="secondary" onClick={() => void savePreferences(time || me.remindAt, 'Your board is updated.')}>Save sentences</button>
       </section>
       <InstallSettings />
       <section className="stack">

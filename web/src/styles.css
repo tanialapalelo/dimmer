@@ -53,8 +53,6 @@ legend { padding: 0; margin-bottom: 8px; }
 .field > textarea { line-height: 1.5; resize: vertical; }
 .three { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 0.7fr); gap: 8px; align-items: end; }
 .three input { padding: 10px; }
-input[type='number'] { appearance: textfield; }
-input[type='number']::-webkit-inner-spin-button { display: none; }
 .seven { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 420px; }
 .seven .word { min-width: 0; padding: 6px 0; }
 .more-fields > * + * { margin-top: 28px; }

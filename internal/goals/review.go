@@ -41,7 +41,7 @@ type GoalReview struct {
 	Value    *float64 `json:"value"`
 	Change   *float64 `json:"change"`  // of the value
 	Done     int      `json:"done"`    // steps
-	Planned  int      `json:"planned"` // steps this period should have had
+	Planned  int      `json:"planned"` // steps this period should have had, 0 for a goal that waits its turn
 }
 
 // Advice points at a goal that gets less of its plan than one below it.
@@ -159,7 +159,8 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 	}
 
 	r := Review{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Later: to.Before(today), Goals: []GoalReview{}}
-	for _, g := range list {
+	share := map[string]float64{} // how much of what was due got done, for goals with days
+	for i, g := range list {
 		started, err := time.Parse(time.DateOnly, g.Started)
 		if err != nil {
 			return Review{}, wrap("review", err)
@@ -180,12 +181,27 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 			end = to
 		}
 		days := end.Sub(later(from, started)).Hours()/24 + 1
-		gr.Planned = max(1, int(math.Round(float64(g.PerWeek)*days/7)))
+		if i < Active {
+			gr.Planned = max(1, int(math.Round(float64(g.PerWeek)*days/7)))
+			// Steps that are planned for later this week are not late.
+			due := gr.Planned
+			if period == "week" && !to.Before(today) {
+				for _, d := range g.Week {
+					if !d.Done {
+						due--
+					}
+				}
+			}
+			share[g.ID] = 1
+			if due > 0 {
+				share[g.ID] = min(1, float64(gr.Done)/float64(due))
+			}
+		}
 		r.Goals = append(r.Goals, gr)
 	}
-	// After a day or two the shares still jump around too much to mean anything.
-	if until.Sub(from).Hours()/24 >= 3 {
-		r.Advice = advise(r.Goals[:min(len(r.Goals), Active)])
+	// Early in a longer period the shares still jump around too much to mean anything.
+	if period == "week" || until.Sub(from).Hours()/24 >= 13 {
+		r.Advice = advise(r.Goals, share)
 	}
 	return r, nil
 }
@@ -273,11 +289,10 @@ func verdict(change float64) string {
 }
 
 // advise finds the highest goal that got clearly less of its own plan than one below it.
-func advise(list []GoalReview) *Advice {
-	share := func(g GoalReview) float64 { return min(1, float64(g.Done)/float64(g.Planned)) }
+func advise(list []GoalReview, share map[string]float64) *Advice {
 	for i, g := range list {
 		for _, below := range list[i+1:] {
-			if g.Planned > 1 && share(below)-share(g) >= 0.3 {
+			if below.Planned > 0 && g.Planned > 1 && share[below.GoalID]-share[g.GoalID] >= 0.3 {
 				return &Advice{GoalID: g.GoalID, OtherID: below.GoalID}
 			}
 		}

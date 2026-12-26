@@ -54,11 +54,11 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Add a goal' }).click()
   await page.getByLabel('Goal', { exact: true }).fill('Save money')
   await page.getByRole('button', { name: 'With a number' }).click()
-  await page.getByLabel('Goal number').fill('1000')
+  await page.getByLabel('Goal number').fill('1.000')
   await page.getByRole('button', { name: 'Save goal' }).click()
   await page.getByRole('button', { name: 'Review' }).click()
   await page.getByRole('button', { name: 'Check in' }).click()
-  await page.getByLabel('Save money, in IDR').fill('250')
+  await page.getByLabel(/^Save money, in IDR/).fill('250')
   await page.getByRole('button', { name: 'Save check-in' }).click()
   await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('250 IDR of 1,000 IDR, +250 IDR this week')
 

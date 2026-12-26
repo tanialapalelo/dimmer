@@ -7,6 +7,17 @@ const daysBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.ge
 const plus = (from: Date, days: number) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + days)
 
 export const number = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 1 })
+/** For a field to change it in; readNumber understands it again. */
+export const written = (n: number | null) => n?.toLocaleString('en-GB', { maximumFractionDigits: 2 }) ?? ''
+
+/** Reads "5.000.000", "5,000,000", "67.5" and "67,5"; undefined for anything else. */
+export function readNumber(text: string): number | undefined {
+  const t = text.replace(/\s/g, '')
+  if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replaceAll('.', '').replace(',', '.'))
+  if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replaceAll(',', ''))
+  return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : undefined
+}
+
 export const amount = (n: number, unit: string) => (unit ? `${number(n)} ${unit}` : number(n))
 /** Without the year when it is this one. */
 export const shortDate = (date: string) => day(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: day(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })

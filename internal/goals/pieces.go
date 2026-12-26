@@ -3,6 +3,7 @@ package goals
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -110,43 +111,40 @@ func (s *Service) SetPieces(ctx context.Context, userID, goalID string, in []Pie
 		if err != nil {
 			return err
 		}
+		bigs, smalls := match(old, in)
 		kept := []string{}
 		position := 0
-		// save writes one level of the breakdown and returns the ids.
-		save := func(parent *string, titles []string) ([]string, error) {
-			var before []pieceRow
-			for _, p := range old {
-				if (p.ParentID == nil && parent == nil) || (p.ParentID != nil && parent != nil && *p.ParentID == *parent) {
-					before = append(before, p)
-				}
+		save := func(id string, parent *string, title string) (string, error) {
+			position++
+			var err error
+			if id == "" {
+				err = tx.QueryRow(ctx, `INSERT INTO pieces (goal_id, parent_id, title, position) VALUES ($1::text::uuid, $2::text::uuid, $3, $4) RETURNING id::text`,
+					goalID, parent, title, position).Scan(&id)
+			} else {
+				_, err = tx.Exec(ctx, "UPDATE pieces SET parent_id = $2::text::uuid, title = $3, position = $4 WHERE id::text = $1", id, parent, title, position)
 			}
-			ids := match(before, titles)
-			for i, title := range titles {
-				position++
-				if ids[i] == "" {
-					err = tx.QueryRow(ctx, `INSERT INTO pieces (goal_id, parent_id, title, position) VALUES ($1::text::uuid, $2::text::uuid, $3, $4) RETURNING id::text`,
-						goalID, parent, title, position).Scan(&ids[i])
-				} else {
-					_, err = tx.Exec(ctx, "UPDATE pieces SET title = $2, position = $3 WHERE id::text = $1", ids[i], title, position)
-				}
-				if err != nil {
-					return nil, err
-				}
-				kept = append(kept, ids[i])
-			}
-			return ids, nil
-		}
-		titles := make([]string, len(in))
-		for i, p := range in {
-			titles[i] = p.Title
-		}
-		ids, err := save(nil, titles)
-		if err != nil {
-			return err
+			kept = append(kept, id)
+			return id, err
 		}
 		for i, p := range in {
-			if _, err := save(&ids[i], p.Pieces); err != nil {
+			if bigs[i] != "" {
+				// Whether a big piece is done follows from its small ones, so it takes that over when they go.
+				if _, err := tx.Exec(ctx, `UPDATE pieces p SET done_on = CASE
+						WHEN $2 THEN NULL
+						WHEN EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id) THEN (SELECT CASE WHEN bool_and(c.done_on IS NOT NULL) THEN max(c.done_on) END FROM pieces c WHERE c.parent_id = p.id)
+						ELSE p.done_on END
+					WHERE id::text = $1`, bigs[i], len(p.Pieces) > 0); err != nil {
+					return err
+				}
+			}
+			id, err := save(bigs[i], nil, p.Title)
+			if err != nil {
 				return err
+			}
+			for j, title := range p.Pieces {
+				if _, err := save(smalls[i][j], &id, title); err != nil {
+					return err
+				}
 			}
 		}
 		_, err = tx.Exec(ctx, "DELETE FROM pieces WHERE goal_id::text = $1 AND NOT id::text = ANY($2)", goalID, kept)
@@ -154,28 +152,84 @@ func (s *Service) SetPieces(ctx context.Context, userID, goalID string, in []Pie
 	}))
 }
 
-// match finds which earlier piece each title is: the one with the same words,
-// or else the one in the same place, which was only reworded.
-func match(before []pieceRow, titles []string) []string {
-	ids := make([]string, len(titles))
-	used := make([]bool, len(before))
-	for i, title := range titles {
-		for j, p := range before {
-			if !used[j] && p.Title == title {
-				ids[i], used[j] = p.ID, true
-				break
+// match finds which earlier piece each new one is, so finished work stays
+// finished: first by the same words, then a big piece by its small ones, and
+// last by the same place, for a piece that was only reworded.
+func match(old []pieceRow, in []PieceInput) (bigs []string, smalls [][]string) {
+	children := map[string][]pieceRow{} // under "" are the big ones
+	for _, p := range old {
+		parent := ""
+		if p.ParentID != nil {
+			parent = *p.ParentID
+		}
+		children[parent] = append(children[parent], p)
+	}
+	used := map[string]bool{}
+	byTitle := func(list []pieceRow, title string) string {
+		for _, p := range list {
+			if !used[p.ID] && p.Title == title {
+				used[p.ID] = true
+				return p.ID
+			}
+		}
+		return ""
+	}
+	byPlace := func(list []pieceRow, ids []string) {
+		if len(list) != len(ids) {
+			return // the same place means nothing
+		}
+		for i := range ids {
+			if ids[i] == "" && !used[list[i].ID] {
+				ids[i] = list[i].ID
+				used[ids[i]] = true
 			}
 		}
 	}
-	// With another number of pieces, the same place means nothing.
-	if len(before) == len(titles) {
-		for i := range titles {
-			if ids[i] == "" && !used[i] {
-				ids[i], used[i] = before[i].ID, true
+
+	bigs, smalls = make([]string, len(in)), make([][]string, len(in))
+	for i, p := range in {
+		smalls[i] = make([]string, len(p.Pieces))
+		bigs[i] = byTitle(children[""], p.Title)
+	}
+	for i, p := range in {
+		for _, big := range children[""] {
+			if bigs[i] == "" && !used[big.ID] && slices.ContainsFunc(children[big.ID], func(c pieceRow) bool { return slices.Contains(p.Pieces, c.Title) }) {
+				bigs[i] = big.ID
+				used[big.ID] = true
 			}
 		}
 	}
-	return ids
+	for i, p := range in {
+		for j, title := range p.Pieces {
+			if bigs[i] != "" {
+				smalls[i][j] = byTitle(children[bigs[i]], title)
+			}
+		}
+	}
+	// A piece may have moved to another place in the breakdown.
+	var single []pieceRow
+	for _, p := range old {
+		if len(children[p.ID]) == 0 {
+			single = append(single, p)
+		}
+	}
+	for i, p := range in {
+		if bigs[i] == "" && len(p.Pieces) == 0 {
+			bigs[i] = byTitle(single, p.Title)
+		}
+		for j, title := range p.Pieces {
+			if smalls[i][j] == "" {
+				smalls[i][j] = byTitle(single, title)
+			}
+		}
+	}
+	byPlace(children[""], bigs)
+	for i := range in {
+		if bigs[i] != "" {
+			byPlace(children[bigs[i]], smalls[i])
+		}
+	}
+	return bigs, smalls
 }
 
 func pointers(texts []string) []*string {
@@ -201,6 +255,12 @@ func (s *Service) TickPiece(ctx context.Context, userID, pieceID string, done bo
 			return missing(err)
 		}
 		if !done {
+			// Another piece finished today keeps the day.
+			if _, err := tx.Exec(ctx, `UPDATE done_steps d SET piece_id = p.id FROM pieces p
+				WHERE d.piece_id::text = $1 AND d.local_date = $2 AND p.goal_id = d.goal_id AND p.done_on = $2 AND p.id <> d.piece_id
+				AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id)`, pieceID, today); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, "DELETE FROM done_steps WHERE piece_id::text = $1 AND local_date = $2", pieceID, today); err != nil {
 				return err
 			}

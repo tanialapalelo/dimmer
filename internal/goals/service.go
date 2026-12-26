@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -56,6 +57,9 @@ type Input struct {
 	Start      *float64 `json:"start"`    // where a goal with a number began
 	Target     *float64 `json:"target"`
 	Unit       string   `json:"unit"`
+	// Key is a UUID the app makes for a new goal, so saving it again after a
+	// lost answer doesn't make a second one. It becomes the goal's ID.
+	Key string `json:"key,omitempty"`
 }
 
 // Goal is a saved goal with its progress.
@@ -188,6 +192,16 @@ func (s *Service) Create(ctx context.Context, userID string, in Input) (Goal, er
 	if err != nil {
 		return Goal{}, err
 	}
+	key := pgtype.UUID{}
+	if in.Key != "" {
+		if err := key.Scan(in.Key); err != nil {
+			return Goal{}, &InvalidError{"key", "must be a UUID"}
+		}
+		in.Key = ""
+		if g, err := s.Update(ctx, userID, key.String(), in); !errors.Is(err, ErrNotFound) {
+			return g, err // it was saved before
+		}
+	}
 	g := Goal{Input: in}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockUser(ctx, tx, userID); err != nil {
@@ -200,9 +214,9 @@ func (s *Service) Create(ctx context.Context, userID string, in Input) (Goal, er
 		if count >= MaxGoals {
 			return ErrTooMany
 		}
-		return tx.QueryRow(ctx, `INSERT INTO goals (user_id, title, why, line, step_low, step_medium, step_full, per_week, deadline, start_value, target_value, unit, position, created_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::date, $10, $11, $12, $13, $14) RETURNING id`,
-			userID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, last+1, s.now()).Scan(&g.ID)
+		return tx.QueryRow(ctx, `INSERT INTO goals (user_id, title, why, line, step_low, step_medium, step_full, per_week, deadline, start_value, target_value, unit, position, created_at, id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::date, $10, $11, $12, $13, $14, COALESCE($15, gen_random_uuid())) RETURNING id`,
+			userID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, last+1, s.now(), key).Scan(&g.ID)
 	})
 	return g, wrap("create", err)
 }

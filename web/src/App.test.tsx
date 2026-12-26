@@ -5,6 +5,7 @@ import { App } from './App'
 import * as install from './lib/install'
 import * as photo from './lib/photo'
 import * as push from './lib/push'
+import { dateOf } from './lib/month'
 import { fakeServer, goal } from './test/server'
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -95,7 +96,7 @@ describe('goal form', () => {
     expect(await screen.findByRole('region', { name: 'Vision board' })).toHaveTextContent('Run a race line')
     expect(calls.find((c) => c.route === 'POST /api/goals')!.body).toEqual({
       title: 'Run a races', why: '', line: 'I run far and enjoy it.', stepLow: 'Put on shoes', stepMedium: 'Run 3 km, slowly', stepFull: 'Run 5 km',
-      perWeek: 4, deadline: expect.stringMatching(/^\d{4}-12-31$/), start: null, target: null, unit: '',
+      perWeek: 4, deadline: expect.stringMatching(/^\d{4}-12-31$/), start: null, target: null, unit: '', key: expect.stringMatching(/^[0-9a-f-]{36}$/),
     })
     const { pieces } = calls.find((c) => c.route === 'PUT /api/goals/a/pieces')!.body as { pieces: unknown[] }
     expect(pieces[0]).toEqual({ title: 'Run 3 km without stopping', pieces: ['Run and walk for 20 minutes', 'Run 2 km slowly', 'Run 3 km slowly'] })
@@ -110,7 +111,7 @@ describe('goal form', () => {
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Fill in the number you want to reach.')
     expect(screen.getByLabelText('Goal number')).toHaveFocus()
-    await user.type(screen.getByLabelText('Goal number'), '24000000')
+    await user.type(screen.getByLabelText('Goal number'), '24.000.000')
     expect(screen.getByText(/From 0 to 24,000,000 IDR/)).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/goals')?.body).toMatchObject({ start: 0, target: 24000000, unit: 'IDR' }))
@@ -430,7 +431,7 @@ describe('board and goals', () => {
 describe('review', () => {
   const row = (goalId: string, more = {}) => ({ goalId, verdict: 'unknown', before: null, after: null, expected: null, pace: '', value: null, change: null, done: 0, planned: 3, ...more })
   const goals = [goal('a', 'Save', { start: 0, target: 100, unit: 'IDR', value: 20 }), goal('b', 'Read')]
-  const week = { from: '2027-01-04', to: '2027-01-10', earlier: true, later: false, advice: { goalId: 'a', otherId: 'b' },
+  const week = { from: '2020-01-06', to: '2020-01-12', earlier: true, later: false, advice: { goalId: 'a', otherId: 'b' },
     goals: [row('a', { verdict: 'further', before: 0.3, after: 0.2, expected: 0.5, pace: 'behind', value: 20, change: -10, done: 1 }), row('b', { verdict: 'closer', done: 3 })] }
 
   async function openReview(routes = {}) {
@@ -457,8 +458,8 @@ describe('review', () => {
   })
 
   it('goes back in time and changes the period', async () => {
-    const earlier = { ...week, from: '2026-12-28', to: '2027-01-03', earlier: false, later: true, goals: [], advice: null }
-    const calls = await openReview({ 'GET /api/review?period=week&at=2027-01-03': { body: earlier } })
+    const earlier = { ...week, from: '2019-12-30', to: '2020-01-05', earlier: false, later: true, goals: [], advice: null }
+    const calls = await openReview({ 'GET /api/review?period=week&at=2020-01-05': { body: earlier } })
     await user.click(screen.getByRole('button', { name: 'Previous week' }))
     expect(await screen.findByText('Nothing to compare yet')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Check in' })).toBeNull()
@@ -467,15 +468,34 @@ describe('review', () => {
     await waitFor(() => expect(calls.some((c) => c.route === 'GET /api/review?period=year')).toBe(true))
   })
 
+  it('offers the check-in again after going back and forward', async () => {
+    const now = new Date()
+    const days = (n: number) => dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n))
+    const current = { ...week, from: days(-3), to: days(3) }
+    await openReview({
+      'GET /api/review?period=week': { body: current },
+      [`GET /api/review?period=week&at=${days(-4)}`]: { body: { ...current, from: days(-10), to: days(-4), later: true, goals: [] } },
+      [`GET /api/review?period=week&at=${days(-3)}`]: { body: current },
+    })
+    await user.click(screen.getByRole('button', { name: 'Previous week' }))
+    await screen.findByText('Nothing to compare yet')
+    await user.click(screen.getByRole('button', { name: 'Next week' }))
+    expect(await screen.findByRole('button', { name: 'Check in' })).toBeVisible()
+  })
+
   it('checks in with a number and a feeling, and skips what is left empty', async () => {
     const calls = await openReview({ 'POST /api/checkins': {} })
     await user.click(screen.getByRole('button', { name: 'Check in' }))
-    const value = screen.getByLabelText('Save, in IDR')
-    expect(value).toHaveValue(20)
-    await user.clear(value)
+    const value = screen.getByLabelText(/^Save, in IDR/)
+    expect(screen.getByText('Last time 20 IDR')).toBeVisible()
+    expect(value).toHaveValue('') // so a goal nobody touched isn't saved
     await user.click(screen.getByRole('button', { name: 'Save check-in' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Fill in at least one goal.')
-    await user.type(value, '35.5')
+    await user.type(value, 'lots')
+    await user.click(screen.getByRole('button', { name: 'Save check-in' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill in a number for Save.')
+    await user.clear(value)
+    await user.type(value, '35,5')
     await user.click(screen.getByRole('button', { name: 'Further' }))
     await user.click(screen.getByRole('button', { name: 'Save check-in' }))
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Check in' })).toBeNull())
@@ -666,6 +686,13 @@ describe('without a connection', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("says that last week's plan is over, instead of telling to rest", async () => {
+    localStorage.setItem('dimmer-board-2', JSON.stringify({ date: '2020-01-05', me: me.body, goals: [goal('a', 'Job', { week: [{ date: '2020-01-05', done: true }] })] }))
+    fakeServer({})
+    render(<App />)
+    expect(await screen.findByText(/Your plan for this week/)).toHaveTextContent('comes when you are online.')
   })
 
   it('starts a new day at midnight while the app is open', async () => {

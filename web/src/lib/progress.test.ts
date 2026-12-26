@@ -3,7 +3,7 @@ import { ideaFor } from './ideas'
 import { readOutline, writeOutline } from './outline'
 import { matchBoard } from './photo'
 import { fillBoard, picturesOf, ready } from './photos'
-import { boardYear, checkInDue, dueDates, progressOf, rungs } from './progress'
+import { boardYear, checkInDue, dueDates, progressOf, readNumber, rungs, written } from './progress'
 
 const piece = (title: string, done = false, pieces: ReturnType<typeof goal>['pieces'] = []) => ({ id: title, title, done, pieces })
 
@@ -30,6 +30,12 @@ describe('breaking a goal down', () => {
     expect(progressOf(goal('a', 'Run', { pieces: [piece('1', false, [piece('x', true), piece('y')]), piece('2'), piece('3')] }))).toBe(0.25)
     expect(progressOf(goal('a', 'Weight', { start: 70, target: 60, value: 67.5 }))).toBe(0.25)
     expect(progressOf(goal('a', 'Calm'))).toBeUndefined()
+  })
+
+  it('reads numbers the Indonesian and the English way', () => {
+    expect(['5.000.000', '5,000,000', '5.000', '67.5', '67,5', '1.234,5', '1,234.5', '0.125', ' 24 000 ', '-3'].map(readNumber)).toEqual([5e6, 5e6, 5000, 67.5, 67.5, 1234.5, 1234.5, 0.125, 24000, -3])
+    expect(['', '5 juta', '1.2.3', '5e6', '1,23,456'].map(readNumber)).toEqual([undefined, undefined, undefined, undefined, undefined])
+    expect([24e6, 67.5, 0.25].map((n) => readNumber(written(n)))).toEqual([24e6, 67.5, 0.25])
   })
 
   it('reads and writes the outline', () => {

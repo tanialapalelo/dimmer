@@ -15,15 +15,16 @@ const LEVELS: { value: Level; label: string }[] = [
 
 interface Props {
   goals: Goal[]
-  checking: boolean // the goals may have changed since they were saved here
+  link?: 'checking' | 'offline' // the goals may have changed since they were saved here
   pushKey: string
   onSaved: (id: string, done: boolean) => void
   reload: () => Promise<void>
   onReview: () => void
 }
 
-export function Today({ goals, checking, pushKey, onSaved, reload, onReview }: Props) {
+export function Today({ goals, link, pushKey, onSaved, reload, onReview }: Props) {
   const [level, setLevel] = useState<Level>('medium')
+  const checking = link === 'checking'
   const [more, setMore] = useState(false)
   const moreBands = useRef<HTMLDivElement>(null)
 
@@ -36,6 +37,9 @@ export function Today({ goals, checking, pushKey, onSaved, reload, onReview }: P
   const isPlanned = (g: Goal) => g.doneToday || g.week.some((d) => d.date === today)
   const planned = goals.filter(isPlanned)
   const others = goals.filter((g) => !isPlanned(g))
+  // A board saved last week doesn't know this week's days.
+  const monday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)))
+  const noPlan = link !== undefined && !goals.some((g) => g.doneToday || g.week.some((d) => d.date >= monday))
   const bands = (list: Goal[], label: string) => (
     <ul className="bands" aria-label={label} data-count={Math.min(list.length, 4)}>
       {list.map((g, i) => (
@@ -51,7 +55,7 @@ export function Today({ goals, checking, pushKey, onSaved, reload, onReview }: P
         <h1 className="pool">{now.toLocaleDateString('en-GB', { weekday: 'long' })}</h1>
         {planned.length > 0
           ? bands(planned, 'Planned today')
-          : <div className="rest"><img src={ready('dusk')} alt="" /><div className="tint" /><p className="pool">Nothing planned today.<br />Rest, or pick something below.</p></div>}
+          : <div className="rest"><img src={ready('dusk')} alt="" /><div className="tint" /><p className="pool">{noPlan ? <>Your plan for this week<br />{checking ? 'is on its way.' : 'comes when you are online.'}</> : <>Nothing planned today.<br />Rest, or pick something below.</>}</p></div>}
         <div className="energy" role="group" aria-label="How much energy today?">
           <span>Energy today</span>
           {LEVELS.map((l) => <button key={l.value} aria-label={`${l.label} energy`} aria-pressed={l.value === level} onClick={() => setLevel(l.value)}>{l.label}</button>)}
