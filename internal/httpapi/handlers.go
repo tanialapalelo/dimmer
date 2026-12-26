@@ -273,6 +273,15 @@ func (d Deps) undoDone(w http.ResponseWriter, r *http.Request) {
 	d.done(w, r, d.Goals.UndoDone(r.Context(), user(r).ID, pathID(r)))
 }
 
+func (d Deps) streak(w http.ResponseWriter, r *http.Request) {
+	s, err := d.Goals.Streak(r.Context(), user(r).ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s)
+}
+
 func (d Deps) history(w http.ResponseWriter, r *http.Request) {
 	h, err := d.Goals.History(r.Context(), user(r).ID, r.URL.Query().Get("month"))
 	if err != nil {

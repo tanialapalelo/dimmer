@@ -8,35 +8,32 @@ import { Check, Down } from './Icons'
 import { Banner } from './Banner'
 import { Switch } from './Switch'
 import { GoalForm } from './GoalForm'
-
-type View = { name: 'list' | 'new' } | { name: 'edit'; goal: Goal }
+import { Photo } from './Photo'
+import { Way } from './Way'
 
 interface Props {
   goals: Goal[]
   ai: boolean
   openId?: string // a goal to show right away, tapped on the board
-  editId?: string // a goal to change right away, from the review
+  form?: string // the goal to change, or "new"
   checking: boolean // the goals may have changed since they were saved here
   reload: () => Promise<void>
   onSwitch: (to: 'plan' | 'progress') => void
+  onForm: (form: string) => void
+  onBack: () => void
 }
 
 /** Every goal in order of priority, from the big aim down to today's step. */
-export function Goals({ goals, ai, openId, editId, checking, reload, onSwitch }: Props) {
-  const editing = goals.find((g) => g.id === editId)
-  const [view, setView] = useState<View>(editing ? { name: 'edit', goal: editing } : { name: 'list' })
+export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onForm, onBack }: Props) {
   const [open, setOpen] = useState(openId ?? goals[0]?.id)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => { if (openId) document.getElementById(`goal-${openId}`)?.scrollIntoView() }, [openId])
 
-  if (view.name !== 'list') {
-    const back = () => setView({ name: 'list' })
-    return (
-        <GoalForm ai={ai} heading={view.name === 'new' ? 'New goal' : 'Edit goal'} goal={view.name === 'edit' ? view.goal : undefined}
-          onCancel={back} onSaved={async () => { await reload(); back() }} />
-    )
+  const editing = goals.find((g) => g.id === form)
+  if (form === 'new' || editing) {
+    return <GoalForm key={form} ai={ai} heading={editing ? 'Edit goal' : 'New goal'} goal={editing} onCancel={onBack} onSaved={async () => { await reload(); onBack() }} />
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -73,18 +70,18 @@ export function Goals({ goals, ai, openId, editId, checking, reload, onSwitch }:
           return (
             <li key={g.id} id={`goal-${g.id}`} className="goal" style={tinted(colors.get(g.id))}>
               <button className="strip" aria-expanded={shown} onClick={() => setOpen(shown ? undefined : g.id)}>
-                {pictures.get(g.id)!.slice(0, 4).map((src, j) => <img key={j} src={src} alt="" />)}
+                {pictures.get(g.id)!.slice(0, 4).map((src, j) => <Photo key={j} src={src} width="(min-width: 800px) 340px, 32vw" loading="lazy" />)}
                 <span className="tint" />
                 <span className="pool"><b>{g.title}</b><span>{i < ACTIVE ? `${g.perWeek} times a week` : 'waiting'}</span></span>
                 <i className="open"><Down /></i>
               </button>
               {shown && (
                 <div className="inside">
-                  <img className="behind" src={pictures.get(g.id)![0]} alt="" />
+                  <Photo className="behind" src={pictures.get(g.id)![0]!} width="600px" loading="lazy" />
                   {(g.why || progressOf(g) !== undefined) && <div>{g.why && <p className="why">{g.why}</p>}<Way goal={g} /></div>}
                   <Ladder goal={g} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} />
                   <div className="row">
-                    <button className="secondary" aria-label={`Edit ${g.title}`} disabled={checking} onClick={() => setView({ name: 'edit', goal: g })}>Edit</button>
+                    <button className="secondary" aria-label={`Edit ${g.title}`} disabled={checking} onClick={() => onForm(g.id)}>Edit</button>
                     <button className="secondary" aria-label={`Move ${g.title} up`} disabled={i === 0} onClick={() => move(i, -1)}>More important</button>
                     <button className="secondary" aria-label={`Move ${g.title} down`} disabled={i === goals.length - 1} onClick={() => move(i, 1)}>Less important</button>
                   </div>
@@ -94,22 +91,9 @@ export function Goals({ goals, ai, openId, editId, checking, reload, onSwitch }:
           )
         })}
       </ol>
-      <button className="primary" onClick={() => setView({ name: 'new' })}>Add a goal</button>
+      <button className="primary" onClick={() => onForm('new')}>Add a goal</button>
       </div>
     </>
-  )
-}
-
-/** How far along the goal is, as a line. */
-function Way({ goal }: { goal: Goal }) {
-  const way = progressOf(goal)
-  if (way === undefined) return null
-  const percent = Math.round(Math.min(1, Math.max(0, way)) * 100)
-  return (
-    <div className="way">
-      <div className="line" role="img" aria-label={`${percent}% of the way`}><i className="walked" style={{ width: `${percent}%` }} /><i className="dot" style={{ left: `${percent}%` }} /></div>
-      <p>{goal.target !== null ? `${amount(goal.value ?? goal.start ?? 0, goal.unit)} of ${amount(goal.target, goal.unit)}` : `${percent}% of the pieces done`}</p>
-    </div>
   )
 }
 
@@ -140,6 +124,7 @@ function Ladder({ goal, onTick }: { goal: Goal; onTick: (piece: Piece) => void }
       <dl className="rungs">
         <div><dt>The next step</dt><dd>{stepFor(goal, 'medium')}</dd></div>
         <div><dt>On a low day</dt><dd>{goal.stepLow}</dd></div>
+        {stepFor(goal, 'full') !== stepFor(goal, 'medium') && <div><dt>On a high day</dt><dd>{goal.stepFull}</dd></div>}
         <div><dt>So far</dt><dd>{stepCount(goal.steps)}</dd></div>
       </dl>
     </>

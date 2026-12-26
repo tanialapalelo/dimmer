@@ -1,61 +1,101 @@
-import type { CSSProperties } from 'react'
-import type { Goal } from '../lib/api'
-import { ideaFor, sentenceFor } from '../lib/ideas'
-import { fillBoard } from '../lib/photos'
-import { boardYear } from '../lib/progress'
-import { useWide } from '../lib/wide'
-import { Drawn, Flourish } from './Icons'
+import { useState } from 'react'
+import { stepCount, stepFor, type Goal } from '../lib/api'
+import { useColumns } from '../lib/columns'
+import { colorsOf, ideaFor, sentenceFor } from '../lib/ideas'
+import { move } from '../lib/motion'
+import { picturesOf } from '../lib/photos'
+import { inColumns, pinsFor, type Pin } from '../lib/pins'
+import { boardYear, progressOf } from '../lib/progress'
+import { tinted } from '../lib/tinted'
+import { Drawn, Flourish, Mix } from './Icons'
+import { Photo } from './Photo'
+import { Way } from './Way'
 
-/** Left, top, width, height and turn; true where words go. All in percent of the board. */
-type Place = [x: number, y: number, width: number, height: number, turn: number, dark?: true]
+const sayingOf = (goal: Goal) => goal.line || sentenceFor(goal)
+/** A new arrangement every day, by the person's own calendar. */
+const daySeed = () => { const d = new Date(); return d.getFullYear() * 400 + d.getMonth() * 31 + d.getDate() }
 
-const TALL: Place[] = [
-  [-1, -1, 28, 21, 0, true], [26, -1, 17, 18, 0.5], [42, -1, 40, 17, -0.3], [81, -1, 21, 21, 0, true],
-  [-1, 19, 22, 14, 0.4], [20, 16, 21, 21, -0.3, true], [40, 12, 25, 26, 0.4, true], [64, 15, 38, 20, -0.3, true],
-  [-1, 32, 23, 20, -0.4], [21, 36, 20, 16, 0.4], [40, 37, 24, 16, 0], [62, 33, 19, 20, 0.5], [80, 34, 22, 20, -0.4],
-  [-1, 51, 25, 20, 0.3], [23, 51, 19, 20, -0.4], [40, 52, 24, 20, 0], [62, 52, 20, 16, 0.4], [80, 53, 22, 18, -0.3],
-  [-1, 70, 23, 17, -0.3], [21, 70, 23, 18, 0.4], [42, 71, 20, 17, -0.4], [60, 67, 42, 19, 0.2, true],
-  [-1, 86, 32, 16, 0.2, true], [30, 87, 37, 15, -0.3], [65, 84, 37, 18, 0.3],
-]
-const WIDE: Place[] = [12, 14, 11, 15, 13, 12, 12, 11].flatMap((width, i, all): Place[] => {
-  const x = all.slice(0, i).reduce((sum, w) => sum + w, 0)
-  const heights = [[34, 28, 38], [26, 42, 32], [38, 30, 32], [30, 38, 32], [36, 26, 38], [28, 40, 32], [36, 30, 34], [30, 36, 34]][i]!
-  return heights.map((height, j): Place => {
-    const y = heights.slice(0, j).reduce((sum, h) => sum + h, 0)
-    const turn = [0.3, -0.3, 0.4, 0][(i + j) % 4]!
-    const dark = [2, 3, 8, 9, 14, 15, 19].includes(i * 3 + j)
-    return dark ? [x - 0.5, y - 0.7, width + 1, height + 1.4, turn, true] : [x - 0.5, y - 0.7, width + 1, height + 1.4, turn]
-  })
-})
-const SPOTS = {
-  tall: { places: TALL, goals: [[52, 36], [79, 11], [20, 30], [79, 26], [25, 67], [76, 63]], lines: [[24, 14], [79, 77], [24, 86]] },
-  wide: { places: WIDE, goals: [[19, 13], [71, 15], [31.5, 83], [83, 50], [71, 82], [19, 47]], lines: [[44.5, 15], [58.5, 80], [8, 80]] },
+interface Props {
+  goals: Goal[]
+  lines: string[]
+  opened?: string // a goal whose picture is opened
+  onPin: (goalId: string) => void
+  onGoal: (goalId: string) => void
 }
 
-const spot = ([x, y]: number[]): CSSProperties => ({ left: `${x}%`, top: `${y}%` })
+/** The vision board: pictures, sentences and how far each goal is, in columns to scroll through. */
+export function Board({ goals, lines, opened, onPin, onGoal }: Props) {
+  const count = useColumns()
+  const [seed, setSeed] = useState(daySeed)
+  const [tapped, setTapped] = useState<{ id: string; goalId: string; src?: string }>() // the pin that grows into the opened picture
+  const goal = goals.find((g) => g.id === opened)
+  if (goal) return <Opened goal={goal} pictures={picturesOf([goal]).get(goal.id)!} tapped={tapped?.goalId === goal.id ? tapped : undefined} onGoal={() => onGoal(goal.id)} />
 
-/** The vision board: photos from edge to edge, with every goal's sentence on them. */
-export function Board({ goals, lines, onOpen }: { goals: Goal[]; lines: string[]; onOpen: (id: string) => void }) {
-  const { places, ...spots } = SPOTS[useWide() ? 'wide' : 'tall']
-  const pictures = fillBoard(goals, places.map((p) => p[5] === true))
-  const shown = goals.slice(0, spots.goals.length)
+  const colors = colorsOf(goals)
+  const columns = inColumns(pinsFor(goals, lines.filter(Boolean), seed), count, 0.7)
+  const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, goalId: id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
   return (
-    <section className="collage" aria-label="Vision board">
-      {places.map(([x, y, width, height, turn], i) => (
-        <img key={i} src={pictures[i]} alt="" style={{ left: `${x}%`, top: `${y}%`, width: `${width}%`, height: `${height}%`, rotate: `${turn}deg` }} />
-      ))}
-      <div className="tint" />
-      <h1 className="year pool"><Flourish />{boardYear()}</h1>
-      <ul>
-        {shown.map((g, i) => (
-          <li key={g.id} className="say pool" style={spot(spots.goals[i]!)}>
-            <button onClick={() => onOpen(g.id)} aria-label={`Open ${g.title}`}>{g.line || sentenceFor(g)}<Drawn name={ideaFor(g).icon} /></button>
-          </li>
+    <section className="board" aria-label="Vision board">
+      <div className="columns" data-count={count}>
+        {columns.map((pins, i) => (
+          <div key={i} className="column">
+            {i === 0 && <h1 className="year"><Flourish />{boardYear()}</h1>}
+            <ul>
+              {pins.map((pin) => <PinCard key={pin.id} pin={pin} width={`${Math.ceil(100 / count)}vw`} color={'goal' in pin && pin.goal ? colors.get(pin.goal.id) : undefined} onOpen={(id) => open(pin, id)} />)}
+            </ul>
+          </div>
         ))}
-        {lines.slice(0, spots.lines.length).map((line, i) => (
-          <li key={line + i} className="say pool" style={spot(spots.lines[i]!)}>{line}<Drawn name={i === 1 ? 'star' : 'heart'} /></li>
-        ))}
-      </ul>
+      </div>
+      <button className="mix" onClick={() => move(() => setSeed((old) => old + 7919))}><Mix />Mix it up</button>
     </section>
+  )
+}
+
+function PinCard({ pin, width, color, onOpen }: { pin: Pin; width: string; color?: string; onOpen: (goalId: string) => void }) {
+  const style = { viewTransitionName: `pin-${pin.id}`, ...tinted(color) }
+  if (pin.kind === 'words') return <li className="pin words" style={style}><p>{pin.text}</p><Drawn name="heart" /></li>
+  if (pin.kind === 'way') {
+    const { goal } = pin
+    return (
+      <li className="pin about" style={style}>
+        <button onClick={() => onOpen(goal.id)}>
+          <b>{goal.title}</b>
+          {progressOf(goal) === undefined ? <span>{stepCount(goal.steps)} so far</span> : <Way goal={goal} />}
+          <span>Next: {stepFor(goal, 'medium')}</span>
+        </button>
+      </li>
+    )
+  }
+  const { goal, src } = pin
+  const photo = <Photo src={src} width={width} loading="lazy" style={{ aspectRatio: `1 / ${pin.height}` }} />
+  if (!goal) return <li className="pin" style={style}>{photo}</li>
+  return (
+    <li className="pin" data-say={pin.kind === 'say'} style={style}>
+      <button aria-label={pin.kind === 'say' ? undefined : `${goal.title}, picture`} onClick={() => onOpen(goal.id)}>
+        {photo}
+        {pin.kind === 'say' && <span className="say">{sayingOf(goal)}<Drawn name={ideaFor(goal).icon} /></span>}
+      </button>
+    </li>
+  )
+}
+
+/** One goal's pictures up close, with what to do about it today. */
+function Opened({ goal, pictures, tapped, onGoal }: { goal: Goal; pictures: string[]; tapped?: { id: string; src?: string }; onGoal: () => void }) {
+  const first = tapped?.src ?? pictures[goal.photoVersion ? 1 : 0]!
+  return (
+    <article className="opened">
+      <div className="big" style={{ viewTransitionName: tapped ? `pin-${tapped.id}` : undefined }}>
+        <Photo src={first} width="(min-width: 800px) 50vw, 100vw" />
+        <h1>{sayingOf(goal)}</h1>
+      </div>
+      <div className="stack">
+        <h2>{goal.title}</h2>
+        {goal.why && <p className="why">{goal.why}</p>}
+        <Way goal={goal} />
+        <p>Next: {stepFor(goal, 'medium')}</p>
+        <button className="primary" onClick={onGoal}>Open this goal</button>
+        <div className="more-photos">{pictures.filter((src) => src !== first).map((src) => <Photo key={src} src={src} width="25vw" loading="lazy" />)}</div>
+      </div>
+    </article>
   )
 }

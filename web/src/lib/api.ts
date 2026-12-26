@@ -97,10 +97,18 @@ export interface Review {
 
 export type CheckIn = { goalId: string; value: number } | { goalId: string; feeling: -1 | 0 | 1 }
 
-/** One month of finished steps. */
+/** Weeks in a row in which at least half of the plan was done. */
+export interface Streak {
+  weeks: number
+  kept: boolean // this week
+  toGo: number // steps that still keep this week
+  past: boolean[] // up to seven weeks before this one, oldest first
+}
+
+/** One month or year of finished steps. */
 export interface History {
   steps: { goalId: string; date: string }[] // date like "2027-01-05"
-  earlier: boolean // whether any month before this one has steps
+  earlier: boolean // whether there are steps before it
 }
 
 /** How many goals, from the top, get days in the week. The rest wait. */
@@ -158,6 +166,7 @@ export const api = {
   review: (period: Period, at: string) => call<Review>('GET', `/api/review?period=${period}${at && `&at=${at}`}`),
   setPreferences: (remindAt: string, boardLines: string[]) => call('PUT', '/api/preferences', { remindAt, boardLines }),
   undoDone: (id: string) => call('DELETE', `/api/goals/${id}/done`),
+  streak: () => call<Streak>('GET', '/api/streak'),
   history: (month: string) => call<History>('GET', `/api/steps?month=${month}`),
   subscribe: (subscription: PushSubscriptionJSON) => call('POST', '/api/push-subscriptions', subscription),
   testPush: () => call('POST', '/api/push-test'),
@@ -166,5 +175,8 @@ export const api = {
 export const photoUrl = (goal: Goal) => `/api/goals/${goal.id}/photo?v=${goal.photoVersion}`
 /** On a day with enough energy the next piece comes first, like in the notification. */
 export const stepFor = (goal: Goal, level: Level) => (level !== 'low' && goal.next ? goal.next.title : { low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull }[level])
+/** What a day with much energy adds, so it always asks for more than a normal day. */
+export const extraFor = (goal: Goal, level: Level) =>
+  level !== 'full' || (!goal.next && goal.stepFull !== goal.stepMedium) ? '' : goal.next && goal.stepFull !== goal.stepMedium ? goal.stepFull : 'a little more than usual'
 export const stepCount = (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.')

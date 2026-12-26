@@ -2,17 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, api, type Goal, type Me, type Todo } from './lib/api'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
+import { useView, type Tab } from './lib/view'
 import { Board } from './screens/Board'
 import { GoalForm } from './screens/GoalForm'
 import { Goals } from './screens/Goals'
 import { Join } from './screens/Join'
-import { Gear } from './screens/Icons'
+import { Back, Gear } from './screens/Icons'
 import { Restore } from './screens/Restore'
 import { Review } from './screens/Review'
 import { Settings } from './screens/Settings'
 import { Today } from './screens/Today'
 
-type Tab = 'Today' | 'Goals' | 'Board' | 'Settings'
 const TABS: Tab[] = ['Today', 'Goals', 'Board'] // Settings has a button of its own
 
 type State = { name: 'loading' } | { name: 'out' } | { name: 'unreachable' } | In
@@ -45,8 +45,7 @@ async function readState(): Promise<State> {
 
 export function App() {
   const [state, setState] = useState<State>(firstState)
-  const [tab, setTab] = useState<Tab>('Today')
-  const [goal, setGoal] = useState<{ open?: string; edit?: string; progress?: boolean }>({}) // to start with on Goals
+  const { view, go, back } = useView()
   // Keeps the first form open until its photo is saved too, even if a refresh already sees the goal.
   const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
@@ -100,7 +99,7 @@ export function App() {
     // Coming back to the app, or answering a notification, may have changed the board.
     const refresh = () => { if (document.visibilityState === 'visible') void load() }
     document.addEventListener('visibilitychange', refresh)
-    const hear = (event: MessageEvent) => { if (event.data === 'today') setTab('Today'); refresh() }
+    const hear = (event: MessageEvent) => { if (event.data === 'today') go({ tab: 'Today' }); refresh() }
     navigator.serviceWorker?.addEventListener('message', hear)
     window.addEventListener('online', refresh)
     return () => {
@@ -108,7 +107,7 @@ export function App() {
       navigator.serviceWorker?.removeEventListener('message', hear)
       window.removeEventListener('online', refresh)
     }
-  }, [load, show, token])
+  }, [go, load, show, token])
 
   // An app left open starts the new day by itself.
   useEffect(() => {
@@ -162,26 +161,27 @@ export function App() {
   if (goals.length === 0 || starting) {
     return (
       <main className="page" onSubmit={() => setStarting(true)}>
-        <GoalForm heading="Your first goal" ai={me.ai} onSaved={async () => { await reload(); setStarting(false); setTab('Today') }} />
+        <GoalForm heading="Your first goal" ai={me.ai} onSaved={async () => { await reload(); setStarting(false); go({ tab: 'Today' }) }} />
       </main>
     )
   }
-  const go = (name: Tab, start: typeof goal = {}) => { setGoal(start); setTab(name); window.scrollTo(0, 0) }
-  const switchTo = (to: 'plan' | 'progress') => go('Goals', { progress: to === 'progress' })
+  const { tab } = view
+  const switchTo = (to: 'plan' | 'progress') => go({ tab: 'Goals', progress: to === 'progress' })
   return (
     <>
+      {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
       <main className="page">
-        {tab !== 'Settings' && <button className="gear" aria-label="Settings" onClick={() => go('Settings')}><Gear /></button>}
-        {offline && <p className="offline" role="status">No connection. You can look around, but changes won't be saved.</p>}
+        {tab !== 'Today' && <button className="gear back" aria-label="Back" onClick={() => back()}><Back /></button>}
+        {tab !== 'Settings' && <button className="gear" aria-label="Settings" onClick={() => go({ tab: 'Settings' })}><Gear /></button>}
         {tab === 'Today' && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
-        {tab === 'Board' && <Board goals={goals} lines={me.boardLines} onOpen={(id) => go('Goals', { open: id })} />}
-        {tab === 'Goals' && !goal.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={goal.open} editId={goal.edit} reload={reload} onSwitch={switchTo} />}
-        {tab === 'Goals' && goal.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go('Goals', { edit: id })} />}
+        {tab === 'Board' && <Board goals={goals} lines={me.boardLines} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} />}
+        {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}
+        {tab === 'Goals' && view.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go({ tab: 'Goals', form: id })} />}
         {tab === 'Settings' && <Settings me={me} reload={load} />}
       </main>
       <nav aria-label="Main">
         {TABS.map((name) => (
-          <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => go(name)}>{name}</button>
+          <button key={name} aria-current={tab === name ? 'page' : undefined} onClick={() => go({ tab: name })}>{name}</button>
         ))}
       </nav>
     </>

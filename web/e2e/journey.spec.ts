@@ -33,14 +33,23 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   // The board shows the sentence Dimmer wrote, and every picture on it loads.
   const board = page.getByRole('region', { name: 'Vision board' })
   await expect(board).toContainText('I run far and enjoy it.')
+  await board.locator('img').evaluateAll(async (all) => { for (const img of all) { img.scrollIntoView(); await new Promise((r) => setTimeout(r, 50)) } })
   await expect.poll(() => board.locator('img').evaluateAll((all) => (all as HTMLImageElement[]).filter((img) => !img.naturalWidth).length)).toBe(0)
 
+  // A picture opens, and the browser's own back button closes it again.
+  await board.getByRole('button', { name: 'I run far and enjoy it.' }).click()
+  await expect(page.getByRole('button', { name: 'Open this goal' })).toBeVisible()
+  await page.goBack()
+  await expect(board).toBeVisible()
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.getByRole('list', { name: 'To do today' })).toBeVisible()
+
   // Today asks for the smallest piece, and finishing it ticks it off.
-  await page.getByRole('button', { name: 'Today' }).click()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Run and walk for 20 minutes, Run a 10K' })).toBeVisible()
-  await page.getByRole('switch', { name: /Low energy/ }).click()
+  await page.getByRole('button', { name: 'Low', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Walk for 10 minutes, Run a 10K' })).toBeVisible()
-  await page.getByRole('switch', { name: /Low energy/ }).click()
+  await page.getByRole('button', { name: 'Medium', exact: true }).click()
   // Something of one's own, next to the goal's step.
   await page.getByLabel('Add a to-do').fill('Buy running shoes')
   await page.getByLabel('For which goal?').selectOption({ label: 'For: Run a 10K' })
@@ -49,6 +58,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await expect(page.getByText('1 of 2 done')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Run and walk for 20 minutes, Run a 10K' }).click()
   await expect(page.getByText('Run a 10K, 1 step so far')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Streak' })).toContainText(/This week is safe|week/)
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Run and walk for 20 minutes' })).toBeChecked()
 
@@ -72,8 +82,9 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('250 IDR of 1,000 IDR, +250 IDR this week')
 
   // "Not today" takes the step off today's plan, but not away.
-  await page.getByRole('button', { name: 'Today' }).click()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
   const later = page.getByRole('button', { name: 'Not today: Save money' })
+  await expect(page.getByRole('list', { name: 'To do today' })).toBeVisible()
   if (await later.isVisible()) await later.click() // it may be planned for another day already
   await expect(page.getByRole('button', { name: 'Do something extra' })).toBeVisible()
 

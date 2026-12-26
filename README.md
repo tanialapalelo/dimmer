@@ -3,13 +3,18 @@
 A vision board that sends you one small step a day, sized to your energy.
 
 - **Today**: a list to tick off. It holds one step for each goal planned today
-  and the to-dos you add yourself. "Low energy today" makes every step smaller.
+  and the to-dos you add yourself. Your energy decides its size: Low is the
+  smallest step, Medium the planned one, High adds a little more.
+- **Streak**: counted in weeks. Half of a week's plan keeps it, low steps
+  included, and one quiet week is forgiven. A whole year of steps, day by day,
+  stands under "Am I closer?".
 - **Goals**: a big goal broken down to the smallest piece. A number is split
   into quarters, months and weeks. The next open piece becomes today's step.
   "Am I closer?" shows per week, month, quarter or year whether each goal came
   closer, stood still or moved away, and whether the important ones came first.
-- **Board**: photos from edge to edge with a sentence for every goal. Dimmer
-  picks photos that fit; your own are toned to match.
+- **Board**: pictures, sentences and progress in columns to scroll through,
+  arranged anew every day or when you mix it up. Tap one to open its goal.
+  Dimmer picks photos that fit; your own are toned to match.
 
 A new goal needs three answers: what, by when and how often. With an Anthropic
 API key, "Plan it with AI" breaks it into pieces that you check before saving.

@@ -261,11 +261,14 @@ func (s *Service) TickPiece(ctx context.Context, userID, pieceID string, done bo
 				AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id)`, pieceID, today); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, "DELETE FROM done_steps WHERE piece_id::text = $1 AND local_date = $2", pieceID, today); err != nil {
+			gone, err := tx.Exec(ctx, "DELETE FROM done_steps WHERE piece_id::text = $1 AND local_date = $2", pieceID, today)
+			if err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, "UPDATE pieces SET done_on = NULL WHERE id::text = $1", pieceID)
-			return err
+			if _, err := tx.Exec(ctx, "UPDATE pieces SET done_on = NULL WHERE id::text = $1", pieceID); err != nil || gone.RowsAffected() == 0 {
+				return err
+			}
+			return keepWeek(ctx, tx, goalID, today, true)
 		}
 		if err := Finish(ctx, tx, goalID, today, "medium", pieceID); err != nil {
 			return err

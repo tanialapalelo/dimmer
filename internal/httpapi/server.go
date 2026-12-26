@@ -100,6 +100,7 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("GET /api/review", d.review)
 	private.HandleFunc("PUT /api/preferences", d.setPreferences)
 	private.HandleFunc("GET /api/steps", d.history)
+	private.HandleFunc("GET /api/streak", d.streak)
 	private.HandleFunc("POST /api/push-subscriptions", d.saveSubscription)
 	private.HandleFunc("POST /api/push-test", d.pushTest)
 	private.HandleFunc("POST /api/reminders/{id}/answer", d.answer)

@@ -277,7 +277,7 @@ func TestHistoryIsOneMonthOfOnesOwnSteps(t *testing.T) {
 	if got, err := s.History(ctx, other, "2026-12"); err != nil || got.Steps == nil || len(got.Steps) != 0 || got.Earlier {
 		t.Errorf("other: got %+v, err %v, want an empty list", got, err)
 	}
-	for _, bad := range []string{"", "2027", "2027-13", "2027-1", "2027-01-05", "x\x00"} {
+	for _, bad := range []string{"", "2027-13", "2027-1", "2027-01-05", "x\x00"} {
 		var invalid *goals.InvalidError
 		if _, err := s.History(ctx, u, bad); !errors.As(err, &invalid) || invalid.Field != "month" {
 			t.Errorf("%q: got %v, want an invalid month", bad, err)

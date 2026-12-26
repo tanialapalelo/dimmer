@@ -1,0 +1,48 @@
+import { useCallback, useEffect, useState } from 'react'
+import { move } from './motion'
+
+export type Tab = 'Today' | 'Goals' | 'Board' | 'Settings'
+
+/** What is on screen. Each one is a step in the browser's history, so the phone's back button works. */
+export interface View {
+  tab: Tab
+  open?: string // Goals: a goal to show; Board: the picture that is opened
+  form?: string // Goals: the goal to change, or "new"
+  progress?: boolean // Goals: am I closer?
+}
+
+const HOME: View = { tab: 'Today' }
+
+interface Entry { view?: View; depth?: number }
+const entry = () => (window.history.state ?? {}) as Entry
+const same = (a: View, b: View) => a.tab === b.tab && a.open === b.open && a.form === b.form && !a.progress === !b.progress
+
+export function useView() {
+  const [view, setView] = useState<View>(HOME)
+
+  useEffect(() => {
+    window.history.replaceState({ view: HOME, depth: 0 }, '') // a fresh start is always Today
+    const back = (event: PopStateEvent) => setView((event.state as Entry | null)?.view ?? HOME)
+    window.addEventListener('popstate', back)
+    return () => window.removeEventListener('popstate', back)
+  }, [])
+
+  const go = useCallback((next: View) => {
+    const now = entry()
+    if (same(now.view ?? HOME, next)) return window.scrollTo({ top: 0, behavior: 'smooth' })
+    window.history.pushState({ view: next, depth: (now.depth ?? 0) + 1 }, '')
+    const change = () => { setView(next); window.scrollTo(0, 0) }
+    // Only a picture grows into its page: the browser ignores taps on what is moving, and the menu has to answer at once.
+    // It starts a moment later, and by then someone may have gone elsewhere.
+    if (next.tab === 'Board' && next.open) move(() => { if (same(entry().view ?? HOME, next)) change() })
+    else change()
+  }, [])
+  /** Goes back. With from it only leaves that view, so a slow answer never undoes where someone went meanwhile. */
+  const back = useCallback((from?: View) => {
+    if (from && !same(entry().view ?? HOME, from)) return
+    if (entry().depth) return window.history.back()
+    window.history.replaceState({ view: HOME, depth: 0 }, '')
+    setView(HOME)
+  }, [])
+  return { view, go, back }
+}

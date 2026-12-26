@@ -22,6 +22,8 @@ beforeEach(() => {
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
 })
 
+const energy = (name: 'Low' | 'Medium' | 'High') => screen.getByRole('button', { name })
+const back = async () => { window.history.back(); await new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true })) }
 const tick = (title: string) => screen.getByRole('checkbox', { name: new RegExp(`, ${title}$`) })
 
 async function fillGoal() {
@@ -254,9 +256,9 @@ describe('today', () => {
     })
     render(<App />)
     expect(await screen.findByText('Job medium')).toBeVisible()
-    await user.click(screen.getByRole('switch', { name: /^Low energy/ }))
+    await user.click(energy('Low'))
     expect(screen.getByText('Job low')).toBeVisible()
-    expect(screen.getByRole('switch', { name: /^Low energy/ })).toBeChecked()
+    expect(energy('Low')).toHaveAttribute('aria-pressed', 'true')
     await user.click(tick('Job'))
     expect(await screen.findByText(/, 5 steps so far$/)).toBeVisible()
     expect(tick('Job')).toHaveAttribute('aria-checked', 'true')
@@ -333,14 +335,59 @@ describe('today', () => {
   it('remembers a low day until midnight', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A')] } })
     const first = render(<App />)
-    await user.click(await screen.findByRole('switch', { name: /^Low energy/ }))
+    await user.click(await screen.findByRole('button', { name: 'Low' }))
     first.unmount()
     render(<App />)
     expect(await screen.findByText('A low')).toBeVisible()
-    localStorage.setItem('dimmer-low', '2020-01-01')
+    localStorage.setItem('dimmer-energy', '2020-01-01|low')
     cleanup()
     render(<App />)
     expect(await screen.findByText('A medium')).toBeVisible()
+  })
+
+  it('always asks for more on a high day', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A'), goal('b', 'B', { stepFull: 'B medium' })] } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'High' }))
+    expect(screen.getByText('A full')).toBeVisible()
+    expect(screen.getByText('B medium')).toBeVisible()
+    expect(screen.getAllByText(/^Then/).map((e) => e.textContent)).toEqual(['Then: a little more than usual'])
+  })
+
+  it('counts weeks in a row, and says what still keeps this one', async () => {
+    let streak = { weeks: 6, kept: false, toGo: 1, past: [true, false, true] }
+    let done = false
+    fakeServer({
+      'GET /api/me': me, 'GET /api/streak': () => ({ body: streak }), 'GET /api/goals': () => ({ body: [goal('a', 'A', { doneToday: done })] }),
+      'POST /api/goals/a/done': () => { done = true; streak = { ...streak, weeks: 7, kept: true, toGo: 0 }; return {} },
+    })
+    render(<App />)
+    const box = within(await screen.findByRole('region', { name: 'Streak' }))
+    expect(await box.findByText('6 weeks in a row')).toBeVisible()
+    expect(box.getByText('1 more step keeps this week.')).toBeVisible()
+    expect(box.getByRole('img', { name: '2 of the 3 weeks before this one were kept' })).toBeVisible()
+    await user.click(tick('A'))
+    expect(await box.findByText('7 weeks in a row')).toBeVisible()
+    expect(box.getByText('This week is safe.')).toBeVisible()
+    expect(box.getByText(/: 1 step$/)).toBeInTheDocument()
+  })
+
+  it('never calls a streak it could not load a first week', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { status: 500, body: { message: 'x' } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Your streak' })).toBeVisible()
+  })
+
+  it('starts again without calling it the first week', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 0, kept: false, toGo: 1, past: [true, false, false] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'A new start' })).toBeVisible()
+  })
+
+  it('does not ask for more steps than the week has room for', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 2, kept: false, toGo: 9, past: [true, true] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    render(<App />)
+    expect(await screen.findByText(/This one can be a quiet week/)).toBeVisible()
   })
 
   it('offers the next piece, and finishes it with the step', async () => {
@@ -348,9 +395,14 @@ describe('today', () => {
     const calls = fakeServer({ 'GET /api/me': me, 'POST /api/goals/a/done': {}, 'GET /api/goals': { body: [goal('a', 'A', { next, pieces: [next] })] } })
     render(<App />)
     expect(await screen.findByText('Run 2 km')).toBeVisible()
-    await user.click(screen.getByRole('switch', { name: /^Low energy/ }))
+    await user.click(energy('Low'))
     expect(screen.getByText('A low')).toBeVisible()
-    await user.click(screen.getByRole('switch', { name: /^Low energy/ }))
+    await user.click(energy('High')) // the same piece, and more
+    expect(screen.getByText('Run 2 km')).toBeVisible()
+    expect(screen.getByText('Then: A full')).toBeVisible()
+    expect(screen.getByRole('checkbox', { name: 'Run 2 km, A. Then: A full' })).toBeVisible()
+    await user.click(energy('Medium'))
+    expect(screen.queryByText(/^Then/)).toBeNull()
     await user.click(tick('A'))
     expect(calls).toContainEqual({ route: 'POST /api/goals/a/done', body: { level: 'medium', pieceId: 'p1' } })
   })
@@ -389,6 +441,7 @@ describe('today', () => {
     let finish: () => void = () => {}
     const list = [goal('a', 'A', { doneToday: true }), goal('b', 'B', { doneToday: true })]
     vi.stubGlobal('fetch', (path: string, init: RequestInit) => {
+      if (path === '/api/streak') return Promise.reject(new TypeError('offline'))
       if (init.method !== 'POST') return Promise.resolve(new Response(JSON.stringify(list)))
       return path.includes('/a/') ? new Promise((resolve) => { finish = () => resolve(new Response(null, { status: 204 })) }) : Promise.resolve(new Response(null, { status: 204 }))
     })
@@ -430,7 +483,7 @@ describe('today', () => {
     expect(await screen.findByText(/No connection/)).toBeVisible()
     expect(tick('A')).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(calls).toHaveLength(3)
+    expect(calls.map((c) => c.route)).toEqual(['GET /api/me', 'GET /api/goals', 'GET /api/todos', 'GET /api/streak'])
   })
 
   it('never lets a slow older answer undo a newer one', async () => {
@@ -438,7 +491,7 @@ describe('today', () => {
     render(<App />)
     await screen.findByText('A medium')
     const answers: ((goals: unknown) => void)[] = []
-    vi.stubGlobal('fetch', (path: string, init: RequestInit) => (path === '/api/todos' ? Promise.resolve(new Response('[]')) : init.method === 'POST'
+    vi.stubGlobal('fetch', (path: string, init: RequestInit) => (path === '/api/streak' ? Promise.reject(new TypeError('offline')) : path === '/api/todos' ? Promise.resolve(new Response('[]')) : init.method === 'POST'
       ? Promise.resolve(new Response(null, { status: 204 }))
       : new Promise((resolve) => { answers.push((goals) => resolve(new Response(JSON.stringify(goals)))) })))
     await user.click(tick('A'))
@@ -478,10 +531,25 @@ describe('board and goals', () => {
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Board' }))
     const board = screen.getByRole('region', { name: 'Vision board' })
-    expect(within(board).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['A line', 'B line', 'C line', 'D line', 'E', 'Small steps count.'])
+    for (const words of ['A line', 'B line', 'C line', 'D line', 'E', 'Small steps count.']) expect(within(board).getAllByText(words)[0]).toBeVisible()
     expect(board.querySelectorAll('img[src^="/api/goals/"]')).toHaveLength(3) // one's own photos are on it
-    await user.click(within(board).getByRole('button', { name: 'Open C' }))
+    const order = () => within(board).getAllByRole('listitem').map((li) => li.textContent)
+    const before = order()
+    await user.click(within(board).getByRole('button', { name: 'Mix it up' }))
+    expect(order()).not.toEqual(before)
+    expect([...order()].sort()).toEqual([...before].sort())
+
+    await user.click(within(board).getByRole('button', { name: 'C line' }))
+    expect(screen.getByRole('heading', { name: 'C line' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Open this goal' }))
     expect(screen.getByRole('button', { name: /^C/ })).toHaveAttribute('aria-expanded', 'true')
+    await back() // the phone's own button
+    expect(await screen.findByRole('heading', { name: 'C line' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('list', { name: 'To do today' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
   })
 
   it('shows the breakdown and ticks a piece', async () => {
@@ -576,6 +644,41 @@ describe('review', () => {
     await screen.findByText('Nothing to compare yet')
     await user.click(screen.getByRole('button', { name: 'Next week' }))
     expect(await screen.findByRole('button', { name: 'Check in' })).toBeVisible()
+  })
+
+  it('colors the days of the year', async () => {
+    await openReview({ 'GET /api/steps?month=2020': { body: { steps: [['a', '2020-01-04'], ['b', '2020-01-04'], ['b', '2020-01-05'], ['gone', '2020-01-06']].map(([goalId, date]) => ({ goalId, date })), earlier: false } } })
+    const year = within(screen.getByRole('region', { name: 'The days of 2020' }))
+    expect(await year.findByText('2 days with a step')).toBeVisible()
+    expect(year.getAllByRole('img')).toHaveLength(12)
+    expect(year.getAllByRole('img')[0]!.getAttribute('aria-label')).toMatch(/4.*: Save, .*5.*: /)
+    expect(year.getByText('More than one')).toBeVisible()
+  })
+
+  it('shows the year that has the steps in the week around New Year', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 12) })
+    try {
+      await openReview({ 'GET /api/review?period=week': { body: { ...week, from: '2026-12-28', to: '2027-01-03' } } })
+      expect(screen.getByRole('region', { name: 'The days of 2026' })).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stays where someone went while a goal was being saved', async () => {
+    let finish: () => void = () => {}
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: goals } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Add a goal' }))
+    await user.type(screen.getByLabelText('What do you want?'), 'Run')
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => (init.method === 'GET' ? Promise.resolve(new Response(JSON.stringify(goals)))
+      : init.method === 'POST' ? new Promise((resolve) => { finish = () => resolve(new Response(JSON.stringify(goals[0]), { status: 201 })) }) : Promise.resolve(new Response(null, { status: 204 }))))
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    await user.click(screen.getByRole('button', { name: 'Goals' }))
+    finish()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(screen.getByRole('button', { name: 'Add a goal' })).toBeVisible()
   })
 
   it('checks in with a number and a feeling, and skips what is left empty', async () => {
@@ -800,10 +903,10 @@ describe('without a connection', () => {
       await screen.findByText(/, 3 steps so far$/)
       expect(screen.getByRole('heading', { name: 'Tuesday' })).toBeVisible()
       done = false
-      await user.click(screen.getByRole('switch', { name: /^Low energy/ }))
+      await user.click(energy('Low'))
       await vi.advanceTimersByTimeAsync(40_000)
       expect(await screen.findByRole('heading', { name: 'Wednesday' })).toBeVisible()
-      expect(screen.getByRole('switch', { name: /^Low energy/ })).not.toBeChecked() // a low day ends too
+      expect(energy('Medium')).toHaveAttribute('aria-pressed', 'true') // a low day ends too
       expect(screen.getByText('Job medium')).toBeVisible()
     } finally {
       vi.useRealTimers()

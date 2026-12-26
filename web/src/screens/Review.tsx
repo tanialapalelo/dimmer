@@ -7,6 +7,8 @@ import { pictureOf, picturesOf } from '../lib/photos'
 import { amount, asksCheckIn, checkInDue, readNumber, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
+import { Photo } from './Photo'
+import { Year } from './Year'
 import { Switch } from './Switch'
 import { Back, Forward } from './Icons'
 
@@ -16,6 +18,12 @@ const VERDICTS = { closer: 'Closer', still: 'Standing still', further: 'Further 
 function nextTo(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number)
   return dateOf(new Date(y!, m! - 1, d! + days))
+}
+
+/** The week around New Year ends in a year that has no steps yet. */
+function yearOf(to?: string): string {
+  const today = dateOf(new Date())
+  return (to && to < today ? to : today).slice(0, 4)
 }
 
 /** Looks back: is each goal closer or further, and did the important ones come first? */
@@ -83,7 +91,9 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
           })}
         </ol>
       )}
-      {period === 'month' && <Calendar goals={goals} month={data?.from.slice(0, 7)} />}
+      {period === 'month'
+        ? <Calendar goals={goals} month={data?.from.slice(0, 7)} />
+        : <Year goals={goals} year={yearOf(data?.to)} />}
     </div>
     </>
   )
@@ -107,7 +117,7 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
   facts.push(r.planned ? `${r.done} of ${r.planned} ${r.planned === 1 ? 'step' : 'steps'}` : `${stepCount(r.done)}, waiting for a place in your first three`)
   return (
     <li data-verdict={r.verdict} style={tinted(color)}>
-      <img src={picture} alt="" />
+      <Photo src={picture} width="34vw" />
       <div>
         <h2>{goal.title}</h2>
         <p className="verdict">{VERDICTS[r.verdict]}</p>
