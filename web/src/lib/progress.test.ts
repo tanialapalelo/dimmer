@@ -41,7 +41,7 @@ describe('breaking a goal down', () => {
   it('reads and writes the outline', () => {
     const text = 'Learn\n- One\n- Two\nRace'
     expect(readOutline('\n- Learn\n  - One\n* Two\n\n -  \nRace ')).toEqual([{ title: 'Learn', pieces: ['One', 'Two'] }, { title: 'Race', pieces: [] }])
-    expect(writeOutline([piece('Learn', false, [piece('One'), piece('Two')]), piece('Race')])).toBe(text)
+    expect(writeOutline([{ title: 'Learn', pieces: ['One', 'Two'] }, { title: 'Race', pieces: [] }])).toBe(text)
   })
 
   it('asks for a check-in after a week, but not about pieces', () => {
@@ -58,7 +58,7 @@ describe('breaking a goal down', () => {
 
 describe('pictures', () => {
   it('fit the words of a goal, in English and Indonesian', () => {
-    const first = (title: string) => ideaFor(title).photos[0]
+    const first = (title: string) => ideaFor({ title }).photos[0]
     expect(['Save 10 million', 'Nabung', 'Run 10K', 'Baca 12 buku', 'Liburan ke Jepang', 'Belajar coding', 'Eat healthy'].map(first)).toEqual(['bw', 'bw', 'sun', 'page', 'wing', 'latte', 'salad'])
     expect(first('Brunch more')).toBe(first('Something else')) // no "run" inside "brunch"
   })

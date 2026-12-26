@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tanialapalelo/dimmer/internal/database"
 	"github.com/tanialapalelo/dimmer/internal/goals"
@@ -17,6 +18,7 @@ import (
 // book is one person's goals with a clock that can be set.
 type book struct {
 	t   *testing.T
+	db  *pgxpool.Pool
 	s   *goals.Service
 	u   string
 	now time.Time
@@ -25,11 +27,15 @@ type book struct {
 func newBook(t *testing.T) *book {
 	b := &book{t: t}
 	pool := testdb.New(t)
+	b.db = pool
 	b.s = goals.New(pool, func() time.Time { return b.now })
 	b.u = user(t, pool, "UTC")
 	b.on(1, 1)
 	return b
 }
+
+// stranger is someone else in the same database.
+func (b *book) stranger() string { return user(b.t, b.db, "UTC") }
 
 func (b *book) on(month time.Month, day int) {
 	b.now = time.Date(2027, month, day, 9, 0, 0, 0, time.UTC)

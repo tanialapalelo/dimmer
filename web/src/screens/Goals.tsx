@@ -1,23 +1,28 @@
 import { useEffect, useState } from 'react'
 import { ACTIVE, api, messageOf, stepCount, stepFor, type Goal, type Piece } from '../lib/api'
+import { colorsOf } from '../lib/ideas'
 import { picturesOf } from '../lib/photos'
 import { amount, dueDates, longDate, progressOf, rungs, shortDate } from '../lib/progress'
-import { Check } from './Icons'
+import { tinted } from '../lib/tinted'
+import { Check, Down } from './Icons'
 import { Banner } from './Banner'
+import { Switch } from './Switch'
 import { GoalForm } from './GoalForm'
 
 type View = { name: 'list' | 'new' } | { name: 'edit'; goal: Goal }
 
 interface Props {
   goals: Goal[]
+  ai: boolean
   openId?: string // a goal to show right away, tapped on the board
   editId?: string // a goal to change right away, from the review
   checking: boolean // the goals may have changed since they were saved here
   reload: () => Promise<void>
+  onSwitch: (to: 'plan' | 'progress') => void
 }
 
 /** Every goal in order of priority, from the big aim down to today's step. */
-export function Goals({ goals, openId, editId, checking, reload }: Props) {
+export function Goals({ goals, ai, openId, editId, checking, reload, onSwitch }: Props) {
   const editing = goals.find((g) => g.id === editId)
   const [view, setView] = useState<View>(editing ? { name: 'edit', goal: editing } : { name: 'list' })
   const [open, setOpen] = useState(openId ?? goals[0]?.id)
@@ -29,10 +34,8 @@ export function Goals({ goals, openId, editId, checking, reload }: Props) {
   if (view.name !== 'list') {
     const back = () => setView({ name: 'list' })
     return (
-      <div className="narrow">
-        <GoalForm heading={view.name === 'new' ? 'New goal' : 'Edit goal'} goal={view.name === 'edit' ? view.goal : undefined}
+        <GoalForm ai={ai} heading={view.name === 'new' ? 'New goal' : 'Edit goal'} goal={view.name === 'edit' ? view.goal : undefined}
           onCancel={back} onSaved={async () => { await reload(); back() }} />
-      </div>
     )
   }
 
@@ -56,24 +59,28 @@ export function Goals({ goals, openId, editId, checking, reload }: Props) {
   }
 
   const pictures = picturesOf(goals)
+  const colors = colorsOf(goals)
   return (
     <>
       <Banner of="goals"><h1>Goals</h1></Banner>
       <div className="goals">
+      <Switch on="plan" onChange={onSwitch} />
       <p className="soft">In order of priority. The first three get days in your week; the rest wait their turn.</p>
       {error && <p role="alert">{error}</p>}
       <ol aria-label="Goals">
         {goals.map((g, i) => {
           const shown = open === g.id
           return (
-            <li key={g.id} id={`goal-${g.id}`} className="goal">
+            <li key={g.id} id={`goal-${g.id}`} className="goal" style={tinted(colors.get(g.id))}>
               <button className="strip" aria-expanded={shown} onClick={() => setOpen(shown ? undefined : g.id)}>
                 {pictures.get(g.id)!.slice(0, 4).map((src, j) => <img key={j} src={src} alt="" />)}
                 <span className="tint" />
                 <span className="pool"><b>{g.title}</b><span>{i < ACTIVE ? `${g.perWeek} times a week` : 'waiting'}</span></span>
+                <i className="open"><Down /></i>
               </button>
               {shown && (
                 <div className="inside">
+                  <img className="behind" src={pictures.get(g.id)![0]} alt="" />
                   {(g.why || progressOf(g) !== undefined) && <div>{g.why && <p className="why">{g.why}</p>}<Way goal={g} /></div>}
                   <Ladder goal={g} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} />
                   <div className="row">

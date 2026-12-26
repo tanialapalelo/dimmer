@@ -4,6 +4,8 @@ import type { Idea } from '../lib/ideas'
 const Icon = ({ children }: { children: ReactNode }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{children}</svg>
 
 export const Check = () => <Icon><path d="M5 12.5l4.5 4.5L19 7.5" /></Icon>
+export const Gear = () => <Icon><path d="M4 7h9m5 0h2M4 17h2m5 0h9M15.5 4.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5zm-7 10a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z" /></Icon>
+export const Down = () => <Icon><path d="M6 9.5l6 6 6-6" /></Icon>
 export const Back = () => <Icon><path d="M15 5l-7 7 7 7" /></Icon>
 export const Forward = () => <Icon><path d="M9 5l7 7-7 7" /></Icon>
 
@@ -21,11 +23,4 @@ export const Drawn = ({ name }: { name: Idea['icon'] }) => <svg className="pen" 
 
 export const Flourish = () => (
   <svg className="pen flourish" viewBox="0 0 170 22" aria-hidden="true"><path d="M4 11h66M100 11h66M85 1c1 8 2 9 10 10-8 1-9 2-10 10-1-8-2-9-10-10 8-1 9-2 10-10z" /></svg>
-)
-
-/** The pencil circle around a finished step. */
-export const Ring = () => (
-  <svg className="pen ring" viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true">
-    <path pathLength="1" vectorEffect="non-scaling-stroke" d="M150 8C95-3 8 6 6 40c-2 32 70 38 122 33 45-4 72-20 66-42C188 8 120 2 62 10" />
-  </svg>
 )

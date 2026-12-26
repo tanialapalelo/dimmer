@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -9,6 +11,7 @@ import (
 
 	"github.com/tanialapalelo/dimmer/internal/account"
 	"github.com/tanialapalelo/dimmer/internal/goals"
+	"github.com/tanialapalelo/dimmer/internal/planner"
 	"github.com/tanialapalelo/dimmer/internal/push"
 )
 
@@ -68,7 +71,7 @@ func (d Deps) signOutOthers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines})
+	writeJSON(w, http.StatusOK, map[string]any{"timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil})
 }
 
 func (d Deps) setPreferences(w http.ResponseWriter, r *http.Request) {
@@ -187,6 +190,64 @@ func (d Deps) setPieces(w http.ResponseWriter, r *http.Request) {
 
 func (d Deps) tickPiece(w http.ResponseWriter, r *http.Request) {
 	d.done(w, r, d.Goals.TickPiece(r.Context(), user(r).ID, pathID(r), r.Method == http.MethodPost))
+}
+
+// plan asks AI for a suggestion. It saves nothing.
+func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
+	if d.Planner == nil {
+		writeError(w, http.StatusNotFound, "no_ai", "Planning with AI isn't set up here.")
+		return
+	}
+	var in planner.Request
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	if !d.planLimit.Allow(user(r).ID, time.Now()) || !d.allPlansLimit.Allow("all", time.Now()) {
+		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough plans for now. Try again later, or write it yourself.")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 50*time.Second) // the server stops answering after 60
+	defer cancel()
+	p, err := d.Planner.Plan(ctx, in)
+	if errors.Is(err, planner.ErrFailed) {
+		if r.Context().Err() == nil {
+			d.Logger.Error("plan", "err", err)
+		}
+		writeError(w, http.StatusBadGateway, "no_plan", "The plan couldn't be made right now. Try again, or write it yourself.")
+		return
+	}
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (d Deps) listTodos(w http.ResponseWriter, r *http.Request) {
+	list, err := d.Goals.Todos(r.Context(), user(r).ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, append([]goals.Todo{}, list...)) // [] instead of null
+}
+
+func (d Deps) addTodo(w http.ResponseWriter, r *http.Request) {
+	var in goals.Todo
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.AddTodo(r.Context(), user(r).ID, in))
+}
+
+func (d Deps) deleteTodo(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Goals.DeleteTodo(r.Context(), user(r).ID, pathID(r)))
+}
+
+func (d Deps) tickTodo(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Goals.TickTodo(r.Context(), user(r).ID, pathID(r), r.Method == http.MethodPost))
 }
 
 func (d Deps) checkIn(w http.ResponseWriter, r *http.Request) {

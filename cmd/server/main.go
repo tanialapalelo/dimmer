@@ -26,6 +26,7 @@ import (
 	"github.com/tanialapalelo/dimmer/internal/database"
 	"github.com/tanialapalelo/dimmer/internal/goals"
 	"github.com/tanialapalelo/dimmer/internal/httpapi"
+	"github.com/tanialapalelo/dimmer/internal/planner"
 	"github.com/tanialapalelo/dimmer/internal/push"
 	"github.com/tanialapalelo/dimmer/internal/reminder"
 	"github.com/tanialapalelo/dimmer/web"
@@ -88,11 +89,16 @@ func run(logger *slog.Logger) error {
 	})
 	reminders := reminder.New(pool, goalService, sender, time.Now)
 
+	var plans httpapi.Planner
+	if cfg.AnthropicKey != "" {
+		plans = planner.New(cfg.AnthropicKey, time.Now)
+	}
+
 	srv := &http.Server{
 		Addr: cfg.Addr,
 		Handler: httpapi.New(httpapi.Deps{
 			DB: pool, Accounts: account.New(pool, cfg.InviteCode, time.Now), Goals: goalService,
-			Subscriptions: push.NewStore(pool), Reminders: reminders, PushKey: cfg.VAPIDPublicKey,
+			Subscriptions: push.NewStore(pool), Reminders: reminders, Planner: plans, PushKey: cfg.VAPIDPublicKey,
 			Static: web.Dist(), Logger: logger, Version: version, TrustProxy: cfg.TrustProxy,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,

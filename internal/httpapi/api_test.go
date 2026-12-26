@@ -18,6 +18,7 @@ import (
 	"github.com/tanialapalelo/dimmer/internal/account"
 	"github.com/tanialapalelo/dimmer/internal/goals"
 	"github.com/tanialapalelo/dimmer/internal/httpapi"
+	"github.com/tanialapalelo/dimmer/internal/planner"
 	"github.com/tanialapalelo/dimmer/internal/push"
 	"github.com/tanialapalelo/dimmer/internal/reminder"
 	"github.com/tanialapalelo/dimmer/internal/testdb"
@@ -29,13 +30,27 @@ type noPush struct{}
 
 func (noPush) Send(context.Context, push.Subscription, push.Message) error { return nil }
 
+type fakePlanner struct{}
+
+func (fakePlanner) Plan(_ context.Context, in planner.Request) (planner.Plan, error) {
+	if in.Title == "fail" {
+		return planner.Plan{}, planner.ErrFailed
+	}
+	return planner.Plan{StepLow: "Low: " + in.Title}, nil
+}
+
 func newServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	return newServerWith(t, fakePlanner{})
+}
+
+func newServerWith(t *testing.T, plans httpapi.Planner) *httptest.Server {
 	t.Helper()
 	pool := testdb.New(t)
 	g := goals.New(pool, time.Now)
 	srv := httptest.NewServer(httpapi.New(httpapi.Deps{
 		DB: pool, Accounts: account.New(pool, code, time.Now), Goals: g, Subscriptions: push.NewStore(pool),
-		Reminders: reminder.New(pool, g, noPush{}, time.Now), PushKey: "public-key",
+		Reminders: reminder.New(pool, g, noPush{}, time.Now), PushKey: "public-key", Planner: plans,
 		Static: fstest.MapFS{"index.html": {Data: []byte("<title>Dimmer</title>")}},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}))
@@ -133,7 +148,7 @@ func TestEveryRouteNeedsASession(t *testing.T) {
 	for _, route := range []string{
 		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
 		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps",
-		"POST /api/goals/x/not-today", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "GET /api/review", "PUT /api/preferences",
+		"POST /api/goals/x/not-today", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -205,6 +220,61 @@ func TestGoalJourney(t *testing.T) {
 	c.want(204, "PUT", "/api/goals/order", map[string]any{"ids": []string{id}})
 	c.want(400, "PUT", "/api/goals/order", map[string]any{"ids": []string{}})
 	c.want(204, "DELETE", "/api/goals/"+id, nil)
+}
+
+func TestPlan(t *testing.T) {
+	srv := newServer(t)
+	c, _ := join(t, srv)
+	if got := string(c.want(200, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})); !strings.Contains(got, "Low: Run") {
+		t.Fatalf("got %s", got)
+	}
+	c.want(502, "POST", "/api/plan", map[string]any{"title": "fail", "perWeek": 3})
+	for range 8 {
+		c.want(200, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+	}
+	c.want(429, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+	other, _ := join(t, srv)
+	other.want(200, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+
+	// Everyone together: 60 a day.
+	for range 5 {
+		more, _ := join(t, srv)
+		for range 10 {
+			resp, _ := more.do("POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+			if resp.StatusCode != 200 && resp.StatusCode != 429 {
+				t.Fatalf("got %d", resp.StatusCode)
+			}
+		}
+	}
+	late, _ := join(t, srv)
+	late.want(429, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+
+	without, _ := join(t, newServerWith(t, nil))
+	without.want(404, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+	if got := string(without.want(200, "GET", "/api/me", nil)); !strings.Contains(got, `"ai":false`) {
+		t.Fatalf("got %s", got)
+	}
+}
+
+func TestTodoJourney(t *testing.T) {
+	srv := newServer(t)
+	c, _ := join(t, srv)
+	stranger, _ := join(t, srv)
+	const id = "22222222-2222-4222-8222-222222222222"
+	if got := string(c.want(200, "GET", "/api/todos", nil)); strings.TrimSpace(got) != "[]" {
+		t.Fatalf("got %s", got)
+	}
+	c.want(400, "POST", "/api/todos", map[string]any{"id": id, "title": ""})
+	c.want(204, "POST", "/api/todos", map[string]any{"id": id, "title": "Buy shoes", "goalId": addGoal(c)})
+	stranger.want(404, "POST", "/api/todos/"+id+"/done", nil)
+	c.want(204, "POST", "/api/todos/"+id+"/done", nil)
+	var list []goals.Todo
+	if err := json.Unmarshal(c.want(200, "GET", "/api/todos", nil), &list); err != nil || len(list) != 1 || !list[0].Done {
+		t.Fatalf("got %+v, err %v", list, err)
+	}
+	c.want(204, "DELETE", "/api/todos/"+id+"/done", nil)
+	c.want(204, "DELETE", "/api/todos/"+id, nil)
+	c.want(404, "DELETE", "/api/todos/"+id, nil)
 }
 
 func TestInvalidGoalNamesTheField(t *testing.T) {
