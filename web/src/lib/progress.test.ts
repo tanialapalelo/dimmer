@@ -2,7 +2,8 @@ import { goal } from '../test/server'
 import { ideaFor } from './ideas'
 import { readOutline, writeOutline } from './outline'
 import { matchBoard } from './photo'
-import { fillBoard, picturesOf, ready } from './photos'
+import { picturesOf } from './photos'
+import { inColumns, pinsFor } from './pins'
 import { boardYear, checkInDue, dueDates, progressOf, readNumber, rungs, written } from './progress'
 
 const piece = (title: string, done = false, pieces: ReturnType<typeof goal>['pieces'] = []) => ({ id: title, title, done, pieces })
@@ -69,14 +70,29 @@ describe('pictures', () => {
     expect(pictures.get('b')).toContain('/api/goals/b/photo?v=3')
   })
 
-  it('fill the board without gaps, and never put her own photo under words', () => {
-    const dark = Array.from({ length: 25 }, (_, i) => i % 4 === 0)
-    const all = fillBoard([goal('a', 'Run', { photoVersion: 1 })], dark)
+  it('fill the board, each once, in another order for another day', () => {
+    const goals = [goal('a', 'Run', { photoVersion: 1 }), goal('b', 'Read')]
+    const pins = pinsFor(goals, ['Small steps count.'], 5)
+    expect(pins).toEqual(pinsFor(goals, ['Small steps count.'], 5))
+    expect(pins.map((p) => p.id)).not.toEqual(pinsFor(goals, ['Small steps count.'], 6).map((p) => p.id))
+    const all = pins.flatMap((p) => ('src' in p ? [p.src] : []))
     expect(all.every(Boolean)).toBe(true)
-    expect(all.filter((src) => src === '/api/goals/a/photo?v=1')).toHaveLength(1)
-    expect(dark[all.indexOf('/api/goals/a/photo?v=1')]).toBe(false)
-    expect(new Set(all).size).toBe(25)
-    expect(ready('sun')).toBeTruthy()
+    expect(new Set(all).size).toBe(all.length)
+    expect(all).toHaveLength(18)
+    expect(all).toContain('/api/goals/a/photo?v=1')
+    expect(new Set(pins.map((p) => p.id)).size).toBe(pins.length)
+
+    const columns = inColumns(pins, 3, 0.7)
+    expect(columns.flat()).toHaveLength(pins.length)
+    const heights = columns.map((c) => c.reduce((sum, p) => sum + p.height, 0))
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2.5)
+  })
+
+  it('still fill the board with many goals', () => {
+    const goals = Array.from({ length: 20 }, (_, i) => goal(`g${i}`, `Goal ${i}`))
+    const pins = pinsFor(goals, [], 1)
+    expect(pins).toHaveLength(60)
+    expect(pins.every((p) => !('src' in p) || p.src)).toBe(true)
   })
 
   it('brings photos to one brightness', () => {

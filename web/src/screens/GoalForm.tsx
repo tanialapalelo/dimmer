@@ -208,6 +208,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
         <legend>Your step</legend>
         <label className="field">On a normal day<input {...text('stepMedium', 120, 'Run 3 km')} /></label>
         <label className="field">On a low energy day<input {...text('stepLow', 120, 'Walk for 10 minutes')} /></label>
+        <label className="field">On a high energy day<input {...text('stepFull', 120, 'Run 5 km')} /></label>
       </fieldset>
 
       <label className="field">Sentence on your board<input {...text('line', 60, 'I finish what I start.')} /></label>

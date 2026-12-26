@@ -1,15 +1,17 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { ACTIVE, api, messageOf, stepCount, stepFor, type Goal, type Todo } from '../lib/api'
-import { isLowDay, setLowDay } from '../lib/low'
+import { ACTIVE, api, extraFor, messageOf, stepCount, stepFor, type Goal, type Level, type Todo } from '../lib/api'
+import { LEVELS, energyToday, setEnergy } from '../lib/energy'
 import { dateOf } from '../lib/month'
-import { colorsOf } from '../lib/ideas'
+import { colorsOf, ideaFor } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
 import { checkInDue } from '../lib/progress'
 import { Banner } from './Banner'
 import { Check } from './Icons'
 import { InstallNotice } from './InstallApp'
+import { Photo } from './Photo'
 import { Reminders } from './Reminders'
+import { Streak } from './Streak'
 
 interface Props {
   goals: Goal[]
@@ -25,7 +27,7 @@ interface Props {
 /** Today's list: one step for each goal that Dimmer planned, and what you added yourself. */
 export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, onReview }: Props) {
   const checking = link === 'checking'
-  const [low, setLow] = useState(isLowDay)
+  const [level, setLevel] = useState<Level>(energyToday)
   const [more, setMore] = useState(false)
 
   const now = new Date()
@@ -42,12 +44,12 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
   const done = planned.filter((g) => g.doneToday).length + todos.filter((t) => t.done).length
 
   const step = (g: Goal) => {
-    const title = g.doneToday && g.doneStep ? g.doneStep : stepFor(g, low ? 'low' : 'medium')
+    const title = g.doneToday && g.doneStep ? g.doneStep : stepFor(g, level)
     return (
-      <Row key={g.id} title={title} about={g.doneToday ? `${g.title}, ${stepCount(g.steps)} so far` : g.title} name={`${title}, ${g.title}`}
+      <Row key={g.id} title={title} extra={g.doneToday ? undefined : extraFor(g, level)} about={g.doneToday ? `${g.title}, ${stepCount(g.steps)} so far` : g.title} name={`${title}, ${g.title}`}
         done={g.doneToday} disabled={checking} picture={pictureOf(g, pictures)} color={colors.get(g.id)}
         save={async (on) => {
-          await (on ? api.markDone(g.id, low ? 'low' : 'medium', low ? undefined : g.next?.id) : api.undoDone(g.id))
+          await (on ? api.markDone(g.id, level, level === 'low' ? undefined : g.next?.id) : api.undoDone(g.id))
           onStep(g.id, on, title)
         }}
         action={planned.includes(g) && !g.doneToday ? { label: 'Not today', name: `Not today: ${g.title}`, run: async () => { await api.notToday(g.id); await reload() } } : undefined} />
@@ -65,15 +67,17 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
 
   return (
     <>
-      <Banner of="today">
+      <Banner of="today" names={bannerOf(goals, now)}>
         <h1>{now.toLocaleDateString('en-GB', { weekday: 'long' })}</h1>
         <p>{all === 0 ? now.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : done === all ? 'Everything is done' : `${done} of ${all} done`}</p>
       </Banner>
       <div className="day">
       <div className="today">
-        <button className="low" role="switch" aria-checked={low} onClick={() => { setLow(!low); setLowDay(!low) }}>
-          <span>Low energy today<small>{low ? 'Every step is the small one.' : 'Makes every step smaller.'}</small></span><i />
-        </button>
+        <div className="energy" role="group" aria-label="Your energy today">
+          <p aria-hidden="true">Your energy today</p>
+          <div>{LEVELS.map((l) => <button key={l.level} aria-pressed={level === l.level} onClick={() => { setLevel(l.level); setEnergy(l.level) }}><Dots n={LEVELS.indexOf(l) + 1} />{l.label}</button>)}</div>
+          <p className="soft" aria-live="polite">{LEVELS.find((l) => l.level === level)!.about}</p>
+        </div>
         {planned.length === 0 && (
           <p className="soft">{noPlan ? `Your plan for this week ${checking ? 'is on its way.' : 'comes when you are online.'}` : 'No goal is planned today. Rest, or add something small.'}</p>
         )}
@@ -85,6 +89,9 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
             {more && <ul className="todos" aria-label="Not planned today">{others.map(step)}</ul>}
           </section>
         )}
+      </div>
+      <div className="beside">
+        <Streak goals={goals} today={now} />
         <div className="notices">
           <Reminders pushKey={pushKey}><InstallNotice /></Reminders>
           {checkInDue(goals) && (
@@ -94,15 +101,27 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
             </section>
           )}
         </div>
+        <Week goals={goals.slice(0, ACTIVE)} today={now} pictures={pictures} />
       </div>
-      <Week goals={goals.slice(0, ACTIVE)} today={now} pictures={pictures} />
       </div>
     </>
   )
 }
 
+/** Other photos each day, about the goals first. */
+function bannerOf(goals: Goal[], now: Date): string[] {
+  const day = Math.floor((now.getTime() - now.getTimezoneOffset() * 60_000) / 86_400_000)
+  const pick = (names: string[], i: number) => names[(day + i) % names.length]!
+  const own = goals.slice(0, ACTIVE).map((g, i) => pick(ideaFor(g).photos, i))
+  const rest = ['sun', 'peony', 'latte', 'cove', 'roses', 'dusk', 'bouquet', 'wing', 'cocoa']
+  return [...new Set([...own, ...rest.map((_, i) => pick(rest, i))])].slice(0, 6)
+}
+
+const Dots = ({ n }: { n: number }) => <span className="dots" aria-hidden="true">{[1, 2, 3].map((i) => <i key={i} data-on={i <= n} />)}</span>
+
 interface RowProps {
   title: string
+  extra?: string // comes after it, on a day with much energy
   about?: string // the goal it belongs to
   name: string // for screen readers
   done: boolean
@@ -114,7 +133,7 @@ interface RowProps {
 }
 
 /** One line of the list. The whole line can be tapped. */
-function Row({ title, about, name, done, disabled, picture, color, save, action }: RowProps) {
+function Row({ title, extra, about, name, done, disabled, picture, color, save, action }: RowProps) {
   const [wanted, setWanted] = useState<boolean>() // while it is being saved
   const [acting, setActing] = useState(false)
   const [error, setError] = useState('')
@@ -147,10 +166,10 @@ function Row({ title, about, name, done, disabled, picture, color, save, action 
     <li data-done={on} style={tinted(color)}>
       <button className="check" role="checkbox" aria-label={name} aria-checked={on} aria-disabled={busy} disabled={disabled} onClick={toggle}>
         <i><Check /></i>
-        <span><b>{title}</b>{about && <small>{about}</small>}</span>
+        <span><b>{title}</b>{extra && <em>Then: {extra}</em>}{about && <small>{about}</small>}</span>
       </button>
       {action && <button className="act" aria-label={action.name} aria-disabled={busy} disabled={disabled} onClick={act}>{action.label}</button>}
-      {picture && <img src={picture} alt="" />}
+      {picture && <Photo src={picture} width="(min-width: 1000px) 320px, 45vw" />}
       {error && <p role="alert">{error}</p>}
     </li>
   )
@@ -217,7 +236,7 @@ function Week({ goals, today, pictures }: { goals: Goal[]; today: Date; pictures
               {steps.length === 0 && <p className="soft">free</p>}
               {steps.map(({ goal, done }) => (
                 <div key={goal.id} data-done={done}>
-                  <img src={pictureOf(goal, pictures)} alt="" />
+                  <Photo src={pictureOf(goal, pictures)} width="(min-width: 1000px) 200px, 40vw" loading="lazy" />
                   <p>{goal.title}{done && <span className="sr-only">, done</span>}</p>
                   {done && <Check />}
                 </div>

@@ -37,7 +37,7 @@ export function savedBoard(): Kept | null {
 export function forgetBoard(): void {
   try {
     localStorage.removeItem(KEY)
-    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-low']) localStorage.removeItem(old)
+    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }

@@ -2,11 +2,18 @@ import type { Goal } from './api'
 import { photoUrl } from './api'
 import { ideaFor } from './ideas'
 
-const files = import.meta.glob<string>('../photos/*.webp', { eager: true, import: 'default', query: '?url' })
-const NAMES = Object.keys(files).map((path) => path.slice('../photos/'.length, -'.webp'.length))
+const files = import.meta.glob<string>('../photos/*.webp', { eager: true, import: 'default', query: '?url' }) // 800 wide
+const smalls = import.meta.glob<string>('../photos/small/*.webp', { eager: true, import: 'default', query: '?url' }) // 480 wide
+export const NAMES = Object.keys(files).map((path) => path.slice('../photos/'.length, -'.webp'.length))
+export const FILL = ['peony', 'desk', 'satin', 'bouquet', 'latte', 'arch', 'view', 'roses', 'bed', 'salad', 'cocoa', 'wing', 'shoes', 'cove']
+
+const sets = new Map(NAMES.map((name) => [files[`../photos/${name}.webp`]!, `${smalls[`../photos/small/${name}.webp`]!} 480w, ${files[`../photos/${name}.webp`]!} 800w`]))
 
 /** The address of a ready-made photo. */
 export const ready = (name: string) => files[`../photos/${name}.webp`]!
+
+/** The sizes a ready-made photo comes in, so a phone never loads more than it shows. */
+export const sizesOf = (src: string) => sets.get(src)
 
 /** Five pictures for each goal: its own photo in the second place, the rest ready-made. */
 export function picturesOf(goals: Goal[]): Map<string, string[]> {
@@ -25,19 +32,3 @@ export function picturesOf(goals: Goal[]): Map<string, string[]> {
 /** The one picture that stands for a goal where there is room for one. */
 export const pictureOf = (goal: Goal, pictures: Map<string, string[]>) =>
   goal.photoVersion ? photoUrl(goal) : pictures.get(goal.id)?.[0] ?? ready('dusk')
-
-// Words are easy to read on these, so they lie under the sentences.
-const DARK = ['sun', 'gym', 'page', 'bw', 'night', 'window', 'rose', 'dusk', 'shelf', 'lift', 'lily']
-const FILL = ['peony', 'desk', 'satin', 'bouquet', 'latte', 'arch', 'view', 'roses', 'bed', 'salad', 'cocoa', 'wing', 'shoes', 'cove']
-
-/** Which picture goes on each place of the board. dark says which places lie under words. */
-export function fillBoard(goals: Goal[], dark: boolean[]): string[] {
-  const wanted = [0, 1, 2, 3, 4].flatMap((i) => goals.map((g) => ideaFor(g).photos[i]!))
-  const best = [...new Set([...wanted, ...FILL, ...NAMES])]
-  const shadows = [...new Set([...DARK.filter((n) => wanted.includes(n)), ...DARK])].slice(0, dark.filter(Boolean).length)
-  const lights = best.filter((n) => !shadows.includes(n)).map(ready)
-  // One's own photos are spread out between the ready-made ones.
-  goals.filter((g) => g.photoVersion).slice(0, 6).forEach((g, i) => lights.splice([2, 9, 14, 6, 12, 4][i]!, 0, photoUrl(g)))
-  let light = 0
-  return dark.map((d) => (d ? ready(shadows.shift()!) : lights[light++ % lights.length]!))
-}

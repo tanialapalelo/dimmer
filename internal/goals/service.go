@@ -164,17 +164,22 @@ type DoneStep struct {
 	Date   string `json:"date"` // "2027-01-05"
 }
 
-// History is one month of finished steps.
+// History is one month or year of finished steps.
 type History struct {
 	Steps   []DoneStep `json:"steps"`
-	Earlier bool       `json:"earlier"` // whether any month before this one has steps
+	Earlier bool       `json:"earlier"` // whether there are steps before it
 }
 
-// History returns the steps finished in a month like "2027-01", by day and then priority.
-func (s *Service) History(ctx context.Context, userID, month string) (History, error) {
-	from, err := time.Parse("2006-01", month)
+// History returns the steps finished in a month like "2027-01" or a year like
+// "2027", by day and then priority.
+func (s *Service) History(ctx context.Context, userID, period string) (History, error) {
+	from, err := time.Parse("2006-01", period)
+	to := from.AddDate(0, 1, 0)
 	if err != nil {
-		return History{}, &InvalidError{Field: "month", Message: "must look like 2027-01"}
+		if from, err = time.Parse("2006", period); err != nil {
+			return History{}, &InvalidError{Field: "month", Message: "must look like 2027-01, or 2027 for a year"}
+		}
+		to = from.AddDate(1, 0, 0)
 	}
 	h := History{}
 	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM done_steps d JOIN goals g ON g.id = d.goal_id
@@ -185,7 +190,7 @@ func (s *Service) History(ctx context.Context, userID, month string) (History, e
 	rows, err := s.pool.Query(ctx, `SELECT d.goal_id::text, to_char(d.local_date, 'YYYY-MM-DD')
 		FROM done_steps d JOIN goals g ON g.id = d.goal_id
 		WHERE g.user_id = $1 AND d.local_date >= $2 AND d.local_date < $3
-		ORDER BY d.local_date, g.position, g.created_at`, userID, from, from.AddDate(0, 1, 0))
+		ORDER BY d.local_date, g.position, g.created_at`, userID, from, to)
 	if err != nil {
 		return History{}, wrap("history", err)
 	}
@@ -318,8 +323,14 @@ func (s *Service) MarkDone(ctx context.Context, userID, goalID, level, pieceID s
 func Finish(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, level, pieceID string) error {
 	tag, err := tx.Exec(ctx, `INSERT INTO done_steps (goal_id, local_date, level) SELECT id, $2, $3 FROM goals WHERE id::text = $1
 		ON CONFLICT DO NOTHING`, goalID, date, level)
-	if err != nil || tag.RowsAffected() == 0 || level == "low" || pieceID == "" {
+	if err != nil || tag.RowsAffected() == 0 {
 		return err
+	}
+	if err := keepWeek(ctx, tx, goalID, date, false); err != nil {
+		return err
+	}
+	if level == "low" || pieceID == "" {
+		return nil
 	}
 	_, err = tx.Exec(ctx, `WITH piece AS (UPDATE pieces p SET done_on = $2 WHERE p.id::text = $3 AND p.goal_id::text = $1 AND p.done_on IS NULL
 			AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id) RETURNING p.id)
@@ -339,7 +350,10 @@ func (s *Service) UndoDone(ctx context.Context, userID, goalID string) error {
 		}
 		_, err := tx.Exec(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id::text = $1 AND local_date = $2 RETURNING piece_id)
 			UPDATE pieces SET done_on = NULL FROM gone WHERE pieces.id = gone.piece_id`, goalID, today)
-		return err
+		if err != nil {
+			return err
+		}
+		return keepWeek(ctx, tx, goalID, today, true)
 	}))
 }
 

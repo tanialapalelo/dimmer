@@ -7,6 +7,8 @@ import { pictureOf, picturesOf } from '../lib/photos'
 import { amount, asksCheckIn, checkInDue, readNumber, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
+import { Photo } from './Photo'
+import { Year } from './Year'
 import { Switch } from './Switch'
 import { Back, Forward } from './Icons'
 
@@ -83,7 +85,9 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
           })}
         </ol>
       )}
-      {period === 'month' && <Calendar goals={goals} month={data?.from.slice(0, 7)} />}
+      {period === 'month'
+        ? <Calendar goals={goals} month={data?.from.slice(0, 7)} />
+        : <Year goals={goals} year={(data?.to ?? dateOf(new Date())).slice(0, 4)} />}
     </div>
     </>
   )
@@ -107,7 +111,7 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
   facts.push(r.planned ? `${r.done} of ${r.planned} ${r.planned === 1 ? 'step' : 'steps'}` : `${stepCount(r.done)}, waiting for a place in your first three`)
   return (
     <li data-verdict={r.verdict} style={tinted(color)}>
-      <img src={picture} alt="" />
+      <Photo src={picture} width="34vw" />
       <div>
         <h2>{goal.title}</h2>
         <p className="verdict">{VERDICTS[r.verdict]}</p>

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, messageOf, stepCount, type Goal, type History } from '../lib/api'
 import { dateOf, dayName, daysOf, monthName, monthOf } from '../lib/month'
 import { pictureOf, picturesOf } from '../lib/photos'
+import { Photo } from './Photo'
 
 const PER_DAY = 4 // more photos than this are too small to recognize
 
@@ -49,7 +50,7 @@ export function Calendar({ goals, month: asked }: { goals: Goal[]; month?: strin
             <li key={i} aria-current={dateOf(day) === dateOf(now) ? 'date' : undefined} data-photos={Math.min(done.length, PER_DAY)}
               style={i === 0 ? { gridColumnStart: empty + 1 } : undefined}>
               {done.length === 0 ? i + 1 : <span className="sr-only">{dayName(day)}: {done.map((g) => g.title).join(', ')}</span>}
-              {done.slice(0, PER_DAY).map((g) => <img key={g.id} src={pictureOf(g, pictures)} alt="" />)}
+              {done.slice(0, PER_DAY).map((g) => <Photo key={g.id} src={pictureOf(g, pictures)} width="15vw" />)}
             </li>
           )
         })}

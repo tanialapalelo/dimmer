@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { ready } from '../lib/photos'
+import { Photo } from './Photo'
 
 const PHOTOS = {
   today: ['sun', 'peony', 'latte', 'cove', 'page', 'night'],
@@ -13,7 +14,7 @@ const PHOTOS = {
 export function Banner({ of, names, children }: { of: keyof typeof PHOTOS; names?: string[]; children: ReactNode }) {
   return (
     <header className="banner" data-of={of}>
-      {(names ?? PHOTOS[of]).map((name) => <img key={name} src={ready(name)} alt="" />)}
+      {(names ?? PHOTOS[of]).map((name) => <Photo key={name} src={ready(name)} width="(min-width: 800px) 20vw, 32vw" />)}
       <div className="tint" />
       <div className="pool">{children}</div>
     </header>
