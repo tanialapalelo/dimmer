@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func user(t *testing.T, pool *pgxpool.Pool, tz string) string {
 }
 
 func input(title string) goals.Input {
-	return goals.Input{Title: title, Why: "Because", StepLow: "Read", StepMedium: "Solve one", StepFull: "Solve two", Days: []int{2, 4}, RemindAt: "19:30"}
+	return goals.Input{Title: title, Why: "Because", StepLow: "Read", StepMedium: "Solve one", StepFull: "Solve two", PerWeek: 2}
 }
 
 func jpegBytes(t *testing.T, side int) []byte {
@@ -58,23 +59,38 @@ func TestGoalsArePrivate(t *testing.T) {
 	if err := s.SetPhoto(ctx, a, g.ID, jpegBytes(t, 10)); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetPieces(ctx, a, g.ID, []goals.PieceInput{{Title: "Part"}}); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := s.List(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, photoErr := s.Photo(ctx, b, g.ID)
 	_, updateErr := s.Update(ctx, b, g.ID, input("Stolen"))
 	for name, err := range map[string]error{
 		"photo": photoErr, "update": updateErr,
 		"set photo": s.SetPhoto(ctx, b, g.ID, jpegBytes(t, 10)),
-		"done":      s.MarkDone(ctx, b, g.ID, "low"),
+		"done":      s.MarkDone(ctx, b, g.ID, "low", ""),
 		"undo":      s.UndoDone(ctx, b, g.ID),
 		"delete":    s.Delete(ctx, b, g.ID),
+		"not today": s.NotToday(ctx, b, g.ID),
+		"pieces":    s.SetPieces(ctx, b, g.ID, []goals.PieceInput{{Title: "Stolen"}}),
+		"tick":      s.TickPiece(ctx, b, mine[0].Pieces[0].ID, true),
+		"untick":    s.TickPiece(ctx, b, mine[0].Pieces[0].ID, false),
+		"check in":  s.CheckIn(ctx, b, []goals.CheckIn{{GoalID: g.ID, Feeling: new(1)}}),
 	} {
 		if !errors.Is(err, goals.ErrNotFound) {
 			t.Errorf("%s: got %v, want ErrNotFound", name, err)
 		}
 	}
+	if r, err := s.Review(ctx, b, "week", ""); err != nil || len(r.Goals) != 0 {
+		t.Errorf("b reviews %v, err %v", r, err)
+	}
 	if list, err := s.List(ctx, b); err != nil || len(list) != 0 {
 		t.Errorf("b sees %v, err %v", list, err)
 	}
-	if err := s.MarkDone(ctx, a, "not-a-uuid", "low"); !errors.Is(err, goals.ErrNotFound) {
+	if err := s.MarkDone(ctx, a, "not-a-uuid", "low", ""); !errors.Is(err, goals.ErrNotFound) {
 		t.Errorf("bad id: got %v, want ErrNotFound", err)
 	}
 }
@@ -122,7 +138,7 @@ func TestDoneTwiceCountsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := s.MarkDone(ctx, u, g.ID, "low"); err != nil {
+		if err := s.MarkDone(ctx, u, g.ID, "low", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,7 +154,7 @@ func TestDoneTwiceCountsOnce(t *testing.T) {
 	check(1, true)
 	now = now.Add(24 * time.Hour)
 	check(1, false)
-	if err := s.MarkDone(ctx, u, g.ID, "full"); err != nil {
+	if err := s.MarkDone(ctx, u, g.ID, "full", ""); err != nil {
 		t.Fatal(err)
 	}
 	check(2, true)
@@ -146,7 +162,7 @@ func TestDoneTwiceCountsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(1, false)
-	if err := s.MarkDone(ctx, u, g.ID, "huge"); err == nil {
+	if err := s.MarkDone(ctx, u, g.ID, "huge", ""); err == nil {
 		t.Fatal("an unknown level was saved")
 	}
 }
@@ -181,8 +197,10 @@ func TestInputIsChecked(t *testing.T) {
 		"stepLow":    func(i *goals.Input) { i.StepLow = "" },
 		"stepMedium": func(i *goals.Input) { i.StepMedium = strings.Repeat("a", 121) },
 		"stepFull":   func(i *goals.Input) { i.StepFull = "bad\x00byte" },
-		"days":       func(i *goals.Input) { i.Days = []int{1, 1} },
-		"remindAt":   func(i *goals.Input) { i.RemindAt = "25:00" },
+		"line":       func(i *goals.Input) { i.Line = strings.Repeat("a", 61) },
+		"perWeek":    func(i *goals.Input) { i.PerWeek = 8 },
+		"deadline":   func(i *goals.Input) { i.Deadline = new("2027-02-30") },
+		"target":     func(i *goals.Input) { i.Target, i.Start = new(5.0), new(5.0) },
 	} {
 		in := input("Run")
 		change(&in)
@@ -192,12 +210,13 @@ func TestInputIsChecked(t *testing.T) {
 			t.Errorf("%s: got %v", field, err)
 		}
 	}
-	for _, days := range [][]int{{}, {0}, {8}} {
-		in := input("Run")
-		in.Days = days
-		if _, err := s.Create(context.Background(), u, in); err == nil {
-			t.Errorf("days %v were saved", days)
-		}
+	huge := input("Run")
+	huge.Target = new(math.Inf(1))
+	if _, err := s.Create(context.Background(), u, huge); err == nil {
+		t.Error("an endless target was saved")
+	}
+	if _, err := s.Create(context.Background(), u, goals.Input{Title: "Run", StepLow: "a", StepMedium: "b", StepFull: "c", PerWeek: 1}); err != nil {
+		t.Errorf("a goal needs no reason, sentence, number or date: %v", err)
 	}
 }
 
@@ -232,7 +251,7 @@ func TestHistoryIsOneMonthOfOnesOwnSteps(t *testing.T) {
 	done := func(owner, id string, at time.Time) {
 		t.Helper()
 		now = at
-		if err := s.MarkDone(ctx, owner, id, "low"); err != nil {
+		if err := s.MarkDone(ctx, owner, id, "low", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

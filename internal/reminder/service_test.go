@@ -3,6 +3,8 @@ package reminder_test
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -78,8 +80,7 @@ func (w *world) person(tz, endpoint string) (userID, goalID string) {
 	w.must(err)
 	_, err = w.pool.Exec(ctx, "INSERT INTO push_subscriptions (endpoint, user_id, p256dh, auth) VALUES ($1, $2, '', '')", endpoint, u.ID)
 	w.must(err)
-	g, err := w.goals.Create(ctx, u.ID, goals.Input{Title: "Get the job", Why: "Because", StepLow: "Reread one", StepMedium: "Solve one", StepFull: "Solve two",
-		Days: []int{1, 2, 3, 4, 5, 6, 7}, RemindAt: "19:30"})
+	g, err := w.goals.Create(ctx, u.ID, goals.Input{Title: "Get the job", Why: "Because", StepLow: "Reread one", StepMedium: "Solve one", StepFull: "Solve two", PerWeek: 7})
 	w.must(err)
 	return u.ID, g.ID
 }
@@ -149,7 +150,7 @@ func TestDeletingAGoalNeverRemindsTwice(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	u, g := w.person("Asia/Jakarta", "phone")
-	in := goals.Input{Title: "Second", Why: "x", StepLow: "x", StepMedium: "x", StepFull: "x", Days: []int{2}, RemindAt: "19:31"}
+	in := goals.Input{Title: "Second", Why: "x", StepLow: "x", StepMedium: "x", StepFull: "x", PerWeek: 1}
 	_, err := w.goals.Create(ctx, u, in)
 	w.must(err)
 	w.tick()
@@ -218,7 +219,7 @@ func TestLowThenDoneSavesLow(t *testing.T) {
 	w.tick()
 	id := w.push.sent[0].message.ReminderID
 	next, err := w.svc.Answer(ctx, u, id, "low")
-	if err != nil || next == nil || next.Title != "Reread one" || next.ReminderID != id || len(next.Actions) != 1 || next.Actions[0] != "done" {
+	if err != nil || next == nil || next.Title != "Reread one" || next.ReminderID != id || !slices.Equal(next.Actions, []string{"done", "later"}) {
 		t.Fatalf("next %+v, err %v", next, err)
 	}
 	_, err = w.svc.Answer(ctx, u, id, "done")
@@ -240,14 +241,14 @@ func TestDoneEndsTheLowPeriod(t *testing.T) {
 		t.Fatalf("third reminder: %q, want the medium step", m.Title)
 	}
 	m := w.nextDay()
-	if m.Title != "Reread one" || len(m.Actions) != 1 {
-		t.Fatalf("after three silent: %+v, want the low step with only Done", m)
+	if m.Title != "Reread one" || !slices.Equal(m.Actions, []string{"done", "later"}) {
+		t.Fatalf("after three silent: %+v, want the low step", m)
 	}
 	if m := w.nextDay(); m.Title != "Reread one" {
 		t.Fatalf("still silent: %q, want the low step", m.Title)
 	}
 	// Done inside the app counts as well, not only from the notification.
-	w.must(w.goals.MarkDone(ctx, u, g, "low"))
+	w.must(w.goals.MarkDone(ctx, u, g, "low", ""))
 	if m := w.nextDay(); m.Title != "Solve one" {
 		t.Fatalf("after Done: %q, want the medium step", m.Title)
 	}
@@ -349,5 +350,60 @@ func TestOneHiccupStillReachesEveryBrowser(t *testing.T) {
 	w.must(svc.Tick(context.Background()))
 	if len(w.push.sent) != 2 {
 		t.Fatalf("sent %+v, want phone and laptop", w.push.sent)
+	}
+}
+
+func TestLaterMovesTheStepToAnotherDay(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, g := w.person("Asia/Jakarta", "phone")
+	in := goals.Input{Title: "Get the job", StepLow: "Reread one", StepMedium: "Solve one", StepFull: "Solve two", PerWeek: 1}
+	_, err := w.goals.Update(ctx, u, g, in) // its one day was Monday, so it moved to today
+	w.must(err)
+	w.tick()
+	id := w.push.sent[0].message.ReminderID
+	if _, err := w.svc.Answer(ctx, u, id, "later"); err != nil {
+		t.Fatal(err)
+	}
+	list, err := w.goals.List(ctx, u)
+	w.must(err)
+	if len(list[0].Week) != 1 || list[0].Week[0].Date <= "2027-01-05" || list[0].Week[0].Done {
+		t.Fatalf("week %+v, want one step after the 5th", list[0].Week)
+	}
+	w.tick()
+	if len(w.push.sent) != 1 {
+		t.Fatalf("sent %d, want 1", len(w.push.sent))
+	}
+}
+
+func TestDoneFinishesTheOfferedPiece(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, g := w.person("Asia/Jakarta", "phone")
+	w.must(w.goals.SetPieces(ctx, u, g, []goals.PieceInput{{Title: "First"}, {Title: "Second"}}))
+	w.tick()
+	m := w.push.sent[0].message
+	if m.Title != "First" {
+		t.Fatalf("offered %q, want the first piece", m.Title)
+	}
+	for range 2 {
+		_, err := w.svc.Answer(ctx, u, m.ReminderID, "done")
+		w.must(err)
+	}
+	list, err := w.goals.List(ctx, u)
+	w.must(err)
+	if p := list[0].Pieces; !p[0].Done || p[1].Done {
+		t.Fatalf("pieces %+v, want only the first one done", p)
+	}
+}
+
+func TestSundayInvitesToLookBack(t *testing.T) {
+	w := newWorld(t)
+	w.person("Asia/Jakarta", "phone")
+	for range 5 {
+		m := w.nextDay()
+		if sunday := w.now.Weekday() == time.Sunday; strings.Contains(m.Body, "look back") != sunday {
+			t.Fatalf("%s: %q", w.now.Weekday(), m.Body)
+		}
 	}
 }

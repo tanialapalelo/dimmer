@@ -15,21 +15,17 @@ const sendWindow = time.Hour
 const silentLimit = 3
 
 // Due returns the goal to remind about now. list is in priority order and now
-// is in the user's time zone. Only the highest-ranked goal of the day counts,
-// at that goal's own time.
-func Due(list []goals.Goal, now time.Time, sentToday bool) (goals.Goal, bool) {
+// is in the user's time zone. Only the highest-ranked goal of the day counts.
+func Due(list []goals.Goal, now time.Time, remindAt string, sentToday bool) (goals.Goal, bool) {
 	if sentToday {
 		return goals.Goal{}, false
 	}
-	weekday := int(now.Weekday())
-	if weekday == 0 {
-		weekday = 7
-	}
+	today := now.Format(time.DateOnly)
 	for _, g := range list[:min(len(list), goals.Active)] {
-		if !slices.Contains(g.Days, weekday) {
+		if !slices.ContainsFunc(g.Week, func(d goals.Day) bool { return d.Date == today }) {
 			continue
 		}
-		clock, err := time.Parse("15:04", g.RemindAt)
+		clock, err := time.Parse("15:04", remindAt)
 		if err != nil || g.DoneToday {
 			return goals.Goal{}, false
 		}

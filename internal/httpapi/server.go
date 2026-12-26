@@ -75,6 +75,13 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("PUT /api/goals/{id}/photo", d.setPhoto)
 	private.HandleFunc("POST /api/goals/{id}/done", d.markDone)
 	private.HandleFunc("DELETE /api/goals/{id}/done", d.undoDone)
+	private.HandleFunc("POST /api/goals/{id}/not-today", d.notToday)
+	private.HandleFunc("PUT /api/goals/{id}/pieces", d.setPieces)
+	private.HandleFunc("POST /api/pieces/{id}/done", d.tickPiece)
+	private.HandleFunc("DELETE /api/pieces/{id}/done", d.tickPiece)
+	private.HandleFunc("POST /api/checkins", d.checkIn)
+	private.HandleFunc("GET /api/review", d.review)
+	private.HandleFunc("PUT /api/preferences", d.setPreferences)
 	private.HandleFunc("GET /api/steps", d.history)
 	private.HandleFunc("POST /api/push-subscriptions", d.saveSubscription)
 	private.HandleFunc("POST /api/push-test", d.pushTest)
@@ -137,6 +144,8 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusForbidden, "full", "Dimmer has no room for more people right now.")
 	case errors.Is(err, account.ErrTimezone):
 		writeError(w, http.StatusBadRequest, "bad_timezone", "That time zone isn't known.")
+	case errors.Is(err, account.ErrBoard):
+		writeError(w, http.StatusBadRequest, "bad_preferences", "Pick a time, and keep each sentence under 61 characters.")
 	case errors.Is(err, goals.ErrNotFound), errors.Is(err, reminder.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "That no longer exists.")
 	case errors.Is(err, goals.ErrOrder):
@@ -148,7 +157,7 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, push.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "bad_subscription", "This browser's notifications aren't supported.")
 	case errors.Is(err, reminder.ErrAnswer):
-		writeError(w, http.StatusBadRequest, "bad_answer", "The answer must be done or low.")
+		writeError(w, http.StatusBadRequest, "bad_answer", "The answer must be done, low or later.")
 	case errors.Is(err, context.Canceled):
 		// The visitor left; there is nobody to answer.
 	default:

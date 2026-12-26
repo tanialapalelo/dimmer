@@ -109,7 +109,7 @@ func join(t *testing.T, srv *httptest.Server) (*client, string) {
 	return c, out.Restore
 }
 
-var goal = map[string]any{"title": "Run", "why": "Health", "stepLow": "Walk", "stepMedium": "3 km", "stepFull": "6 km", "days": []int{1, 3}, "remindAt": "07:00"}
+var goal = map[string]any{"title": "Run", "why": "Health", "stepLow": "Walk", "stepMedium": "3 km", "stepFull": "6 km", "perWeek": 2}
 
 func addGoal(c *client) string {
 	c.t.Helper()
@@ -133,6 +133,7 @@ func TestEveryRouteNeedsASession(t *testing.T) {
 	for _, route := range []string{
 		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
 		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps",
+		"POST /api/goals/x/not-today", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "GET /api/review", "PUT /api/preferences",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -271,7 +272,7 @@ func TestWrongInviteCode(t *testing.T) {
 
 func TestBadIDsAreNotFound(t *testing.T) {
 	c, _ := join(t, newServer(t))
-	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "DELETE /api/goals/x/done", "POST /api/reminders/%00/answer"} {
+	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "DELETE /api/goals/x/done", "POST /api/goals/x/not-today", "POST /api/pieces/%00/done", "PUT /api/goals/x/pieces", "POST /api/reminders/%00/answer"} {
 		method, path, _ := strings.Cut(route, " ")
 		c.want(404, method, path, map[string]string{"answer": "done"})
 	}
@@ -298,4 +299,43 @@ func TestSignOutOtherPhones(t *testing.T) {
 	}
 	lost.want(401, "GET", "/api/goals", nil)
 	c.want(200, "GET", "/api/goals", nil)
+}
+
+func TestBreakdownAndReview(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	id := addGoal(c)
+	c.want(204, "PUT", "/api/goals/"+id+"/pieces", map[string]any{"pieces": []map[string]any{{"title": "Learn", "pieces": []string{"One", "Two"}}, {"title": "Race"}}})
+	c.want(400, "PUT", "/api/goals/"+id+"/pieces", map[string]any{"pieces": []map[string]any{{"title": " "}}})
+	var list []goals.Goal
+	if err := json.Unmarshal(c.want(200, "GET", "/api/goals", nil), &list); err != nil || list[0].Next == nil || list[0].Next.Title != "One" {
+		t.Fatalf("list %+v, err %v", list, err)
+	}
+	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "medium", "pieceId": list[0].Next.ID})
+	c.want(204, "DELETE", "/api/pieces/"+list[0].Next.ID+"/done", nil)
+	c.want(204, "POST", "/api/pieces/"+list[0].Next.ID+"/done", nil)
+	c.want(404, "POST", "/api/pieces/"+list[0].Pieces[0].ID+"/done", nil) // finished by its small ones
+	c.want(204, "POST", "/api/goals/"+id+"/not-today", nil)
+	c.want(204, "POST", "/api/checkins", map[string]any{"items": []map[string]any{{"goalId": id, "feeling": 1}}})
+	c.want(400, "POST", "/api/checkins", map[string]any{"items": []map[string]any{{"goalId": id, "value": 3}}})
+	c.want(404, "POST", "/api/checkins", map[string]any{"items": []map[string]any{{"goalId": "x", "value": 3}}})
+	var r goals.Review
+	if err := json.Unmarshal(c.want(200, "GET", "/api/review?period=month", nil), &r); err != nil || len(r.Goals) != 1 || r.Goals[0].Verdict != "closer" || r.Goals[0].Done != 1 {
+		t.Fatalf("review %+v, err %v", r, err)
+	}
+	c.want(400, "GET", "/api/review?period=decade", nil)
+	c.want(400, "GET", "/api/review?period=week&at=2999-01-01", nil)
+}
+
+func TestPreferences(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), `"remindAt":"19:30"`) || !strings.Contains(string(data), "Small steps count.") {
+		t.Fatalf("me: %s", data)
+	}
+	c.want(204, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": []string{" Calm. ", ""}})
+	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), `"remindAt":"07:00"`) || !strings.Contains(string(data), `"boardLines":["Calm."]`) {
+		t.Fatalf("me: %s", data)
+	}
+	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "7:00"})
+	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": []string{"a", "b", "c", "d"}})
+	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": []string{strings.Repeat("a", 61)}})
 }

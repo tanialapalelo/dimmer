@@ -11,7 +11,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -25,6 +28,7 @@ var (
 	ErrTooMany   = errors.New("account: too many attempts")
 	ErrNoSession = errors.New("account: no such session or link")
 	ErrTimezone  = errors.New("account: unknown time zone")
+	ErrBoard     = errors.New("account: unusable reminder time or board lines")
 	ErrFull      = errors.New("account: no room for more people")
 )
 
@@ -43,6 +47,8 @@ const (
 // User is a signed-in person.
 type User struct {
 	ID, Timezone string
+	RemindAt     string   // "19:30"
+	BoardLines   []string // extra sentences on the vision board
 	// SessionHash identifies the phone this request came from.
 	SessionHash []byte
 }
@@ -150,8 +156,8 @@ func (s *Service) SignOutOthers(ctx context.Context, u User) (string, error) {
 // User returns the user behind a session token, or ErrNoSession.
 func (s *Service) User(ctx context.Context, session string) (User, error) {
 	u := User{SessionHash: hash(session)}
-	err := s.pool.QueryRow(ctx, `SELECT u.id, u.timezone FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > $2`, u.SessionHash, s.now()).Scan(&u.ID, &u.Timezone)
+	err := s.pool.QueryRow(ctx, `SELECT u.id, u.timezone, u.remind_at, u.board_lines FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > $2`, u.SessionHash, s.now()).Scan(&u.ID, &u.Timezone, &u.RemindAt, &u.BoardLines)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNoSession
 	}
@@ -168,6 +174,30 @@ func (s *Service) SetTimezone(ctx context.Context, userID, timezone string) erro
 	}
 	if _, err := s.pool.Exec(ctx, "UPDATE users SET timezone = $2 WHERE id = $1", userID, timezone); err != nil {
 		return fmt.Errorf("account: set time zone: %w", err)
+	}
+	return nil
+}
+
+// MaxBoardLines is how many extra sentences fit on the vision board.
+const MaxBoardLines = 3
+
+// SetPreferences saves the reminder time and the extra sentences on the board.
+func (s *Service) SetPreferences(ctx context.Context, userID, remindAt string, lines []string) error {
+	if _, err := time.Parse("15:04", remindAt); err != nil || len(remindAt) != 5 || len(lines) > MaxBoardLines {
+		return ErrBoard
+	}
+	cleaned := []string{}
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if !utf8.ValidString(line) || utf8.RuneCountInString(line) > 60 || strings.ContainsFunc(line, unicode.IsControl) {
+			return ErrBoard
+		}
+		if line != "" {
+			cleaned = append(cleaned, line)
+		}
+	}
+	if _, err := s.pool.Exec(ctx, "UPDATE users SET remind_at = $2, board_lines = $3 WHERE id = $1", userID, remindAt, cleaned); err != nil {
+		return fmt.Errorf("account: set preferences: %w", err)
 	}
 	return nil
 }
