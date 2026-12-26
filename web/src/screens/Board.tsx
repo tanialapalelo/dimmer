@@ -7,9 +7,10 @@ import { picturesOf } from '../lib/photos'
 import { inColumns, pinsFor, type Pin } from '../lib/pins'
 import { boardYear, progressOf } from '../lib/progress'
 import { tinted } from '../lib/tinted'
-import { Drawn, Flourish, Mix } from './Icons'
+import { Drawn, Flourish, Mix, Up } from './Icons'
 import { Photo } from './Photo'
 import { Way } from './Way'
+import { t } from '../lib/words'
 
 const sayingOf = (goal: Goal) => goal.line || sentenceFor(goal)
 /** A new arrangement every day, by the person's own calendar. */
@@ -21,10 +22,11 @@ interface Props {
   opened?: string // a goal whose picture is opened
   onPin: (goalId: string) => void
   onGoal: (goalId: string) => void
+  onShare: () => void
 }
 
 /** The vision board: pictures, sentences and how far each goal is, in columns to scroll through. */
-export function Board({ goals, lines, opened, onPin, onGoal }: Props) {
+export function Board({ goals, lines, opened, onPin, onGoal, onShare }: Props) {
   const count = useColumns()
   const [seed, setSeed] = useState(daySeed)
   const [tapped, setTapped] = useState<{ id: string; goalId: string; src?: string }>() // the pin that grows into the opened picture
@@ -35,7 +37,7 @@ export function Board({ goals, lines, opened, onPin, onGoal }: Props) {
   const columns = inColumns(pinsFor(goals, lines.filter(Boolean), seed), count, 0.7)
   const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, goalId: id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
   return (
-    <section className="board" aria-label="Vision board">
+    <section className="board" aria-label={t('Vision board')}>
       <div className="columns" data-count={count}>
         {columns.map((pins, i) => (
           <div key={i} className="column">
@@ -46,7 +48,10 @@ export function Board({ goals, lines, opened, onPin, onGoal }: Props) {
           </div>
         ))}
       </div>
-      <button className="mix" onClick={() => move(() => setSeed((old) => old + 7919))}><Mix />Mix it up</button>
+      <div className="mix">
+        <button onClick={() => move(() => setSeed((old) => old + 7919))}><Mix />{t('Mix it up')}</button>
+        <button onClick={onShare}><Up />{t('Share')}</button>
+      </div>
     </section>
   )
 }
@@ -60,8 +65,8 @@ function PinCard({ pin, width, color, onOpen }: { pin: Pin; width: string; color
       <li className="pin about" style={style}>
         <button onClick={() => onOpen(goal.id)}>
           <b>{goal.title}</b>
-          {progressOf(goal) === undefined ? <span>{stepCount(goal.steps)} so far</span> : <Way goal={goal} />}
-          <span>Next: {stepFor(goal, 'medium')}</span>
+          {progressOf(goal) === undefined ? <span>{t('{steps} so far', { steps: stepCount(goal.steps) })}</span> : <Way goal={goal} />}
+          <span>{t('Next: {step}', { step: stepFor(goal, 'medium') })}</span>
         </button>
       </li>
     )
@@ -71,7 +76,7 @@ function PinCard({ pin, width, color, onOpen }: { pin: Pin; width: string; color
   if (!goal) return <li className="pin" style={style}>{photo}</li>
   return (
     <li className="pin" data-say={pin.kind === 'say'} style={style}>
-      <button aria-label={pin.kind === 'say' ? undefined : `${goal.title}, picture`} onClick={() => onOpen(goal.id)}>
+      <button aria-label={pin.kind === 'say' ? undefined : t('{goal}, picture', { goal: goal.title })} onClick={() => onOpen(goal.id)}>
         {photo}
         {pin.kind === 'say' && <span className="say">{sayingOf(goal)}<Drawn name={ideaFor(goal).icon} /></span>}
       </button>
@@ -92,8 +97,8 @@ function Opened({ goal, pictures, tapped, onGoal }: { goal: Goal; pictures: stri
         <h2>{goal.title}</h2>
         {goal.why && <p className="why">{goal.why}</p>}
         <Way goal={goal} />
-        <p>Next: {stepFor(goal, 'medium')}</p>
-        <button className="primary" onClick={onGoal}>Open this goal</button>
+        <p>{t('Next: {step}', { step: stepFor(goal, 'medium') })}</p>
+        <button className="primary" onClick={onGoal}>{t('Open this goal')}</button>
         <div className="more-photos">{pictures.filter((src) => src !== first).map((src) => <Photo key={src} src={src} width="25vw" loading="lazy" />)}</div>
       </div>
     </article>

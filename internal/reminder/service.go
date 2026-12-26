@@ -47,13 +47,17 @@ func New(pool *pgxpool.Pool, g *goals.Service, send Sender, now func() time.Time
 }
 
 type person struct {
-	ID, Timezone, RemindAt string
+	ID, Timezone, RemindAt, Language string
 }
+
+// atOnce is how many people are reminded at the same time, so one slow push
+// service doesn't hold up everyone behind it.
+const atOnce = 6
 
 // Tick sends every reminder that is due. Call it once a minute. One person's
 // problem never keeps the others from being reminded.
 func (s *Service) Tick(ctx context.Context) error {
-	rows, err := s.pool.Query(ctx, `SELECT u.id, u.timezone, u.remind_at FROM users u
+	rows, err := s.pool.Query(ctx, `SELECT u.id, u.timezone, u.remind_at, u.language FROM users u
 		WHERE EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = u.id) ORDER BY u.id`)
 	if err != nil {
 		return fmt.Errorf("reminder: list people: %w", err)
@@ -63,37 +67,57 @@ func (s *Service) Tick(ctx context.Context) error {
 		return fmt.Errorf("reminder: list people: %w", err)
 	}
 	var problems []error
-	for _, p := range people {
-		if err := s.remind(ctx, p); err != nil {
+	var mu sync.Mutex
+	report := func(err error) {
+		if err != nil {
+			mu.Lock()
+			defer mu.Unlock()
 			problems = append(problems, err)
 		}
 	}
+	var wg sync.WaitGroup
+	places := make(chan struct{}, atOnce)
+	for _, p := range people {
+		loc, err := time.LoadLocation(p.Timezone)
+		if err != nil {
+			report(fmt.Errorf("reminder: time zone: %w", err))
+			continue
+		}
+		day, ok := Slot(s.now().In(loc), p.RemindAt)
+		if !ok {
+			continue
+		}
+		places <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-places }()
+			report(s.remind(ctx, p, day))
+		})
+	}
+	wg.Wait()
 	return errors.Join(problems...)
 }
 
-func (s *Service) remind(ctx context.Context, p person) error {
-	loc, err := time.LoadLocation(p.Timezone)
-	if err != nil {
-		return fmt.Errorf("reminder: time zone: %w", err)
-	}
-	now := s.now().In(loc)
-	date := goals.LocalDate(now)
-
-	var sentToday bool
+func (s *Service) remind(ctx context.Context, p person, date time.Time) error {
+	var sent bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM reminders
-		WHERE user_id = $1 AND local_date = $2 AND delivered_at IS NOT NULL)`, p.ID, date).Scan(&sentToday); err != nil {
+		WHERE user_id = $1 AND local_date = $2 AND delivered_at IS NOT NULL)`, p.ID, date).Scan(&sent); err != nil {
 		return fmt.Errorf("reminder: check today: %w", err)
 	}
-	if sentToday {
+	if sent {
 		return nil
 	}
-	list, err := s.goals.List(ctx, p.ID)
+	list, err := s.goals.ListOn(ctx, p.ID, date)
 	if err != nil {
 		return err
 	}
-	g, ok := Due(list, now, p.RemindAt, sentToday)
+	sunday := date.Weekday() == time.Sunday
+	g, ok := Due(list, date)
 	if !ok {
-		return nil
+		// A Sunday without a step still looks back on the week.
+		if !sunday || len(list) == 0 {
+			return nil
+		}
+		return s.deliver(ctx, p, date, nil, "low", nil, func(id string) push.Message { return recap(id, list, p.Language) })
 	}
 	answered, err := s.lastAnswered(ctx, g.ID)
 	if err != nil {
@@ -105,18 +129,24 @@ func (s *Service) remind(ctx context.Context, p person) error {
 		piece = &g.Next.ID
 	}
 
+	return s.deliver(ctx, p, date, &g.ID, level, piece, func(id string) push.Message { return message(id, g, level, sunday, p.Language) })
+}
+
+// deliver claims the day, sends the message and records how that went. goalID
+// is nil for a message that is about no single goal.
+func (s *Service) deliver(ctx context.Context, p person, date time.Time, goalID *string, level string, piece *string, write func(id string) push.Message) error {
 	// Claim the day before sending. The row is leased, so two servers never
 	// send at once, and it stays the same row in every attempt, so a tap on
 	// any copy finds its reminder.
 	var id string
 	var attempt int
-	err = s.pool.QueryRow(ctx, `INSERT INTO reminders AS r (user_id, goal_id, local_date, level, sent_at, leased_until, piece_id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO reminders AS r (user_id, goal_id, local_date, level, sent_at, leased_until, piece_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $8::text::uuid)
 		ON CONFLICT (user_id, local_date) DO UPDATE
 			SET level = EXCLUDED.level, piece_id = EXCLUDED.piece_id, sent_at = EXCLUDED.sent_at, leased_until = EXCLUDED.leased_until, attempts = r.attempts + 1
-			WHERE r.goal_id = EXCLUDED.goal_id AND r.delivered_at IS NULL AND r.answer IS NULL
+			WHERE r.goal_id IS NOT DISTINCT FROM EXCLUDED.goal_id AND r.delivered_at IS NULL AND r.answer IS NULL
 				AND r.attempts < $7 AND r.leased_until <= $5
-		RETURNING id, attempts`, p.ID, g.ID, date, level, s.now(), s.now().Add(lease), MaxAttempts, piece).Scan(&id, &attempt)
+		RETURNING id, attempts`, p.ID, goalID, date, level, s.now(), s.now().Add(lease), MaxAttempts, piece).Scan(&id, &attempt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -124,7 +154,7 @@ func (s *Service) remind(ctx context.Context, p person) error {
 		return fmt.Errorf("reminder: claim the day: %w", err)
 	}
 
-	delivered, sendErr := s.sendAll(ctx, p.ID, message(id, g, level, now.Weekday() == time.Sunday))
+	delivered, sendErr := s.sendAll(ctx, p.ID, write(id))
 	// Record the result even while the server is shutting down.
 	ctx = context.WithoutCancel(ctx)
 	if delivered > 0 {
@@ -181,8 +211,8 @@ func (s *Service) sendOne(ctx context.Context, sub push.Subscription, m push.Mes
 
 // SendTest sends one message to every browser of the user, for checking that
 // notifications arrive. It reports how many push services accepted it.
-func (s *Service) SendTest(ctx context.Context, userID string) (int, error) {
-	return s.sendAll(ctx, userID, push.Message{ReminderID: TestID, Title: "This is a test", Body: "Try a button below.", Actions: []string{"done", "low"}})
+func (s *Service) SendTest(ctx context.Context, userID, language string) (int, error) {
+	return s.sendAll(ctx, userID, push.Message{ReminderID: TestID, Title: say(language, "This is a test"), Body: say(language, "Try a button below."), Actions: []string{"done", "low"}, Language: language})
 }
 
 // TestID marks the test message, whose answers are not saved.
@@ -208,15 +238,15 @@ func (s *Service) lastAnswered(ctx context.Context, goalID string) ([]bool, erro
 // Answer records a tap. "done" saves the step on the reminder's own date.
 // "low" switches to the low step and returns the message to show instead.
 // "later" moves the step to another day of the week.
-func (s *Service) Answer(ctx context.Context, userID, reminderID, answer string) (*push.Message, error) {
+func (s *Service) Answer(ctx context.Context, userID, language, reminderID, answer string) (*push.Message, error) {
 	if answer != "done" && answer != "low" && answer != "later" {
 		return nil, ErrAnswer
 	}
 	if reminderID == TestID {
 		if answer == "low" {
-			return &push.Message{ReminderID: TestID, Title: "Low energy works", Body: "Now try Done.", Actions: []string{"done"}}, nil
+			return &push.Message{ReminderID: TestID, Title: say(language, "Low energy works"), Body: say(language, "Now try Done."), Actions: []string{"done"}, Language: language}, nil
 		}
-		return &push.Message{ReminderID: TestID, Title: "Done works", Body: "You're all set.", Actions: []string{}}, nil
+		return &push.Message{ReminderID: TestID, Title: say(language, "Done works"), Body: say(language, "You're all set."), Actions: []string{}, Language: language}, nil
 	}
 	var next *push.Message
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -224,30 +254,30 @@ func (s *Service) Answer(ctx context.Context, userID, reminderID, answer string)
 		var level, piece string
 		var date time.Time
 		if err := tx.QueryRow(ctx, `SELECT g.id, g.title, g.step_low, r.level, r.local_date, COALESCE(r.piece_id::text, '') FROM reminders r JOIN goals g ON g.id = r.goal_id
-			WHERE r.user_id = $1 AND r.id::text = $2 FOR UPDATE OF r`, userID, reminderID).
+			WHERE r.user_id = $1 AND r.id = $2 FOR UPDATE OF r`, userID, reminderID).
 			Scan(&g.ID, &g.Title, &g.StepLow, &level, &date, &piece); err != nil {
 			return err
 		}
 		if answer == "low" {
 			next = new(push.Message)
-			*next = message(reminderID, g, "low", false)
-			_, err := tx.Exec(ctx, "UPDATE reminders SET answer = COALESCE(answer, 'low'), level = 'low' WHERE id::text = $1", reminderID)
+			*next = message(reminderID, g, "low", false, language)
+			_, err := tx.Exec(ctx, "UPDATE reminders SET answer = COALESCE(answer, 'low'), level = 'low' WHERE id = $1", reminderID)
 			return err
 		}
 		if answer == "later" {
 			if _, err := tx.Exec(ctx, "INSERT INTO skips (goal_id, local_date) VALUES ($1, $2) ON CONFLICT DO NOTHING", g.ID, date); err != nil {
 				return err
 			}
-			_, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'later' WHERE id::text = $1 AND answer IS DISTINCT FROM 'done'", reminderID)
+			_, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'later' WHERE id = $1 AND answer IS DISTINCT FROM 'done'", reminderID)
 			return err
 		}
 		if err := goals.Finish(ctx, tx, g.ID, date, level, piece); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'done' WHERE id::text = $1", reminderID)
+		_, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'done' WHERE id = $1", reminderID)
 		return err
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
+	if errors.Is(err, pgx.ErrNoRows) || goals.BadID(err) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
@@ -258,13 +288,37 @@ func (s *Service) Answer(ctx context.Context, userID, reminderID, answer string)
 
 // message shows two buttons, because Android shows no more: Low energy comes
 // first, and Not today once the step is already the small one.
-func message(id string, g goals.Goal, level string, checkIn bool) push.Message {
-	m := push.Message{ReminderID: id, Title: g.Step(level), Body: g.Title, Actions: []string{"done", "low"}}
+func message(id string, g goals.Goal, level string, checkIn bool, language string) push.Message {
+	m := push.Message{ReminderID: id, Title: g.Step(level), Body: g.Title, Actions: []string{"done", "low"}, Language: language}
 	if level == "low" {
 		m.Actions[1] = "later"
 	}
 	if checkIn {
-		m.Body += ". Your week is ready to look back on in Dimmer."
+		m.Body += ". " + say(language, "Your week is ready to look back on in Dimmer.")
 	}
+	return m
+}
+
+// recap ends a week without asking for anything.
+func recap(id string, list []goals.Goal, language string) push.Message {
+	steps := 0
+	for _, g := range list {
+		for _, d := range g.Week {
+			if d.Done {
+				steps++
+			}
+		}
+	}
+	m := push.Message{ReminderID: id, Actions: []string{}, Language: language, Open: "review"}
+	switch steps {
+	case 0:
+		m.Title, m.Body = say(language, "A quiet week is fine"), say(language, "A new one starts tomorrow.")
+		return m
+	case 1:
+		m.Title = say(language, "Your week: 1 step")
+	default:
+		m.Title = fmt.Sprintf(say(language, "Your week: %d steps"), steps)
+	}
+	m.Body = say(language, "Look back: are you closer?")
 	return m
 }

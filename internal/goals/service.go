@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -25,8 +26,10 @@ const (
 	// MaxGoals keeps one account from filling the database.
 	MaxGoals = 20
 	// MaxPhotoBytes is far above what the app sends after shrinking a photo.
-	MaxPhotoBytes = 2 << 20
-	maxPhotoSide  = 4096
+	MaxPhotoBytes = 1 << 20
+	// MaxPhotosBytes is how much one person's photos may take together.
+	MaxPhotosBytes = 12 << 20
+	maxPhotoSide   = 4096
 )
 
 // Errors a handler turns into an answer.
@@ -35,6 +38,7 @@ var (
 	ErrOrder    = errors.New("goals: the order must name every goal once")
 	ErrPhoto    = errors.New("goals: the photo must be a JPEG of a normal size")
 	ErrTooMany  = errors.New("goals: too many goals")
+	ErrPhotos   = errors.New("goals: the photos take too much room together")
 )
 
 // Topics are what a goal can be about. The app has photos for each.
@@ -115,6 +119,19 @@ func (s *Service) List(ctx context.Context, userID string) ([]Goal, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.listOn(ctx, userID, tz, today)
+}
+
+// ListOn returns the user's goals as they are planned on another day.
+func (s *Service) ListOn(ctx context.Context, userID string, day time.Time) ([]Goal, error) {
+	_, tz, err := s.today(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.listOn(ctx, userID, tz, day)
+}
+
+func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time) ([]Goal, error) {
 	pieces, err := s.pieces(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -241,14 +258,14 @@ func (s *Service) Update(ctx context.Context, userID, goalID string, in Input) (
 	}
 	err = s.one(ctx, "update", `UPDATE goals SET title = $3, why = $4, line = $5, step_low = $6, step_medium = $7, step_full = $8,
 			per_week = $9, deadline = $10::text::date, start_value = $11, target_value = $12, unit = $13, topic = $14
-		WHERE user_id = $1 AND id::text = $2`,
+		WHERE user_id = $1 AND id = $2`,
 		userID, goalID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, in.Topic)
 	return Goal{ID: goalID, Input: in}, err
 }
 
 // Delete removes a goal with its photo and steps.
 func (s *Service) Delete(ctx context.Context, userID, goalID string) error {
-	return s.one(ctx, "delete", "DELETE FROM goals WHERE user_id = $1 AND id::text = $2", userID, goalID)
+	return s.one(ctx, "delete", "DELETE FROM goals WHERE user_id = $1 AND id = $2", userID, goalID)
 }
 
 // Reorder saves a new priority order; ids must name every goal exactly once.
@@ -286,14 +303,29 @@ func (s *Service) SetPhoto(ctx context.Context, userID, goalID string, data []by
 	if err != nil || c.Width > maxPhotoSide || c.Height > maxPhotoSide {
 		return ErrPhoto
 	}
-	return s.one(ctx, "set photo", "UPDATE goals SET photo = $3, photo_updated_at = $4 WHERE user_id = $1 AND id::text = $2",
-		userID, goalID, data, s.now())
+	return wrap("set photo", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockUser(ctx, tx, userID); err != nil {
+			return err
+		}
+		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
+			return err
+		}
+		var others int
+		if err := tx.QueryRow(ctx, "SELECT COALESCE(sum(octet_length(photo)), 0) FROM goals WHERE user_id = $1 AND id <> $2", userID, goalID).Scan(&others); err != nil {
+			return err
+		}
+		if others+len(data) > MaxPhotosBytes {
+			return ErrPhotos
+		}
+		_, err := tx.Exec(ctx, "UPDATE goals SET photo = $2, photo_updated_at = $3 WHERE id = $1", goalID, data, s.now())
+		return err
+	}))
 }
 
 // Photo returns a goal's photo.
 func (s *Service) Photo(ctx context.Context, userID, goalID string) ([]byte, error) {
 	var data []byte
-	err := s.pool.QueryRow(ctx, "SELECT photo FROM goals WHERE user_id = $1 AND id::text = $2 AND photo IS NOT NULL", userID, goalID).Scan(&data)
+	err := s.pool.QueryRow(ctx, "SELECT photo FROM goals WHERE user_id = $1 AND id = $2 AND photo IS NOT NULL", userID, goalID).Scan(&data)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -321,7 +353,7 @@ func (s *Service) MarkDone(ctx context.Context, userID, goalID, level, pieceID s
 // Finish saves a step inside tx. The caller has checked whose goal it is. A low
 // step is a smaller thing than the piece, so it leaves the piece open.
 func Finish(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, level, pieceID string) error {
-	tag, err := tx.Exec(ctx, `INSERT INTO done_steps (goal_id, local_date, level) SELECT id, $2, $3 FROM goals WHERE id::text = $1
+	tag, err := tx.Exec(ctx, `INSERT INTO done_steps (goal_id, local_date, level) SELECT id, $2, $3 FROM goals WHERE id = $1
 		ON CONFLICT DO NOTHING`, goalID, date, level)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
@@ -332,9 +364,9 @@ func Finish(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, level
 	if level == "low" || pieceID == "" {
 		return nil
 	}
-	_, err = tx.Exec(ctx, `WITH piece AS (UPDATE pieces p SET done_on = $2 WHERE p.id::text = $3 AND p.goal_id::text = $1 AND p.done_on IS NULL
+	_, err = tx.Exec(ctx, `WITH piece AS (UPDATE pieces p SET done_on = $2 WHERE p.id = $3 AND p.goal_id = $1 AND p.done_on IS NULL
 			AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id) RETURNING p.id)
-		UPDATE done_steps SET piece_id = piece.id FROM piece WHERE goal_id::text = $1 AND local_date = $2`, goalID, date, pieceID)
+		UPDATE done_steps SET piece_id = piece.id FROM piece WHERE goal_id = $1 AND local_date = $2`, goalID, date, pieceID)
 	return err
 }
 
@@ -349,7 +381,7 @@ func (s *Service) UndoDone(ctx context.Context, userID, goalID string) error {
 			return err
 		}
 		var gone int
-		err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id::text = $1 AND local_date = $2 RETURNING piece_id),
+		err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id = $1 AND local_date = $2 RETURNING piece_id),
 			reopened AS (UPDATE pieces SET done_on = NULL FROM gone WHERE pieces.id = gone.piece_id)
 			SELECT count(*) FROM gone`, goalID, today).Scan(&gone)
 		if err != nil || gone == 0 {
@@ -365,7 +397,7 @@ func (s *Service) NotToday(ctx context.Context, userID, goalID string) error {
 	if err != nil {
 		return err
 	}
-	return s.one(ctx, "not today", `INSERT INTO skips (goal_id, local_date) SELECT id, $3 FROM goals WHERE user_id = $1 AND id::text = $2
+	return s.one(ctx, "not today", `INSERT INTO skips (goal_id, local_date) SELECT id, $3 FROM goals WHERE user_id = $1 AND id = $2
 		ON CONFLICT (goal_id, local_date) DO UPDATE SET local_date = excluded.local_date`, userID, goalID, today)
 }
 
@@ -403,7 +435,7 @@ func (s *Service) one(ctx context.Context, what, sql string, args ...any) error 
 
 // lockGoal makes sure the goal is the user's, and that its changes come one by one.
 func lockGoal(ctx context.Context, tx pgx.Tx, userID, goalID string) error {
-	tag, err := tx.Exec(ctx, "SELECT 1 FROM goals WHERE user_id = $1 AND id::text = $2 FOR UPDATE", userID, goalID)
+	tag, err := tx.Exec(ctx, "SELECT 1 FROM goals WHERE user_id = $1 AND id = $2 FOR UPDATE", userID, goalID)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
@@ -416,10 +448,20 @@ func lockUser(ctx context.Context, tx pgx.Tx, userID string) error {
 }
 
 func wrap(what string, err error) error {
-	if err == nil || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrTooManyTodos) {
+	if BadID(err) {
+		return ErrNotFound
+	}
+	if err == nil || errors.Is(err, ErrPhotos) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrTooManyTodos) {
 		return err
 	}
 	return fmt.Errorf("goals: %s: %w", what, err)
+}
+
+// BadID reports whether the database refused an ID because it is no UUID.
+// Nothing has such an ID, so it is the same as "not found".
+func BadID(err error) bool {
+	var refused *pgconn.PgError
+	return errors.As(err, &refused) && refused.Code == "22P02"
 }
 
 func clean(in Input) (Input, error) {

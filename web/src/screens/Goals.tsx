@@ -10,6 +10,7 @@ import { Switch } from './Switch'
 import { GoalForm } from './GoalForm'
 import { Photo } from './Photo'
 import { Way } from './Way'
+import { t } from '../lib/words'
 
 interface Props {
   goals: Goal[]
@@ -33,7 +34,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
 
   const editing = goals.find((g) => g.id === form)
   if (form === 'new' || editing) {
-    return <GoalForm key={form} ai={ai} heading={editing ? 'Edit goal' : 'New goal'} goal={editing} onCancel={onBack} onSaved={async () => { await reload(); onBack() }} />
+    return <GoalForm key={form} ai={ai} heading={editing ? t('Edit goal') : t('New goal')} goal={editing} onCancel={onBack} onSaved={async () => { await reload(); onBack() }} />
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -59,12 +60,12 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
   const colors = colorsOf(goals)
   return (
     <>
-      <Banner of="goals"><h1>Goals</h1></Banner>
+      <Banner of="goals"><h1>{t('Goals')}</h1></Banner>
       <div className="goals">
       <Switch on="plan" onChange={onSwitch} />
-      <p className="soft">In order of priority. The first three get days in your week; the rest wait their turn.</p>
+      <p className="soft">{t('In order of priority. The first three get days in your week; the rest wait their turn.')}</p>
       {error && <p role="alert">{error}</p>}
-      <ol aria-label="Goals">
+      <ol aria-label={t('Goals')}>
         {goals.map((g, i) => {
           const shown = open === g.id
           return (
@@ -72,7 +73,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
               <button className="strip" aria-expanded={shown} onClick={() => setOpen(shown ? undefined : g.id)}>
                 {pictures.get(g.id)!.slice(0, 4).map((src, j) => <Photo key={j} src={src} width="(min-width: 800px) 340px, 32vw" loading="lazy" />)}
                 <span className="tint" />
-                <span className="pool"><b>{g.title}</b><span>{i < ACTIVE ? `${g.perWeek} times a week` : 'waiting'}</span></span>
+                <span className="pool"><b>{g.title}</b><span>{i < ACTIVE ? t('{n} times a week', { n: g.perWeek }) : t('waiting')}</span></span>
                 <i className="open"><Down /></i>
               </button>
               {shown && (
@@ -81,9 +82,9 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
                   {(g.why || progressOf(g) !== undefined) && <div>{g.why && <p className="why">{g.why}</p>}<Way goal={g} /></div>}
                   <Ladder goal={g} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} />
                   <div className="row">
-                    <button className="secondary" aria-label={`Edit ${g.title}`} disabled={checking} onClick={() => onForm(g.id)}>Edit</button>
-                    <button className="secondary" aria-label={`Move ${g.title} up`} disabled={i === 0} onClick={() => move(i, -1)}>More important</button>
-                    <button className="secondary" aria-label={`Move ${g.title} down`} disabled={i === goals.length - 1} onClick={() => move(i, 1)}>Less important</button>
+                    <button className="secondary" aria-label={t('Edit {goal}', { goal: g.title })} disabled={checking} onClick={() => onForm(g.id)}>{t('Edit')}</button>
+                    <button className="secondary" aria-label={t('Move {goal} up', { goal: g.title })} disabled={i === 0} onClick={() => move(i, -1)}>{t('More important')}</button>
+                    <button className="secondary" aria-label={t('Move {goal} down', { goal: g.title })} disabled={i === goals.length - 1} onClick={() => move(i, 1)}>{t('Less important')}</button>
                   </div>
                 </div>
               )}
@@ -91,7 +92,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
           )
         })}
       </ol>
-      <button className="primary" onClick={() => onForm('new')}>Add a goal</button>
+      <button className="primary" onClick={() => onForm('new')}>{t('Add a goal')}</button>
       </div>
     </>
   )
@@ -107,25 +108,25 @@ function Ladder({ goal, onTick }: { goal: Goal; onTick: (piece: Piece) => void }
     <>
       {steps.length > 0 && (
         <dl className="rungs">
-          {steps.map((s) => <div key={s.label}><dt>{s.label}</dt><dd>{amount(s.value, goal.unit)} <span className="soft">by {shortDate(s.date)}</span></dd></div>)}
+          {steps.map((s) => <div key={s.label}><dt>{t(s.label)}</dt><dd>{amount(s.value, goal.unit)} <span className="soft">{t('by {date}', { date: shortDate(s.date) })}</span></dd></div>)}
         </dl>
       )}
-      {steps.length === 0 && goal.deadline && <p className="soft">By {longDate(goal.deadline)}</p>}
+      {steps.length === 0 && goal.deadline && <p className="soft">{t('By {date}', { date: longDate(goal.deadline) })}</p>}
       {goal.pieces.length > 0 && (
-        <ol className="pieces" aria-label={`Pieces of ${goal.title}`}>
+        <ol className="pieces" aria-label={t('Pieces of {goal}', { goal: goal.title })}>
           {goal.pieces.map((p, i) => (
             <li key={p.id} data-done={p.done}>
-              <div>{p.pieces.length ? <h3>{p.title}</h3> : tick(p)}{due[i] && !p.done && <span className="soft">by {shortDate(due[i])}</span>}</div>
+              <div>{p.pieces.length ? <h3>{p.title}</h3> : tick(p)}{due[i] && !p.done && <span className="soft">{t('by {date}', { date: shortDate(due[i]) })}</span>}</div>
               {p.pieces.length > 0 && <ul>{p.pieces.map((s) => <li key={s.id} data-done={s.done}>{tick(s)}</li>)}</ul>}
             </li>
           ))}
         </ol>
       )}
       <dl className="rungs">
-        <div><dt>The next step</dt><dd>{stepFor(goal, 'medium')}</dd></div>
-        <div><dt>On a low day</dt><dd>{goal.stepLow}</dd></div>
-        {stepFor(goal, 'full') !== stepFor(goal, 'medium') && <div><dt>On a high day</dt><dd>{goal.stepFull}</dd></div>}
-        <div><dt>So far</dt><dd>{stepCount(goal.steps)}</dd></div>
+        <div><dt>{t('The next step')}</dt><dd>{stepFor(goal, 'medium')}</dd></div>
+        <div><dt>{t('On a low day')}</dt><dd>{goal.stepLow}</dd></div>
+        {stepFor(goal, 'full') !== stepFor(goal, 'medium') && <div><dt>{t('On a high day')}</dt><dd>{goal.stepFull}</dd></div>}
+        <div><dt>{t('So far')}</dt><dd>{stepCount(goal.steps)}</dd></div>
       </dl>
     </>
   )

@@ -1,14 +1,15 @@
 import type { Goal, Piece } from './api'
 import { dateOf } from './month'
+import { locale } from './words'
 
 const DAY = 86_400_000
 const day = (date: string) => new Date(`${date}T00:00:00`)
 const daysBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.getTime()) / DAY)
 const plus = (from: Date, days: number) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + days)
 
-export const number = (n: number) => n.toLocaleString('en-GB', { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 1 })
+export const number = (n: number) => n.toLocaleString(locale(), { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 1 })
 /** For a field to change it in; readNumber understands it again. */
-export const written = (n: number | null) => n?.toLocaleString('en-GB', { maximumFractionDigits: 2 }) ?? ''
+export const written = (n: number | null) => n?.toLocaleString(locale(), { maximumFractionDigits: 2 }) ?? ''
 
 /** Reads "5.000.000", "5,000,000", "67.5" and "67,5"; undefined for anything else. */
 export function readNumber(text: string): number | undefined {
@@ -20,8 +21,8 @@ export function readNumber(text: string): number | undefined {
 
 export const amount = (n: number, unit: string) => (unit ? `${number(n)} ${unit}` : number(n))
 /** Without the year when it is this one. */
-export const shortDate = (date: string) => day(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: day(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
-export const longDate = (date: string) => day(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+export const shortDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: day(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+export const longDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 
 /** The pieces that can be ticked: the smallest ones. */
 export const smallest = (pieces: Piece[]): Piece[] => pieces.flatMap((p) => (p.pieces.length ? smallest(p.pieces) : [p]))
@@ -33,7 +34,7 @@ export function progressOf(goal: Goal): number | undefined {
   return all.length ? all.filter((p) => p.done).length / all.length : undefined
 }
 
-export interface Rung { label: string; date: string; value: number }
+export interface Rung { label: 'The goal' | 'This quarter' | 'This month' | 'This week'; date: string; value: number }
 
 /** A number split into what to reach by the end of the quarter, the month and the week, from where it stands now. */
 export function rungs(goal: Goal, now = new Date()): Rung[] {
@@ -45,12 +46,12 @@ export function rungs(goal: Goal, now = new Date()): Rung[] {
   const value = goal.value ?? goal.start ?? 0
   const target = goal.target
   const quarter = Math.floor(now.getMonth() / 3) * 3 + 3
-  const ends: [string, Date][] = [
+  const ends: [Rung['label'], Date][] = [
     ['This quarter', new Date(now.getFullYear(), quarter, 0)],
     ['This month', new Date(now.getFullYear(), now.getMonth() + 1, 0)],
     ['This week', plus(today, 6 - ((today.getDay() + 6) % 7))],
   ]
-  const result = [{ label: 'The goal', date: goal.deadline, value: target }]
+  const result: Rung[] = [{ label: 'The goal', date: goal.deadline, value: target }]
   let last = left
   for (const [label, to] of ends) {
     const days = daysBetween(today, to)

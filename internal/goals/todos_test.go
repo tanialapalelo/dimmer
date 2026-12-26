@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/tanialapalelo/dimmer/internal/goals"
+	"github.com/tanialapalelo/dimmer/internal/testdb"
 )
 
 func todoID(n int) string { return fmt.Sprintf("22222222-2222-4222-8222-%012d", n) }
@@ -101,5 +103,24 @@ func TestTodayKeepsTheNameOfTheFinishedStep(t *testing.T) {
 	b.must(b.s.MarkDone(ctx, b.u, id, "low", ""))
 	if g := b.list()[0]; g.DoneStep != g.StepLow {
 		t.Fatalf("got %q", g.DoneStep)
+	}
+}
+
+func TestAScriptCannotAddTodosWithoutEnd(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	now := time.Now()
+	s := goals.New(pool, func() time.Time { return now })
+	u := user(t, pool, "UTC")
+	if _, err := pool.Exec(ctx, "INSERT INTO todos (id, user_id, title, created_at, done_on) SELECT gen_random_uuid(), $1, 'x', $2::timestamptz, $2::timestamptz::date FROM generate_series(1, $3)", u, now, goals.MaxTodosADay); err != nil {
+		t.Fatal(err)
+	}
+	one := goals.Todo{ID: "00000000-0000-0000-0000-000000000009", Title: "One more"}
+	if err := s.AddTodo(ctx, u, one); !errors.Is(err, goals.ErrTooManyTodos) {
+		t.Fatalf("got %v, want ErrTooManyTodos", err)
+	}
+	now = now.Add(25 * time.Hour)
+	if err := s.AddTodo(ctx, u, one); err != nil {
+		t.Fatal(err)
 	}
 }

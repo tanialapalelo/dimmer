@@ -33,6 +33,15 @@ export async function renewReminders(pushKey: string): Promise<void> {
   await subscribe(pushKey)
 }
 
+/** Stops the reminders on this phone, here and on the server. */
+export async function disableReminders(): Promise<void> {
+  if (!supported()) return
+  const subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
+  if (!subscription) return
+  await api.unsubscribe(subscription.endpoint)
+  await subscription.unsubscribe()
+}
+
 async function subscribe(pushKey: string): Promise<void> {
   const { pushManager } = await navigator.serviceWorker.ready
   const key = decodeKey(pushKey)

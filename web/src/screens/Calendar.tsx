@@ -3,6 +3,7 @@ import { api, messageOf, stepCount, type Goal, type History } from '../lib/api'
 import { dateOf, dayName, daysOf, monthName, monthOf } from '../lib/month'
 import { pictureOf, picturesOf } from '../lib/photos'
 import { Photo } from './Photo'
+import { t } from '../lib/words'
 
 const PER_DAY = 4 // more photos than this are too small to recognize
 
@@ -40,9 +41,9 @@ export function Calendar({ goals, month: asked }: { goals: Goal[]; month?: strin
     <section className="calendar" aria-busy={!history && !error}>
       <h2>{monthName(month)}</h2>
       {!history && error
-        ? <div className="notice stack"><p role="alert">{error}</p><button className="secondary" onClick={() => setTries(tries + 1)}>Try again</button></div>
+        ? <div className="notice stack"><p role="alert">{error}</p><button className="secondary" onClick={() => setTries(tries + 1)}>{t('Try again')}</button></div>
         : <p className="soft">{history ? stepCount(steps) : ' '}</p>}
-      <div className="weekdays" aria-hidden="true">{[...'MTWTFSS'].map((d, i) => <span key={i}>{d}</span>)}</div>
+      <div className="weekdays" aria-hidden="true">{[...t('MTWTFSS')].map((d, i) => <span key={i}>{d}</span>)}</div>
       <ol aria-label={monthName(month)}>
         {days.map((day, i) => {
           const done = finished.get(dateOf(day)) ?? []

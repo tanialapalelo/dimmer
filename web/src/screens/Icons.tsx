@@ -10,6 +10,7 @@ export const Back = () => <Icon><path d="M15 5l-7 7 7 7" /></Icon>
 export const Forward = () => <Icon><path d="M9 5l7 7-7 7" /></Icon>
 
 export const Mix = () => <Icon><path d="M3 7h4c5 0 5 10 10 10h4m-3-3l3 3-3 3M3 17h4c1.700 0 2.800-1.100 3.600-2.600M14 9.200C14.800 8 15.700 7 17 7h4m-3-3l3 3-3 3" /></Icon>
+export const Up = () => <Icon><path d="M12 15V4m-4.500 4L12 3.500 16.500 8M5 12v7.500h14V12" /></Icon>
 
 const DRAWN: Record<Idea['icon'], string> = {
   heart: 'M17 23C8 16 4 12 5 7c1-4 8-5 12 1 4-6 11-5 12-1 1 5-4 9-12 16z',

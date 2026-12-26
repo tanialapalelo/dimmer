@@ -1,3 +1,5 @@
+import { locale } from './words'
+
 // Months are written like the API does: "2027-01".
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -18,5 +20,5 @@ export function daysOf(month: string): { days: Date[]; empty: number } {
   return { days, empty: (first.getDay() + 6) % 7 }
 }
 
-export const monthName = (month: string) => firstDay(month).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
-export const dayName = (day: Date) => day.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })
+export const monthName = (month: string) => firstDay(month).toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
+export const dayName = (day: Date) => day.toLocaleDateString(locale(), { day: 'numeric', month: 'long' })

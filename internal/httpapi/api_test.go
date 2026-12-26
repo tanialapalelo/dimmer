@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -50,7 +51,7 @@ func newServerWith(t *testing.T, plans httpapi.Planner) *httptest.Server {
 	g := goals.New(pool, time.Now)
 	srv := httptest.NewServer(httpapi.New(httpapi.Deps{
 		DB: pool, Accounts: account.New(pool, code, time.Now), Goals: g, Subscriptions: push.NewStore(pool),
-		Reminders: reminder.New(pool, g, noPush{}, time.Now), PushKey: "public-key", Planner: plans,
+		Reminders: reminder.New(pool, g, noPush{}, time.Now), PushKey: "public-key", Planner: plans, Quota: planner.NewQuota(pool, time.Now),
 		Static: fstest.MapFS{"index.html": {Data: []byte("<title>Dimmer</title>")}},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}))
@@ -233,25 +234,27 @@ func TestPlan(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 	c.want(502, "POST", "/api/plan", map[string]any{"title": "fail", "perWeek": 3})
-	for range 8 {
+	for range 20 { // a mistake costs nothing
+		c.want(400, "POST", "/api/plan", map[string]any{"title": " ", "perWeek": 3})
+	}
+	for range 3 {
 		c.want(200, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
 	}
 	c.want(429, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
-	other, _ := join(t, srv)
-	other.want(200, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
 
 	// Everyone together: 60 a day.
-	for range 5 {
+	allowed := 5
+	for range 12 {
 		more, _ := join(t, srv)
-		for range 10 {
-			resp, _ := more.do("POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
-			if resp.StatusCode != 200 && resp.StatusCode != 429 {
-				t.Fatalf("got %d", resp.StatusCode)
+		for range 5 {
+			if resp, _ := more.do("POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3}); resp.StatusCode == 200 {
+				allowed++
 			}
 		}
 	}
-	late, _ := join(t, srv)
-	late.want(429, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
+	if allowed != 60 {
+		t.Fatalf("%d plans in a day, want 60", allowed)
+	}
 
 	without, _ := join(t, newServerWith(t, nil))
 	without.want(404, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
@@ -412,4 +415,78 @@ func TestPreferences(t *testing.T) {
 	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "7:00"})
 	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": []string{"a", "b", "c", "d"}})
 	c.want(400, "PUT", "/api/preferences", map[string]any{"remindAt": "07:00", "boardLines": []string{strings.Repeat("a", 61)}})
+}
+
+func TestTakingDataAlongAndLeaving(t *testing.T) {
+	srv := newServer(t)
+	c, link := join(t, srv)
+	other, _ := join(t, srv)
+	addGoal(other)
+	id := addGoal(c)
+	var photo bytes.Buffer
+	if err := jpeg.Encode(&photo, image.NewGray(image.Rect(0, 0, 4, 4)), nil); err != nil {
+		t.Fatal(err)
+	}
+	c.want(204, "PUT", "/api/goals/"+id+"/photo", photo.Bytes())
+	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low"})
+
+	data := c.want(200, "GET", "/api/export", nil)
+	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(z.File) != 2 || z.File[0].Name != "dimmer.json" || z.File[1].Name != "photos/"+id+".jpg" {
+		t.Fatalf("files: %v", z.File)
+	}
+	f, err := z.File[0].Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Account map[string]any
+		Goals   []map[string]any
+		Steps   []map[string]any `json:"finished_steps"`
+	}
+	if err := json.NewDecoder(f).Decode(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Goals) != 1 || saved.Goals[0]["title"] != "Run" || len(saved.Steps) != 1 || saved.Account["restore_hash"] != nil {
+		t.Fatalf("saved: %+v", saved)
+	}
+
+	resp, _ := c.do("DELETE", "/api/me", nil)
+	if resp.StatusCode != 204 || len(resp.Cookies()) != 1 || resp.Cookies()[0].MaxAge >= 0 || resp.Header.Get("Clear-Site-Data") == "" {
+		t.Fatalf("delete: %d %v", resp.StatusCode, resp.Header)
+	}
+	c.want(401, "GET", "/api/goals", nil)
+	(&client{t: t, base: srv.URL}).want(401, "POST", "/api/restore", map[string]string{"restore": link})
+	if got := string(other.want(200, "GET", "/api/goals", nil)); !strings.Contains(got, "Run") {
+		t.Fatalf("someone else's goals: %s", got)
+	}
+	other.want(204, "POST", "/api/sign-out", nil)
+	other.want(401, "GET", "/api/me", nil)
+}
+
+func TestLanguage(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	c.want(400, "PUT", "/api/language", map[string]string{"language": "xx"})
+	c.want(204, "PUT", "/api/language", map[string]string{"language": "id"})
+	if got := string(c.want(200, "GET", "/api/me", nil)); !strings.Contains(got, `"language":"id"`) {
+		t.Fatalf("me: %s", got)
+	}
+	if got := string(c.want(200, "POST", "/api/reminders/test/answer", map[string]string{"answer": "done"})); !strings.Contains(got, "Selesai berfungsi") {
+		t.Fatalf("answer: %s", got)
+	}
+}
+
+func TestAScriptIsSlowedDown(t *testing.T) {
+	srv := newServer(t)
+	c, _ := join(t, srv)
+	for range 120 {
+		c.want(204, "PUT", "/api/language", map[string]string{"language": "en"})
+	}
+	c.want(429, "PUT", "/api/language", map[string]string{"language": "en"})
+	c.want(200, "GET", "/api/goals", nil) // looking still works
+	other, _ := join(t, srv)
+	other.want(204, "PUT", "/api/language", map[string]string{"language": "en"})
 }

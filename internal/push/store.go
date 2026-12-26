@@ -61,6 +61,14 @@ func (s *Store) For(ctx context.Context, userID string) ([]Subscription, error) 
 	return subs, nil
 }
 
+// Remove forgets one of the user's own browsers.
+func (s *Store) Remove(ctx context.Context, userID, endpoint string) error {
+	if _, err := s.pool.Exec(ctx, "DELETE FROM push_subscriptions WHERE user_id = $1 AND endpoint = $2", userID, endpoint); err != nil {
+		return fmt.Errorf("push: remove subscription: %w", err)
+	}
+	return nil
+}
+
 // Delete forgets a subscription.
 func (s *Store) Delete(ctx context.Context, endpoint string) error {
 	if _, err := s.pool.Exec(ctx, "DELETE FROM push_subscriptions WHERE endpoint = $1", endpoint); err != nil {

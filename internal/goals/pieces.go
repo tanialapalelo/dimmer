@@ -103,7 +103,7 @@ func (s *Service) SetPieces(ctx context.Context, userID, goalID string, in []Pie
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id::text, goal_id::text, parent_id::text, title, done_on IS NOT NULL FROM pieces
-			WHERE goal_id::text = $1 ORDER BY position`, goalID)
+			WHERE goal_id = $1 ORDER BY position`, goalID)
 		if err != nil {
 			return err
 		}
@@ -121,7 +121,7 @@ func (s *Service) SetPieces(ctx context.Context, userID, goalID string, in []Pie
 				err = tx.QueryRow(ctx, `INSERT INTO pieces (goal_id, parent_id, title, position) VALUES ($1::text::uuid, $2::text::uuid, $3, $4) RETURNING id::text`,
 					goalID, parent, title, position).Scan(&id)
 			} else {
-				_, err = tx.Exec(ctx, "UPDATE pieces SET parent_id = $2::text::uuid, title = $3, position = $4 WHERE id::text = $1", id, parent, title, position)
+				_, err = tx.Exec(ctx, "UPDATE pieces SET parent_id = $2::text::uuid, title = $3, position = $4 WHERE id = $1", id, parent, title, position)
 			}
 			kept = append(kept, id)
 			return id, err
@@ -133,7 +133,7 @@ func (s *Service) SetPieces(ctx context.Context, userID, goalID string, in []Pie
 						WHEN $2 THEN NULL
 						WHEN EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id) THEN (SELECT CASE WHEN bool_and(c.done_on IS NOT NULL) THEN max(c.done_on) END FROM pieces c WHERE c.parent_id = p.id)
 						ELSE p.done_on END
-					WHERE id::text = $1`, bigs[i], len(p.Pieces) > 0); err != nil {
+					WHERE id = $1`, bigs[i], len(p.Pieces) > 0); err != nil {
 					return err
 				}
 			}
@@ -147,7 +147,7 @@ func (s *Service) SetPieces(ctx context.Context, userID, goalID string, in []Pie
 				}
 			}
 		}
-		_, err = tx.Exec(ctx, "DELETE FROM pieces WHERE goal_id::text = $1 AND NOT id::text = ANY($2)", goalID, kept)
+		_, err = tx.Exec(ctx, "DELETE FROM pieces WHERE goal_id = $1 AND NOT id = ANY($2::text[]::uuid[])", goalID, kept)
 		return err
 	}))
 }
@@ -249,7 +249,7 @@ func (s *Service) TickPiece(ctx context.Context, userID, pieceID string, done bo
 	}
 	return wrap("tick piece", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var goalID string
-		err := tx.QueryRow(ctx, `SELECT g.id::text FROM goals g JOIN pieces p ON p.goal_id = g.id WHERE g.user_id = $1 AND p.id::text = $2
+		err := tx.QueryRow(ctx, `SELECT g.id::text FROM goals g JOIN pieces p ON p.goal_id = g.id WHERE g.user_id = $1 AND p.id = $2
 			AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id) FOR UPDATE OF g`, userID, pieceID).Scan(&goalID)
 		if err != nil {
 			return missing(err)
@@ -257,15 +257,15 @@ func (s *Service) TickPiece(ctx context.Context, userID, pieceID string, done bo
 		if !done {
 			// Another piece finished today keeps the day.
 			if _, err := tx.Exec(ctx, `UPDATE done_steps d SET piece_id = p.id FROM pieces p
-				WHERE d.piece_id::text = $1 AND d.local_date = $2 AND p.goal_id = d.goal_id AND p.done_on = $2 AND p.id <> d.piece_id
+				WHERE d.piece_id = $1 AND d.local_date = $2 AND p.goal_id = d.goal_id AND p.done_on = $2 AND p.id <> d.piece_id
 				AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id)`, pieceID, today); err != nil {
 				return err
 			}
-			gone, err := tx.Exec(ctx, "DELETE FROM done_steps WHERE piece_id::text = $1 AND local_date = $2", pieceID, today)
+			gone, err := tx.Exec(ctx, "DELETE FROM done_steps WHERE piece_id = $1 AND local_date = $2", pieceID, today)
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, "UPDATE pieces SET done_on = NULL WHERE id::text = $1", pieceID); err != nil || gone.RowsAffected() == 0 {
+			if _, err := tx.Exec(ctx, "UPDATE pieces SET done_on = NULL WHERE id = $1", pieceID); err != nil || gone.RowsAffected() == 0 {
 				return err
 			}
 			return keepWeek(ctx, tx, goalID, today, true)
@@ -274,7 +274,7 @@ func (s *Service) TickPiece(ctx context.Context, userID, pieceID string, done bo
 			return err
 		}
 		// Today's step may have been another piece.
-		_, err = tx.Exec(ctx, "UPDATE pieces SET done_on = COALESCE(done_on, $2) WHERE id::text = $1", pieceID, today)
+		_, err = tx.Exec(ctx, "UPDATE pieces SET done_on = COALESCE(done_on, $2) WHERE id = $1", pieceID, today)
 		return err
 	}))
 }

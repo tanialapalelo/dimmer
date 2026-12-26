@@ -14,9 +14,11 @@ A vision board that sends you one small step a day, sized to your energy.
   closer, stood still or moved away, and whether the important ones came first.
 - **Board**: pictures, sentences and progress in columns to scroll through,
   arranged anew every day or when you mix it up. Tap one to open its goal.
-  Dimmer picks photos that fit; your own are toned to match.
+  Dimmer picks photos that fit; your own are toned to match. Share it as one
+  picture, without the goals you leave out; it also fits a phone's lock screen.
 
-A new goal needs three answers: what, by when and how often. With an Anthropic
+A new board starts with photos to tap: up to three goals, with their steps
+written for you. A goal of your own needs three answers: what, by when and how often. With an Anthropic
 API key, "Plan it with AI" breaks it into pieces that you check before saving.
 It sends the goal's name, its date and the times a week to Claude, only when
 you press the button. Without a key, Dimmer suggests pieces from the words in
@@ -25,7 +27,16 @@ the name.
 You choose one time and how often a week; Dimmer picks the days for your first
 three goals and sends one step a day, with **Done** and **Low energy** on the
 notification. The low step counts as much as the full one. It is a web app you
-can install, and the board opens without a connection.
+can install, and the board opens without a connection. On Sunday it also invites
+you to look back on your week.
+
+The app speaks English and Indonesian. Every text is written in English in the
+code; `web/src/lib/indonesian.ts` has the translations, and TypeScript refuses a
+text without one.
+
+There are no names, emails or passwords: a restore link opens a board on another
+phone. In Settings people can download everything they saved, sign out, or
+delete their account.
 
 The photos in `web/src/photos` come from Unsplash, under the Unsplash License.
 
@@ -52,28 +63,25 @@ All settings come from the environment.
 | `INVITE_CODE` | Lets a new person in; at least 12 characters |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Sign the notifications; `server -vapid` makes a pair |
 | `SITE_URL` | Public address, starting with `https://` |
-| `ANTHROPIC_API_KEY` | Optional. Turns on AI plans: 10 an hour per person, 60 a day for everyone |
+| `ANTHROPIC_API_KEY` | Optional. Turns on AI plans |
 | `TRUST_PROXY` | `true` only when a reverse proxy is the only way in |
 | `PORT` | Default `8080` |
 
-## Behind nginx and Cloudflare
+## On a server
 
-Invite codes are protected by a limit per address, so the app has to see the
-visitor's real address. Accept connections only from Cloudflare, and set:
+[deploy/README.md](deploy/README.md) has the steps, with an nginx example,
+backups and a check that a backup can be restored. The limits for wrong invite
+codes count per address, so the app has to see the visitor's real address:
+set `TRUST_PROXY=true` only when nginx is the only way in and replaces
+`X-Forwarded-For`, as in that example.
 
-```nginx
-# One set_real_ip_from line for each range on https://www.cloudflare.com/ips/
-set_real_ip_from 173.245.48.0/20;
-real_ip_header CF-Connecting-IP;
+## Limits
 
-client_max_body_size 3m;   # photos are up to 2 MB
-add_header Strict-Transport-Security "max-age=31536000" always;
-
-location / {
-    proxy_pass http://127.0.0.1:8080;
-    proxy_set_header Host $host;
-    proxy_set_header X-Forwarded-For $remote_addr;   # replaces whatever the visitor sent
-}
-```
-
-Then set `TRUST_PROXY=true`, and make the invite code with `openssl rand -hex 16`.
+| What | Limit |
+|---|---|
+| People | 50 |
+| Goals, open to-dos | 20 and 100 per person; 200 new to-dos a day |
+| Photos | 1 MB each, 12 MB together, 40 uploads an hour |
+| Changes | 120 a minute per person |
+| AI plans | 5 a day per person, 60 a day for everyone |
+| Joining | 10 wrong codes per address in 15 minutes, 15 new people per address an hour |

@@ -2,7 +2,11 @@
 // opening the app, and lets the app open without a connection. It keeps only
 // the app itself; the page remembers the board (src/lib/saved.ts).
 const CACHE = 'app'
-const LABELS = { done: 'Done', low: 'Low energy', later: 'Not today' }
+const WORDS = {
+  en: { done: 'Done', low: 'Low energy', later: 'Not today', failed: "Couldn't save that", again: 'Check your connection, then tap again.', open: 'Open Dimmer to see your board.' },
+  id: { done: 'Selesai', low: 'Energi rendah', later: 'Lain hari', failed: 'Gagal menyimpan', again: 'Cek koneksimu, lalu ketuk lagi.', open: 'Buka Dimmer untuk melihat papanmu.' },
+}
+const wordsOf = (language) => WORDS[language] ?? WORDS.en
 
 self.addEventListener('install', (event) => {
   self.skipWaiting()
@@ -80,34 +84,37 @@ function show(message, renotify = false) {
     renotify,
     icon: '/icon-192.png',
     badge: '/badge-96.png', // Android draws only its shape, in the status bar
-    data: { id: message.reminderId },
-    actions: message.actions.map((action) => ({ action, title: LABELS[action] })),
+    data: { id: message.reminderId, language: message.language, open: message.open },
+    actions: message.actions.map((action) => ({ action, title: wordsOf(message.language)[action] })),
   })
 }
 
-async function openApp() {
+// Opens today, or the look back after the weekly message.
+async function openApp(where = 'today') {
   const windows = await self.clients.matchAll({ type: 'window' })
-  if (!windows[0]) return self.clients.openWindow('/#today')
-  windows[0].postMessage('today')
+  if (!windows[0]) return self.clients.openWindow(`/#${where}`)
+  windows[0].postMessage(where)
   return windows[0].focus()
 }
 
 // A tap must never vanish silently, for example without a connection. Trying
 // again happens here and not in the app, because this reminder knows its day.
-function showFailure(id, choice, canRetry) {
+function showFailure({ id, language }, choice, canRetry) {
+  const words = wordsOf(language)
   return show({
     reminderId: id,
-    title: "Couldn't save that",
-    body: canRetry ? 'Check your connection, then tap again.' : 'Open Dimmer to see your board.',
+    language,
+    title: words.failed,
+    body: canRetry ? words.again : words.open,
     actions: canRetry ? [choice] : [],
   })
 }
 
-async function answer(id, choice) {
+async function answer(data, choice) {
   let next
   try {
     const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
-    const response = await fetch(`/api/reminders/${encodeURIComponent(id)}/answer`, {
+    const response = await fetch(`/api/reminders/${encodeURIComponent(data.id)}/answer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ answer: choice, timezone: timeZone }),
@@ -116,11 +123,11 @@ async function answer(id, choice) {
       signal: AbortSignal.timeout?.(15000),
     })
     // Signed out, or the goal is gone: trying again can't help.
-    if (response.status === 401 || response.status === 404) return showFailure(id, choice, false)
+    if (response.status === 401 || response.status === 404) return showFailure(data, choice, false)
     if (!response.ok) throw new Error(`answered ${response.status}`)
     next = (await response.json()).next
   } catch {
-    return showFailure(id, choice, true)
+    return showFailure(data, choice, true)
   }
   if (next) await show(next)
   for (const window of await self.clients.matchAll({ type: 'window' })) window.postMessage('changed')
@@ -131,5 +138,5 @@ self.addEventListener('push', (event) => event.waitUntil(show(event.data.json(),
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
   const { action } = event
-  event.waitUntil(action ? answer(event.notification.data.id, action) : openApp())
+  event.waitUntil(action ? answer(event.notification.data, action) : openApp(event.notification.data?.open))
 })

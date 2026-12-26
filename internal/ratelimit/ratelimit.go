@@ -13,6 +13,7 @@ type Limiter struct {
 	limit   int
 	window  time.Duration
 	entries map[string]*window
+	cleaned time.Time
 }
 
 type window struct {
@@ -39,13 +40,16 @@ func (l *Limiter) Allow(key string, now time.Time) bool {
 	defer l.mu.Unlock()
 
 	// Drop expired windows so the map cannot grow without bound.
-	for k, w := range l.entries {
-		if now.Sub(w.start) >= l.window {
-			delete(l.entries, k)
+	if now.Sub(l.cleaned) >= l.window {
+		l.cleaned = now
+		for k, w := range l.entries {
+			if now.Sub(w.start) >= l.window {
+				delete(l.entries, k)
+			}
 		}
 	}
 	w, ok := l.entries[key]
-	if !ok {
+	if !ok || now.Sub(w.start) >= l.window {
 		w = &window{start: now}
 		l.entries[key] = w
 	}

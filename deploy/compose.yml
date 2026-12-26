@@ -1,0 +1,62 @@
+# Dimmer on a server. The settings come from the environment and never enter
+# git; deploy/README.md says which ones there are.
+name: dimmer-live
+
+services:
+  db:
+    image: postgres:17.9-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dimmer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is required}
+      POSTGRES_DB: dimmer
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks: [inside] # not reachable from outside, and it can't reach out
+    mem_limit: 512m
+    security_opt: ["no-new-privileges:true"]
+    logging: &logging
+      driver: json-file
+      options: { max-size: 5m, max-file: "3" }
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dimmer -d dimmer"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: ..
+    image: dimmer:live
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://dimmer:${POSTGRES_PASSWORD}@db:5432/dimmer?sslmode=disable
+      SITE_URL: ${SITE_URL:?is required}
+      INVITE_CODE: ${INVITE_CODE:?is required}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?is required}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?is required}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      TRUST_PROXY: "true" # nginx is the only way in: the port below is local
+    ports:
+      - "127.0.0.1:${APP_PORT:-8137}:8080"
+    networks: [inside, outside]
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    healthcheck:
+      test: ["CMD", "/server", "-healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+networks:
+  inside:
+    internal: true
+  outside:
+
+volumes:
+  db-data:

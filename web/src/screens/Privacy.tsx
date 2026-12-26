@@ -1,0 +1,35 @@
+import { t, type Text } from '../lib/words'
+import { Banner } from './Banner'
+
+const PARTS: [Text, Text[]][] = [
+  ['What Dimmer saves', [
+    'Your goals, steps, to-dos, check-ins and photos, your time zone, your language and the time of your reminder. No name, email or phone number.',
+    'Photos are made smaller on your phone first. The place where they were taken is removed before they are sent.',
+    'One cookie keeps you signed in. There are no ads and no trackers.',
+    'The server keeps technical logs for a short time. They can include your IP address.',
+  ]],
+  ['Who can see it', [
+    'Nobody else who uses Dimmer. The person who runs this Dimmer looks after the server and could technically read what is saved there, so leave out what you would not tell them.',
+    'Anyone who has your restore link can open your board.',
+  ]],
+  ['What goes to other companies', [
+    'Reminders travel through the notification service of your browser, such as Google, Apple or Mozilla. Their text is encrypted on the way.',
+    'If this Dimmer has AI, the name of a goal, its date and times a week go to Claude, made by Anthropic. That only happens when you tap the button for it.',
+  ]],
+  ['Taking it along, or leaving', [
+    'In Settings you can download everything, or delete your account. Deleting takes away your goals, photos and steps at once. Backups may keep them for up to 30 days more.',
+    'Questions? Ask the person who invited you.',
+  ]],
+]
+
+export function Privacy() {
+  return (
+    <main className="page">
+      <Banner of="settings"><h1>{t('Privacy')}</h1></Banner>
+      <div className="narrow stack settings">
+        {PARTS.map(([title, texts]) => <section key={title} className="stack"><h2>{t(title)}</h2>{texts.map((text) => <p key={text}>{t(text)}</p>)}</section>)}
+        <a className="secondary" href="/">{t('Back to Dimmer')}</a>
+      </div>
+    </main>
+  )
+}

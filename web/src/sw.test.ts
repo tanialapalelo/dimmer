@@ -25,7 +25,7 @@ function phone(fetchReply: () => Promise<Response>) {
     await Promise.all(waits)
   }
   return {
-    shown, opened, requests,
+    shown, opened, requests, fire,
     push: (message: object) => fire('push', { data: { json: () => message } }),
     tap: (action: string, id = 'r1') => fire('notificationclick', { action, notification: { data: { id }, close: () => {} } }),
   }
@@ -68,6 +68,22 @@ describe('service worker', () => {
     expect(p.shown[0]!.options.body).toBe('Check your connection, then tap again.')
     expect(p.shown[0]!.options.data).toEqual({ id: 'r1' })
     expect(p.shown[0]!.options.actions).toEqual([{ action: 'done', title: 'Done' }])
+  })
+
+  it('speaks the language of the message, also when a tap fails', async () => {
+    const p = phone(reply({}, 500))
+    await p.push({ reminderId: 'r1', title: 'Baca', body: 'Buku', actions: ['done', 'low'], language: 'id' })
+    expect(p.shown[0]!.options.actions.map((a) => a.title)).toEqual(['Selesai', 'Energi rendah'])
+    await p.fire('notificationclick', { action: 'done', notification: { data: p.shown[0]!.options.data, close: () => {} } })
+    expect(p.shown[1]!.title).toBe('Gagal menyimpan')
+    expect(p.shown[1]!.options.actions[0]!.title).toBe('Selesai')
+  })
+
+  it('opens the look back from the weekly message', async () => {
+    const p = phone(reply({}))
+    await p.push({ reminderId: 'r1', title: 'Your week: 4 steps', body: '', actions: [], open: 'review' })
+    await p.fire('notificationclick', { action: '', notification: { data: p.shown[0]!.options.data, close: () => {} } })
+    expect(p.opened).toEqual(['/#review'])
   })
 
   it('opens the app on a tap outside the buttons', async () => {

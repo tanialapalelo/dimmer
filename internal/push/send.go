@@ -32,6 +32,8 @@ type Message struct {
 	Title      string   `json:"title"`
 	Body       string   `json:"body"`
 	Actions    []string `json:"actions"` // "done", "low"
+	Language   string   `json:"language"`
+	Open       string   `json:"open,omitempty"` // "review" opens the look back instead of today
 }
 
 // Sender signs and sends messages with the server's VAPID keys.

@@ -1,3 +1,5 @@
+import { fromServer, t, type Language } from './words'
+
 export type Level = 'low' | 'medium' | 'full'
 
 export interface GoalInput {
@@ -55,6 +57,7 @@ export interface Me {
   remindAt: string // "19:30"
   boardLines: string[]
   ai: boolean // whether AI can plan a goal here
+  language: Language
 }
 
 /** What AI suggests for a goal. Nothing is saved yet. */
@@ -121,6 +124,19 @@ export class ApiError extends Error {
   }
 }
 
+/** Everything that is saved, as a zip file. */
+export async function exportAll(): Promise<Blob> {
+  let response: Response
+  try {
+    response = await fetch('/api/export')
+    if (response.ok) return await response.blob()
+  } catch {
+    throw new ApiError(t("Couldn't save or load. Check your connection and try again."), 0)
+  }
+  const { message } = await response.json().catch(() => ({}))
+  throw new ApiError(message ? fromServer(message) : t('Something went wrong. Try again.'), response.status)
+}
+
 async function call<T = void>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response
   try {
@@ -132,17 +148,17 @@ async function call<T = void>(method: string, path: string, body?: unknown): Pro
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError("Couldn't save or load. Check your connection and try again.", 0)
+    throw new ApiError(t("Couldn't save or load. Check your connection and try again."), 0)
   }
   if (response.status === 204) return undefined as T
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new ApiError(data.message ?? 'Something went wrong. Try again.', response.status, data.field)
+  if (!response.ok) throw new ApiError(data.message ? fromServer(data.message) : t('Something went wrong. Try again.'), response.status, data.field)
   return data as T
 }
 
 export const api = {
   me: () => call<Me>('GET', '/api/me'),
-  join: (code: string, timezone: string) => call<unknown>('POST', '/api/join', { code, timezone }),
+  join: (code: string, timezone: string) => call<{ restore: string }>('POST', '/api/join', { code, timezone }),
   restore: (restore: string) => call('POST', '/api/restore', { restore }),
   newRestoreLink: () => call<{ restore: string }>('POST', '/api/restore-link'),
   signOutOthers: () => call<{ restore: string }>('POST', '/api/sign-out-others'),
@@ -169,6 +185,10 @@ export const api = {
   streak: () => call<Streak>('GET', '/api/streak'),
   history: (month: string) => call<History>('GET', `/api/steps?month=${month}`),
   subscribe: (subscription: PushSubscriptionJSON) => call('POST', '/api/push-subscriptions', subscription),
+  unsubscribe: (endpoint: string) => call('DELETE', '/api/push-subscriptions', { endpoint }),
+  setLanguage: (language: Language) => call('PUT', '/api/language', { language }),
+  signOut: () => call('POST', '/api/sign-out'),
+  deleteAccount: () => call('DELETE', '/api/me'),
   testPush: () => call('POST', '/api/push-test'),
 }
 
@@ -177,6 +197,6 @@ export const photoUrl = (goal: Goal) => `/api/goals/${goal.id}/photo?v=${goal.ph
 export const stepFor = (goal: Goal, level: Level) => (level !== 'low' && goal.next ? goal.next.title : { low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull }[level])
 /** What a day with much energy adds, so it always asks for more than a normal day. */
 export const extraFor = (goal: Goal, level: Level) =>
-  level !== 'full' || (!goal.next && goal.stepFull !== goal.stepMedium) ? '' : goal.next && goal.stepFull !== goal.stepMedium ? goal.stepFull : 'a little more than usual'
-export const stepCount = (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`
-export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.')
+  level !== 'full' || (!goal.next && goal.stepFull !== goal.stepMedium) ? '' : goal.next && goal.stepFull !== goal.stepMedium ? goal.stepFull : t('a little more than usual')
+export const stepCount = (n: number) => (n === 1 ? t('1 step') : t('{n} steps', { n }))
+export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : t('Something went wrong. Try again.'))

@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -39,18 +40,27 @@ const SessionLife = 400 * 24 * time.Hour
 const MaxUsers = 50
 
 const (
-	attempts      = 10  // per address
-	wrongCodes    = 100 // from everyone together, so many addresses don't help a guesser
+	attempts      = 10 // wrong ones, per address
 	attemptWindow = 15 * time.Minute
+	// joins per address and hour: enough for friends on one network, too few to take every place.
+	joins = 15
+	// A session that is used gets a new year once this much of it is gone.
+	renewAfter = 7 * 24 * time.Hour
 )
+
+// Languages the app speaks.
+var Languages = []string{"en", "id"}
 
 // User is a signed-in person.
 type User struct {
 	ID, Timezone string
 	RemindAt     string   // "19:30"
 	BoardLines   []string // extra sentences on the vision board
+	Language     string   // "en" or "id"
 	// SessionHash identifies the phone this request came from.
 	SessionHash []byte
+	// Renewed tells that the session was just extended, so the cookie has to be too.
+	Renewed bool
 }
 
 // Service owns users, sessions and restore links.
@@ -58,30 +68,40 @@ type Service struct {
 	pool       *pgxpool.Pool
 	inviteHash [sha256.Size]byte
 	now        func() time.Time
-	limiter    *ratelimit.Limiter
-	wrong      *ratelimit.Limiter
+	wrong      *ratelimit.Limiter // codes and links that weren't right, by address
+	joined     *ratelimit.Limiter
 }
 
 // New returns a Service that lets in people who know inviteCode.
 func New(pool *pgxpool.Pool, inviteCode string, now func() time.Time) *Service {
-	return &Service{pool: pool, inviteHash: sha256.Sum256([]byte(inviteCode)), now: now, limiter: ratelimit.New(attempts, attemptWindow), wrong: ratelimit.New(wrongCodes, attemptWindow)}
+	return &Service{pool: pool, inviteHash: sha256.Sum256([]byte(inviteCode)), now: now, wrong: ratelimit.New(attempts, attemptWindow), joined: ratelimit.New(joins, time.Hour)}
 }
+
+// joinLock is any number that nothing else in this database locks.
+const joinLock = 727_364_203
 
 // Join creates a user and returns a session token and a restore token.
 func (s *Service) Join(ctx context.Context, address, code, timezone string) (session, restore string, err error) {
-	if !s.limiter.Allow(address, s.now()) || s.wrong.Full("", s.now()) {
+	if s.wrong.Full(address, s.now()) {
 		return "", "", ErrTooMany
 	}
 	given := sha256.Sum256([]byte(code))
 	if subtle.ConstantTimeCompare(given[:], s.inviteHash[:]) != 1 {
-		s.wrong.Allow("", s.now())
+		s.wrong.Allow(address, s.now())
 		return "", "", ErrWrongCode
 	}
 	if !ValidTimezone(timezone) {
 		return "", "", ErrTimezone
 	}
+	if !s.joined.Allow(address, s.now()) {
+		return "", "", ErrTooMany
+	}
 	restore, restoreHash := newToken()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// One at a time, or two people could both take the last place.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", joinLock); err != nil {
+			return err
+		}
 		var id string
 		if err := tx.QueryRow(ctx, "INSERT INTO users (restore_hash, timezone) SELECT $1, $2 WHERE (SELECT count(*) FROM users) < $3 RETURNING id",
 			restoreHash, timezone, MaxUsers).Scan(&id); err != nil {
@@ -101,7 +121,7 @@ func (s *Service) Join(ctx context.Context, address, code, timezone string) (ses
 
 // Restore opens a session for whoever holds the current restore link.
 func (s *Service) Restore(ctx context.Context, address, restore string) (string, error) {
-	if !s.limiter.Allow(address, s.now()) {
+	if s.wrong.Full(address, s.now()) {
 		return "", ErrTooMany
 	}
 	var session string
@@ -115,6 +135,7 @@ func (s *Service) Restore(ctx context.Context, address, restore string) (string,
 		return err
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
+		s.wrong.Allow(address, s.now())
 		return "", ErrNoSession
 	}
 	if err != nil {
@@ -156,15 +177,51 @@ func (s *Service) SignOutOthers(ctx context.Context, u User) (string, error) {
 // User returns the user behind a session token, or ErrNoSession.
 func (s *Service) User(ctx context.Context, session string) (User, error) {
 	u := User{SessionHash: hash(session)}
-	err := s.pool.QueryRow(ctx, `SELECT u.id, u.timezone, u.remind_at, u.board_lines FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > $2`, u.SessionHash, s.now()).Scan(&u.ID, &u.Timezone, &u.RemindAt, &u.BoardLines)
+	var expires time.Time
+	err := s.pool.QueryRow(ctx, `SELECT u.id, u.timezone, u.remind_at, u.board_lines, u.language, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > $2`, u.SessionHash, s.now()).Scan(&u.ID, &u.Timezone, &u.RemindAt, &u.BoardLines, &u.Language, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNoSession
 	}
 	if err != nil {
 		return User{}, fmt.Errorf("account: read session: %w", err)
 	}
+	// Someone who keeps coming back is never signed out.
+	if renewed := s.now().Add(SessionLife); renewed.Sub(expires) > renewAfter {
+		tag, err := s.pool.Exec(ctx, "UPDATE sessions SET expires_at = $2 WHERE token_hash = $1", u.SessionHash, renewed)
+		if err != nil {
+			return User{}, fmt.Errorf("account: renew session: %w", err)
+		}
+		u.Renewed = tag.RowsAffected() > 0
+	}
 	return u, nil
+}
+
+// SignOut ends the session u came with.
+func (s *Service) SignOut(ctx context.Context, u User) error {
+	if _, err := s.pool.Exec(ctx, "DELETE FROM sessions WHERE token_hash = $1", u.SessionHash); err != nil {
+		return fmt.Errorf("account: sign out: %w", err)
+	}
+	return nil
+}
+
+// Delete removes a person and everything they saved.
+func (s *Service) Delete(ctx context.Context, userID string) error {
+	if _, err := s.pool.Exec(ctx, "DELETE FROM users WHERE id = $1", userID); err != nil {
+		return fmt.Errorf("account: delete: %w", err)
+	}
+	return nil
+}
+
+// SetLanguage chooses the language of the notifications.
+func (s *Service) SetLanguage(ctx context.Context, userID, language string) error {
+	if !slices.Contains(Languages, language) {
+		return ErrBoard
+	}
+	if _, err := s.pool.Exec(ctx, "UPDATE users SET language = $2 WHERE id = $1", userID, language); err != nil {
+		return fmt.Errorf("account: set language: %w", err)
+	}
+	return nil
 }
 
 // SetTimezone follows the user when they travel.

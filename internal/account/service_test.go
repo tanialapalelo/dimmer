@@ -115,16 +115,84 @@ func TestSessionsExpire(t *testing.T) {
 	}
 }
 
-func TestWrongCodesAreCappedAcrossAddresses(t *testing.T) {
+func TestAGuesserNeverLocksOutOthers(t *testing.T) {
 	s := account.New(testdb.New(t), code, time.Now)
 	ctx := context.Background()
-	refused := false
 	for i := range 150 {
-		_, _, err := s.Join(ctx, fmt.Sprintf("10.0.0.%d", i), "wrong", "UTC")
-		refused = refused || errors.Is(err, account.ErrTooMany)
+		_, _, _ = s.Join(ctx, fmt.Sprintf("10.0.0.%d", i), "wrong", "UTC")
 	}
-	if !refused {
-		t.Fatal("150 wrong codes from 150 addresses were all tried")
+	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC"); err != nil {
+		t.Fatalf("a friend with the right code: %v", err)
+	}
+}
+
+func TestFriendsOnOneNetworkCanAllJoin(t *testing.T) {
+	s := account.New(testdb.New(t), code, time.Now)
+	for i := range 15 {
+		if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC"); err != nil {
+			t.Fatalf("friend %d: %v", i+1, err)
+		}
+	}
+	if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC"); !errors.Is(err, account.ErrTooMany) {
+		t.Fatalf("got %v, want ErrTooMany", err)
+	}
+}
+
+func TestAUsedSessionIsRenewed(t *testing.T) {
+	now := time.Now()
+	s := account.New(testdb.New(t), code, func() time.Time { return now })
+	ctx := context.Background()
+	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, err := s.User(ctx, session); err != nil || u.Renewed {
+		t.Fatalf("a fresh session: %+v, %v", u, err)
+	}
+	now = now.Add(account.SessionLife - time.Hour)
+	if u, err := s.User(ctx, session); err != nil || !u.Renewed {
+		t.Fatalf("an old session: %+v, %v", u, err)
+	}
+	now = now.Add(2 * time.Hour)
+	if _, err := s.User(ctx, session); err != nil {
+		t.Fatalf("after its first end: %v", err)
+	}
+}
+
+func TestSignOutAndDelete(t *testing.T) {
+	pool := testdb.New(t)
+	s := account.New(pool, code, time.Now)
+	ctx := context.Background()
+	phone, link, err := s.Join(ctx, "1.1.1.1", code, "UTC")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tablet, err := s.Restore(ctx, "1.1.1.1", link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.User(ctx, phone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SignOut(ctx, u); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.User(ctx, phone); !errors.Is(err, account.ErrNoSession) {
+		t.Fatalf("signed out phone: %v", err)
+	}
+	if _, err := s.User(ctx, tablet); err != nil {
+		t.Fatalf("the other one: %v", err)
+	}
+	if err := s.Delete(ctx, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM users) + (SELECT count(*) FROM sessions)").Scan(&left); err != nil || left != 0 {
+		t.Fatalf("%d rows left, %v", left, err)
+	}
+	if _, err := s.Restore(ctx, "1.1.1.1", link); !errors.Is(err, account.ErrNoSession) {
+		t.Fatalf("the link after deleting: %v", err)
 	}
 }
 

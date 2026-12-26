@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tanialapalelo/dimmer/internal/account"
@@ -40,6 +41,7 @@ type Deps struct {
 	Subscriptions *push.Store
 	Reminders     *reminder.Service
 	Planner       Planner // nil when no API key is set
+	Quota         *planner.Quota
 	// PushKey is the public VAPID key the browser subscribes with.
 	PushKey string
 	Static  fs.FS // the built web app; nil or empty serves a placeholder page
@@ -49,9 +51,9 @@ type Deps struct {
 	// when nginx is the sole way in).
 	TrustProxy bool
 
-	testLimit *ratelimit.Limiter
-	// Plans cost money, so both one person and everyone together have a limit.
-	planLimit, allPlansLimit *ratelimit.Limiter
+	// Each of these counts per person.
+	testLimit, requestLimit, changeLimit, photoLimit, exportLimit *ratelimit.Limiter
+	proxyWarning                                                  *sync.Once
 }
 
 const (
@@ -69,14 +71,22 @@ func New(d Deps) http.Handler {
 		d.Logger = slog.Default()
 	}
 	d.testLimit = ratelimit.New(4, 10*time.Minute)
-	d.planLimit = ratelimit.New(10, time.Hour)
-	d.allPlansLimit = ratelimit.New(60, 24*time.Hour)
+	// Far more than a person can tap, and too little for a script to do harm.
+	d.requestLimit = ratelimit.New(600, time.Minute)
+	d.changeLimit = ratelimit.New(120, time.Minute)
+	d.photoLimit = ratelimit.New(40, time.Hour)
+	d.exportLimit = ratelimit.New(6, time.Hour)
+	d.proxyWarning = new(sync.Once)
 
 	private := http.NewServeMux()
 	private.HandleFunc("GET /api/me", d.me)
 	private.HandleFunc("PUT /api/timezone", d.setTimezone)
 	private.HandleFunc("POST /api/restore-link", d.newRestoreLink)
 	private.HandleFunc("POST /api/sign-out-others", d.signOutOthers)
+	private.HandleFunc("POST /api/sign-out", d.signOut)
+	private.HandleFunc("DELETE /api/me", d.deleteAccount)
+	private.HandleFunc("GET /api/export", d.export)
+	private.HandleFunc("PUT /api/language", d.setLanguage)
 	private.HandleFunc("GET /api/goals", d.listGoals)
 	private.HandleFunc("POST /api/goals", d.createGoal)
 	private.HandleFunc("PUT /api/goals/order", d.reorderGoals)
@@ -102,6 +112,7 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("GET /api/steps", d.history)
 	private.HandleFunc("GET /api/streak", d.streak)
 	private.HandleFunc("POST /api/push-subscriptions", d.saveSubscription)
+	private.HandleFunc("DELETE /api/push-subscriptions", d.removeSubscription)
 	private.HandleFunc("POST /api/push-test", d.pushTest)
 	private.HandleFunc("POST /api/reminders/{id}/answer", d.answer)
 	private.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
@@ -131,6 +142,14 @@ func (d Deps) requireSession(next http.Handler) http.Handler {
 		if err != nil {
 			d.fail(w, r, err)
 			return
+		}
+		now := time.Now()
+		if !d.requestLimit.Allow(u.ID, now) || (r.Method != http.MethodGet && !d.changeLimit.Allow(u.ID, now)) {
+			writeError(w, http.StatusTooManyRequests, "slow_down", "That was a lot at once. Wait a minute and try again.")
+			return
+		}
+		if u.Renewed {
+			setSession(w, c.Value)
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
 	})
@@ -171,9 +190,11 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, goals.ErrTooMany):
 		writeError(w, http.StatusConflict, "too_many_goals", "You have 20 goals, which is the most you can keep.")
 	case errors.Is(err, goals.ErrTooManyTodos):
-		writeError(w, http.StatusConflict, "too_many_todos", "That's 100 open to-dos. Finish or remove a few first.")
+		writeError(w, http.StatusConflict, "too_many_todos", "That's a lot of to-dos. Finish or remove a few first.")
 	case errors.Is(err, goals.ErrPhoto):
 		writeError(w, http.StatusUnsupportedMediaType, "bad_photo", "That photo couldn't be saved. Try a different one.")
+	case errors.Is(err, goals.ErrPhotos):
+		writeError(w, http.StatusConflict, "too_many_photos", "Your photos take up all the room there is. Use a smaller one.")
 	case errors.Is(err, push.ErrInvalid):
 		writeError(w, http.StatusBadRequest, "bad_subscription", "This browser's notifications aren't supported.")
 	case errors.Is(err, reminder.ErrAnswer):
@@ -236,6 +257,11 @@ func (d Deps) clientIP(r *http.Request) string {
 		host = r.RemoteAddr
 	}
 	addr, _ := netip.ParseAddr(host)
+	if !d.TrustProxy && r.Header.Get("X-Forwarded-For") != "" && d.proxyWarning != nil {
+		d.proxyWarning.Do(func() {
+			d.Logger.Warn("requests come through a proxy, but TRUST_PROXY is off: all visitors share one limit for wrong invite codes")
+		})
+	}
 	if d.TrustProxy {
 		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
 		if forwarded, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {

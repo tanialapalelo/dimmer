@@ -81,7 +81,7 @@ func (s *Service) CheckIn(ctx context.Context, userID string, items []CheckIn) e
 	return wrap("check in", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, c := range items {
 			var hasNumber bool
-			err := tx.QueryRow(ctx, "SELECT target_value IS NOT NULL FROM goals WHERE user_id = $1 AND id::text = $2 FOR UPDATE", userID, c.GoalID).Scan(&hasNumber)
+			err := tx.QueryRow(ctx, "SELECT target_value IS NOT NULL FROM goals WHERE user_id = $1 AND id = $2 FOR UPDATE", userID, c.GoalID).Scan(&hasNumber)
 			if err != nil {
 				return missing(err)
 			}
