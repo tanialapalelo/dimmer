@@ -1,9 +1,9 @@
 import type { CSSProperties, LiHTMLAttributes, ReactNode } from 'react'
-import { stepCount, stepFor, type Goal } from '../lib/api'
+import { stepFor, type Goal } from '../lib/api'
 import { useColumns } from '../lib/columns'
 import { colorsOf, ideaFor, sayingOf } from '../lib/ideas'
-import { inColumns, type Pin } from '../lib/pins'
-import { boardYear, progressOf } from '../lib/progress'
+import { YEAR_ON_BOARD, inColumns, type Pin } from '../lib/pins'
+import { boardYear, progressOf, wayOf } from '../lib/progress'
 import { tinted } from '../lib/tinted'
 import { fromServer, t } from '../lib/words'
 import { Drawn, Flourish } from './Icons'
@@ -24,7 +24,7 @@ export function Columns({ goals, pins, more, children }: Props) {
   const width = `${Math.ceil(100 / count)}vw`
   return (
     <div className="columns" data-count={count}>
-      {inColumns(pins, count, 0.7).map((column, i) => (
+      {inColumns(pins, count, YEAR_ON_BOARD).map((column, i) => (
         <div key={i} className="column">
           {i === 0 && <h1 className="year"><Flourish />{boardYear()}</h1>}
           <ul>
@@ -49,7 +49,7 @@ function Face({ pin, width }: { pin: Pin; width: string }) {
     return (
       <>
         <b>{goal.title}</b>
-        {progressOf(goal) === undefined ? <span>{t('{steps} so far', { steps: stepCount(goal.steps) })}</span> : <Way goal={goal} />}
+        {progressOf(goal) === undefined ? <span>{wayOf(goal)}</span> : <Way goal={goal} />}
         <span>{t('Next: {step}', { step: stepFor(goal, 'medium') })}</span>
       </>
     )

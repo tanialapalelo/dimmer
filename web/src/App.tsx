@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { sendWaiting } from './lib/arrangement'
 import { ApiError, api, type Arranged, type Goal, type Me, type Todo } from './lib/api'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
@@ -40,6 +41,7 @@ async function readState(): Promise<State> {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone
     // Follow the phone first: the server decides what "today" is from it.
     if (me.timezone !== here) await api.setTimezone(here).catch(() => {})
+    await sendWaiting() // a change that couldn't be saved before
     const [goals, todos, board] = await Promise.all([api.goals(), api.todos(), api.board()])
     return { name: 'in', me, goals, todos, board, date: today() }
   } catch (error) {

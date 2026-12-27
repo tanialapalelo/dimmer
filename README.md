@@ -16,9 +16,9 @@ A vision board that sends you one small step a day, sized to your energy.
   arranged anew every day or when you mix it up. Or arrange it yourself: trade
   places, change sizes, take things off, add your own photos and sentences. Then
   it stays as you leave it. Tap a picture to open its goal. Dimmer picks photos
-  that fit; your own are toned to match. Share the board as one picture for a
-  phone, a post, a square or a laptop, and move, resize, replace or leave out
-  what you like. That never changes the board itself.
+  that fit; your own are toned to match. Share the board as one picture:
+  all of it, or the top of it for a phone, a post, a square or a laptop. Both
+  have the same arrangement, and a goal can be hidden from the picture only.
 
 A new board starts with photos to tap: as many goals as you like, with their
 steps written for you. A goal of your own needs three answers: what, by when and how often. With an Anthropic

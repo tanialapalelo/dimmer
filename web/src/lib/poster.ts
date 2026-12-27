@@ -1,6 +1,8 @@
-import { ideaFor, sayingOf } from './ideas'
-import { inColumns, type Pin } from './pins'
-import { fromServer } from './words'
+import { stepFor } from './api'
+import { sayingOf } from './ideas'
+import { YEAR_ON_BOARD, inColumns, type Pin } from './pins'
+import { percentOf, progressOf, wayOf } from './progress'
+import { fromServer, t } from './words'
 
 /** What the picture is for: a lock screen or story, a post, a square, or a wide screen. */
 export const SHAPES = {
@@ -9,19 +11,25 @@ export const SHAPES = {
   square: { width: 1080, height: 1080, columns: 3, least: 1, most: 4 },
   laptop: { width: 1920, height: 1080, columns: 5, least: 2, most: 7 },
 } as const
-export type Shape = keyof typeof SHAPES
+export type Shape = 'board' | keyof typeof SHAPES // 'board' is all of it, as high as it gets
 const GAP = 14
 export const HEART = 'M17 23C8 16 4 12 5 7c1-4 8-5 12 1 4-6 11-5 12-1 1 5-4 9-12 16z'
 
 export interface Tile { pin: Pin; x: number; y: number; width: number; height: number }
 export interface Frame { shape: Shape; columns: number; year: boolean }
 
-const columnWidth = ({ shape, columns }: Frame) => (SHAPES[shape].width - GAP * (columns + 1)) / columns
+const BOARD_COLUMN = 420
+const MOST_PIXELS = 12_000_000 // more than this, and some phones draw nothing
+const MOST_SIDE = 8000
+
+const widthOf = ({ shape, columns }: Frame) => (shape === 'board' ? columns * (BOARD_COLUMN + GAP) + GAP : SHAPES[shape].width)
+const columnWidth = (frame: Frame) => (widthOf(frame) - GAP * (frame.columns + 1)) / frame.columns
 /** Room for the year, above the first column. */
 const yearRoom = (frame: Frame) => (frame.year ? Math.round(Math.min(columnWidth(frame), 526) * 0.62) : 0)
 
-/** How many of these pins fill the picture without being squeezed or stretched much. */
+/** How many of these pins, from the top, fill the picture without being squeezed or stretched much. */
 export function fitting(pins: Pin[], frame: Frame): number {
+  if (frame.shape === 'board') return pins.length
   const width = columnWidth(frame)
   const room = (SHAPES[frame.shape].height * frame.columns - yearRoom(frame)) / width
   let used = 0
@@ -33,36 +41,20 @@ export function fitting(pins: Pin[], frame: Frame): number {
   return pins.length
 }
 
-/** What to start with: sentences and own photos first, in the order of the board. */
-export function firstPins(pins: Pin[], frame: Frame): { shown: Pin[]; spare: Pin[] } {
-  const matters = (pin: Pin) => (pin.kind === 'say' ? 0 : pin.id.startsWith('own-') || pin.kind === 'words' ? 1 : 2)
-  const sorted = [...pins].sort((a, b) => matters(a) - matters(b))
-  const chosen = new Set(sorted.slice(0, fitting(sorted, frame)))
-  return { shown: pins.filter((p) => chosen.has(p)), spare: pins.filter((p) => !chosen.has(p)) }
-}
-
-/** The same pictures in another shape: with more room others join, with less the least important ones leave. */
-export function refit({ shown, spare }: { shown: Pin[]; spare: Pin[] }, frame: Frame, same: boolean): { shown: Pin[]; spare: Pin[] } {
-  if (same) return { shown, spare }
-  const smaller = firstPins(shown, frame)
-  if (smaller.spare.length > 0) return { shown: smaller.shown, spare: [...smaller.spare, ...spare] }
-  const all = [...shown, ...spare]
-  const n = Math.max(shown.length, fitting(all, frame))
-  return { shown: all.slice(0, n), spare: all.slice(n) }
-}
-
-/** Where everything goes: columns that fill the whole picture. */
-export function tilesFor(pins: Pin[], wanted: Frame): Tile[] {
-  if (pins.length === 0) return []
-  const frame = { ...wanted, columns: Math.min(wanted.columns, pins.length) }
+/** Where everything goes: columns that all end at the bottom of the picture. */
+export function layOut(pins: Pin[], wanted: Frame): { width: number; height: number; tiles: Tile[] } {
+  const frame = { ...wanted, columns: Math.max(1, Math.min(wanted.columns, pins.length)) }
   const width = columnWidth(frame)
   const year = yearRoom(frame)
-  const place = (start: number) => inColumns(pins, frame.columns, start)
-  let columns = place(year / width)
-  if (columns.some((c) => c.length === 0)) columns = place(0) // no part of the picture stays empty
-  return columns.flatMap((column, i) => {
+  // The whole board has each pin in the column where it is on the screen.
+  const start = frame.shape === 'board' ? YEAR_ON_BOARD : year / width
+  let columns = inColumns(pins, frame.columns, frame.year ? start : 0)
+  if (columns.some((c) => c.length === 0)) columns = inColumns(pins, frame.columns, 0) // no part of the picture stays empty
+  const used = pins.reduce((sum, pin) => sum + pin.height * width + GAP, 0) + (year || GAP) + GAP * (frame.columns - 1)
+  const height = frame.shape === 'board' ? Math.round(used / frame.columns) : SHAPES[frame.shape].height
+  const tiles = columns.flatMap((column, i) => {
     const top = i === 0 && year ? year : GAP
-    const room = SHAPES[frame.shape].height - top - GAP * column.length
+    const room = height - top - GAP * column.length
     const total = column.reduce((sum, pin) => sum + pin.height, 0)
     let y = top
     return column.map((pin): Tile => {
@@ -72,6 +64,7 @@ export function tilesFor(pins: Pin[], wanted: Frame): Tile[] {
       return tile
     })
   })
+  return { width: widthOf(frame), height, tiles }
 }
 
 async function photoOf(src: string): Promise<ImageBitmap | undefined> {
@@ -87,8 +80,8 @@ async function photoOf(src: string): Promise<ImageBitmap | undefined> {
 export type Loaded = Map<string, Promise<ImageBitmap | undefined>>
 
 /** Draws the board as one picture. It happens on the phone; nothing is sent. */
-export async function drawPoster(pins: Pin[], frame: Frame, year: number, loaded: Loaded = new Map()): Promise<Blob> {
-  const tiles = tilesFor(pins, frame)
+export async function drawPoster(pins: Pin[], frame: Frame, year: number, colors: Map<string, string>, loaded: Loaded = new Map()): Promise<Blob> {
+  const { width, height, tiles } = layOut(pins, frame)
   const load = (src: string) => {
     const photo = loaded.get(src) ?? photoOf(src)
     loaded.set(src, photo)
@@ -100,12 +93,13 @@ export async function drawPoster(pins: Pin[], frame: Frame, year: number, loaded
     document.fonts.load('italic 40px "EB Garamond Variable"'),
     document.fonts.load('500 40px "EB Garamond Variable"'),
   ])
-  const { width, height } = SHAPES[frame.shape]
   const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
+  const scale = Math.min(1, MOST_SIDE / Math.max(width, height), Math.sqrt(MOST_PIXELS / (width * height)))
+  canvas.width = Math.round(width * scale)
+  canvas.height = Math.round(height * scale)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas is not available')
+  ctx.scale(scale, scale)
   ctx.fillStyle = '#170a12'
   ctx.fillRect(0, 0, width, height)
   if (frame.year) {
@@ -115,18 +109,18 @@ export async function drawPoster(pins: Pin[], frame: Frame, year: number, loaded
     ctx.font = `500 ${Math.round(room * 0.46)}px "EB Garamond Variable", serif`
     ctx.fillText(String(year), GAP + (tiles[0]?.width ?? width - 2 * GAP) / 2, room * 0.485, room)
   }
-  tiles.forEach((tile, i) => paint(ctx, tile, photos[i]))
+  tiles.forEach((tile, i) => paint(ctx, tile, 'goal' in tile.pin && tile.pin.goal ? colors.get(tile.pin.goal.id) : undefined, photos[i]))
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('could not make the picture'))), 'image/jpeg', 0.9)
   })
 }
 
-function paint(ctx: CanvasRenderingContext2D, { pin, x, y, width, height }: Tile, photo?: ImageBitmap): void {
+function paint(ctx: CanvasRenderingContext2D, { pin, x, y, width, height }: Tile, color?: string, photo?: ImageBitmap): void {
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(x, y, width, height, 26)
   ctx.clip()
-  ctx.fillStyle = pin.kind === 'words' ? '#fbeedd' : 'goal' in pin && pin.goal ? ideaFor(pin.goal).color : '#3a1f2b'
+  ctx.fillStyle = pin.kind === 'words' ? '#fbeedd' : color ?? '#3a1f2b'
   ctx.fillRect(x, y, width, height)
   if (photo) {
     const scale = Math.max(width / photo.width, height / photo.height)
@@ -142,6 +136,38 @@ function paint(ctx: CanvasRenderingContext2D, { pin, x, y, width, height }: Tile
     ctx.scale(1.35, 1.35)
     ctx.lineWidth = 1.25
     ctx.stroke(new Path2D(HEART))
+  }
+  if (pin.kind === 'way') {
+    const { goal } = pin
+    const line = progressOf(goal) !== undefined
+    const [left, room] = [x + 28, width - 56]
+    ctx.fillStyle = ctx.strokeStyle = '#fbeedd'
+    ctx.textAlign = 'left'
+    const title = fit(ctx, goal.title, room, height * 0.42, Math.min(width * 0.115, 60))
+    const small = Math.max(20, Math.round(title.size * 0.68))
+    const measured = (text: string) => { ctx.font = `${small}px "EB Garamond Variable", serif`; return wrap(text, (part) => ctx.measureText(part).width, room) }
+    const texts = [...measured(wayOf(goal)), ...measured(t('Next: {step}', { step: stepFor(goal, 'medium') }))]
+    const above = title.lines.length * title.size * 1.1 + (line ? 44 : 14)
+    const lines = texts.slice(0, Math.max(1, Math.floor((height - 40 - above) / (small * 1.35))))
+    if (lines.length < texts.length) lines[lines.length - 1] += '…'
+    let at = y + Math.max(16, (height - above - lines.length * small * 1.35) / 2)
+    ctx.font = `italic ${title.size}px "EB Garamond Variable", serif`
+    title.lines.forEach((text, i) => ctx.fillText(text, left, at + title.size * (0.85 + i * 1.1), room))
+    at += above
+    if (line) {
+      const walked = left + (room * percentOf(goal)) / 100
+      ctx.lineWidth = 2
+      ctx.globalAlpha = 0.5
+      ctx.stroke(new Path2D(`M${left} ${at - 20}H${left + room}`))
+      ctx.globalAlpha = 1
+      ctx.lineWidth = 4
+      ctx.stroke(new Path2D(`M${left} ${at - 20}H${walked}`))
+      ctx.beginPath()
+      ctx.arc(Math.min(left + room - 8, Math.max(left + 8, walked)), at - 20, 8, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.font = `${small}px "EB Garamond Variable", serif`
+    lines.forEach((text, i) => ctx.fillText(text, left, at + small * (0.9 + i * 1.35), room))
   }
   if (pin.kind === 'say' && pin.goal) {
     const shade = ctx.createLinearGradient(0, y + height * 0.3, 0, y + height)

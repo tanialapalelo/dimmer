@@ -1,4 +1,5 @@
-import type { Arranged, Goal, Me, SavedPin, Todo } from './api'
+import type { Arranged, Goal, Me, Todo } from './api'
+import { forgetWaiting } from './arrangement'
 import type { Shape } from './poster'
 
 // The board from the last visit, so the app opens at once and also without a
@@ -37,26 +38,27 @@ export function savedBoard(): Kept | null {
 }
 
 export function forgetBoard(): void {
+  forgetWaiting()
   try {
     localStorage.removeItem(KEY)
     localStorage.removeItem(LOOK)
-    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
+    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }
 }
 
-/** How the picture to share was arranged. It stays on this phone, and has only IDs in it. */
+/** How someone likes the picture to share. It stays on this phone. What is where comes from the board. */
 export interface Look {
   shape: Shape
   more: number // columns more or fewer than usual
   year: boolean
-  pins?: { at: string; shown: string[]; all: SavedPin[] } // none while it follows the board
+  hidden: string[] // left out of the picture, but still on the board: IDs of goals and pins
 }
-const LOOK = 'dimmer-picture-1'
+const LOOK = 'dimmer-picture-2'
 
 export function savedLook(): Look {
-  const plain: Look = { shape: 'phone', more: 0, year: true }
+  const plain: Look = { shape: 'board', more: 0, year: true, hidden: [] }
   try {
     return { ...plain, ...(JSON.parse(localStorage.getItem(LOOK) ?? '{}') as Partial<Look>) }
   } catch {
@@ -72,10 +74,8 @@ export function saveLook(look: Look): void {
   }
 }
 
-/** A sentence with new words keeps its place on the picture, or stays off it. */
+/** A sentence that is hidden stays hidden with other words. */
 export function renameInLook(from: string, to: string): void {
   const look = savedLook()
-  if (!look.pins) return
-  const name = (id: string) => (id === from ? to : id)
-  saveLook({ ...look, pins: { ...look.pins, shown: look.pins.shown.map(name), all: look.pins.all.map((p) => ({ ...p, id: name(p.id) })) } })
+  if (look.hidden.includes(from)) saveLook({ ...look, hidden: look.hidden.map((id) => (id === from ? to : id)) })
 }

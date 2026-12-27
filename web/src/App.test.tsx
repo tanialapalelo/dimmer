@@ -198,63 +198,74 @@ describe('language', () => {
 
 describe('sharing', () => {
   const drawn = (draw: { mock: { lastCall?: unknown[] } }) => (draw.mock.lastCall![0] as { id: string }[]).map((p) => p.id)
-  async function sharing(goals = [goal('a', 'Job'), goal('b', 'Secret')]) {
+  const saved = (calls: Call[]) => calls.filter((c) => c.route === 'PUT /api/board').map((c) => (c.body as { pins: SavedPin[] }).pins.filter((p) => !p.off).map((p) => p.id))
+  const arranged: Arranged = { pins: ['say-a', 'photo-a', 'way-a', 'say-b', 'way-b', wordsId('Small steps count.'), 'photo-b'].map((id) => ({ id, height: 1.5 })), photos: [] }
+  async function sharing({ goals = [goal('a', 'Job'), goal('b', 'Secret')], board = arranged, lines = ['Small steps count.'], routes = {} } = {}) {
     const draw = vi.spyOn(poster, 'drawPoster').mockResolvedValue(new Blob(['x'], { type: 'image/jpeg' }))
-    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: goals } })
+    const calls = fakeServer({ 'GET /api/me': { body: { ...me.body, boardLines: lines } }, 'GET /api/goals': { body: goals }, 'GET /api/board': { body: board }, 'PUT /api/board': {}, ...routes })
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Board' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Arrange' })).toBeEnabled())
     await user.click(screen.getByRole('button', { name: 'Share' }))
     expect(await screen.findByRole('img', { name: 'Your board as a picture' })).toBeVisible()
     return { draw, calls }
   }
   afterEach(() => localStorage.clear())
 
-  it('takes something off, also in the picture, and remembers it', async () => {
+  it('has one arrangement: what moves here moves on the board, and the other way round', async () => {
     const { draw, calls } = await sharing()
-    expect(drawn(draw)).toContain('say-b')
+    const order = arranged.pins!.map((p) => p.id)
+    expect(drawn(draw)).toEqual(order)
+    await user.click(screen.getByRole('button', { name: 'Job line' }))
     await user.click(screen.getByRole('button', { name: 'Secret line' }))
+    const traded = order.map((id) => (id === 'say-a' ? 'say-b' : id === 'say-b' ? 'say-a' : id))
+    expect(drawn(draw)).toEqual(traded)
+    await waitFor(() => expect(saved(calls)).toEqual([traded]))
+
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Arrange' }))
+    await user.click(screen.getByRole('button', { name: 'Job, progress' }))
     await user.click(screen.getByRole('button', { name: 'Take off' }))
-    expect(drawn(draw)).not.toContain('say-b')
-    expect(screen.queryByRole('button', { name: 'Share picture' })).toBeNull() // this browser can't
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save picture' })).toBeEnabled())
-    expect(calls.some((c) => c.route.startsWith('PUT'))).toBe(false) // the board stays as it is
-
-    cleanup()
-    const again = await sharing([goal('a', 'Job'), goal('b', 'Secret'), goal('c', 'New')])
-    expect(drawn(again.draw)).not.toContain('say-b')
-    expect(drawn(again.draw)).not.toContain('say-c') // new things wait until they are asked for
-    for (const name of ['Laptop', 'More photos', 'More photos']) {
-      await user.click(screen.getByRole('button', { name }))
-      expect(drawn(again.draw)).not.toContain('say-b')
-      expect(drawn(again.draw)).not.toContain('say-c')
-    }
-
-    cleanup() // everything that was on it is gone, and what was taken off still stays off
-    const look = JSON.parse(localStorage.getItem('dimmer-picture-1')!)
-    localStorage.setItem('dimmer-picture-1', JSON.stringify({ ...look, pins: { ...look.pins, shown: ['say-gone'] } }))
-    const last = await sharing([goal('a', 'Job'), goal('b', 'Secret'), goal('c', 'New')])
-    expect(drawn(last.draw).length).toBeGreaterThan(3)
-    expect(drawn(last.draw)).not.toContain('say-b')
-    await user.click(screen.getByRole('button', { name: 'Same as my board again' }))
-    expect(drawn(last.draw)).toEqual(expect.arrayContaining(['say-a', 'say-b', 'say-c']))
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await user.click(await screen.findByRole('button', { name: 'Share' }))
+    await waitFor(() => expect(drawn(draw)).toEqual(traded.filter((id) => id !== 'way-a')))
+    await user.click(screen.getByRole('button', { name: 'Put on the picture: Job, progress' }))
+    expect(drawn(draw)[0]).toBe('way-a')
+    await waitFor(() => expect(saved(calls).at(-1)![0]).toBe('way-a'))
   })
 
-  it('keeps a sentence off the picture when its words change', async () => {
-    const { draw } = await sharing()
+  it('hides a goal from every picture, but not from the board', async () => {
+    const { draw, calls } = await sharing()
+    await user.click(screen.getByRole('button', { name: 'Secret line' }))
+    await user.click(screen.getByRole('button', { name: 'Hide this goal' }))
+    const left = ['say-a', 'photo-a', 'way-a', wordsId('Small steps count.')]
+    expect(drawn(draw)).toEqual(left)
+    for (const name of ['Phone', 'More photos', 'Post', 'Square', 'Laptop', 'Whole board']) {
+      await user.click(screen.getByRole('button', { name }))
+      expect(drawn(draw)).toEqual(left)
+    }
+    expect(screen.queryByRole('button', { name: /^Put on the picture: Secret/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Share picture' })).toBeNull() // this browser can't
+    expect(saved(calls)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('button', { name: 'Secret line' })).toBeVisible()
+
+    cleanup() // it is remembered
+    const again = await sharing()
+    expect(drawn(again.draw)).toEqual(left)
+    await user.click(screen.getByRole('button', { name: 'Show again: Secret' }))
+    expect(drawn(again.draw)).toEqual(arranged.pins!.map((p) => p.id))
+  })
+
+  it('keeps a sentence hidden when its words change', async () => {
+    await sharing()
     await user.click(screen.getByRole('button', { name: 'Small steps count.' }))
-    await user.click(screen.getByRole('button', { name: 'Take off' }))
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
     cleanup()
     renameInLook(wordsId('Small steps count.'), wordsId('Private.'))
-    const calls = fakeServer({ 'GET /api/me': { body: { ...me.body, boardLines: ['Private.'] } }, 'GET /api/goals': { body: [goal('a', 'Job'), goal('b', 'Secret')] } })
-    render(<App />)
-    await waitFor(() => expect(calls.some((c) => c.route === 'GET /api/me')).toBe(true))
-    await user.click(await screen.findByRole('button', { name: 'Board' }))
-    await screen.findByText('Private.')
-    await user.click(screen.getByRole('button', { name: 'Share' }))
-    await user.click(screen.getByRole('button', { name: 'Laptop' }))
-    await user.click(screen.getByRole('button', { name: 'More photos' }))
+    const { draw } = await sharing({ lines: ['Private.'] })
     expect(drawn(draw)).not.toContain(wordsId('Private.'))
-    expect(screen.getByRole('button', { name: 'Put on the picture: Private.' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Show again: Private.' })).toBeVisible()
   })
 
   it('never saves a picture that is older than the last change', async () => {
@@ -263,34 +274,79 @@ describe('sharing', () => {
     let finish: (blob: Blob) => void = () => {}
     draw.mockReturnValue(new Promise((done) => { finish = done }))
     await user.click(screen.getByRole('button', { name: 'Secret line' }))
-    await user.click(screen.getByRole('button', { name: 'Take off' }))
+    await user.click(screen.getByRole('button', { name: 'Hide this goal' }))
     expect(screen.getByRole('button', { name: 'Save picture' })).toBeDisabled()
     finish(new Blob(['y']))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save picture' })).toBeEnabled())
   })
 
-  it('trades places, replaces and changes the shape', async () => {
-    const { draw } = await sharing()
-    const before = drawn(draw)
+  it('says when a move is not saved, and tries again', async () => {
+    let working = false
+    const { calls } = await sharing({ routes: { 'PUT /api/board': () => (working ? {} : { status: 500, body: { message: 'Something went wrong on our side. Try again.' } }) } })
+    await user.click(screen.getByRole('button', { name: 'Job line' }))
+    await user.click(screen.getByRole('button', { name: 'Taller' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side')
+    working = true
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(saved(calls)).toHaveLength(2)
+  })
+
+  it('saves a move after leaving, once the server answers again', async () => {
+    let working = false
+    let kept = arranged
+    const { calls } = await sharing({ routes: {
+      'GET /api/board': () => ({ body: kept }),
+      'PUT /api/board': (body: unknown) => { if (!working) return { status: 500, body: { message: 'Try again.' } }; kept = { ...kept, pins: (body as { pins: SavedPin[] }).pins }; return {} },
+    } })
     await user.click(screen.getByRole('button', { name: 'Job line' }))
     await user.click(screen.getByRole('button', { name: 'Secret line' }))
-    expect(drawn(draw)).toEqual(before.map((id) => (id === 'say-a' ? 'say-b' : id === 'say-b' ? 'say-a' : id)))
+    expect(await screen.findByRole('alert')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Arrange' }))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible() // it says so on the next screen too
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    working = true
+    const loads = calls.filter((c) => c.route === 'GET /api/board').length
+    fireEvent(window, new Event('online'))
+    await waitFor(() => expect(calls.filter((c) => c.route === 'GET /api/board').length).toBeGreaterThan(loads))
+    expect(kept.pins![0]!.id).toBe('say-b')
+  })
 
+  it('never puts an older move on top of a newer one from another screen', async () => {
+    const answers: (() => void)[] = []
+    const { calls } = await sharing({ routes: { 'PUT /api/board': () => new Promise((done) => answers.push(() => done({}))) } })
+    const trade = async (a: string, b: string) => { await user.click(screen.getByRole('button', { name: a })); await user.click(screen.getByRole('button', { name: b })) }
+    await trade('Job line', 'Secret line')
+    await trade('Job line', 'Job, picture')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Arrange' }))
+    await trade('Secret line', 'Secret, picture')
+    await waitFor(() => expect(answers).toHaveLength(1)) // the first one is still on its way
+    answers[0]!()
+    await waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]!()
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await screen.findByRole('region', { name: 'Vision board' })
+    expect(saved(calls)).toHaveLength(2)
+    expect(saved(calls).at(-1)![0]).toBe('photo-b')
+  })
+
+  it('follows another phone while it is open', async () => {
+    let body = arranged
+    const { draw, calls } = await sharing({ routes: { 'GET /api/board': () => ({ body }) } })
+    body = { ...arranged, pins: arranged.pins!.toReversed() }
+    fireEvent(window, new Event('online'))
+    await waitFor(() => expect(drawn(draw)[0]).toBe('photo-b'))
     await user.click(screen.getByRole('button', { name: 'Job line' }))
-    await user.click(screen.getAllByRole('button', { name: /^Put on the picture/ })[0]!)
-    expect(drawn(draw)).toHaveLength(before.length)
-    expect(drawn(draw)).not.toContain('say-a')
-    await user.click(screen.getByRole('button', { name: 'Put on the picture: Job line' })) // as the first
-    expect(drawn(draw)[0]).toBe('say-a')
+    await user.click(screen.getByRole('button', { name: 'Taller' }))
+    await waitFor(() => expect(saved(calls)).toEqual([body.pins!.map((p) => p.id)]))
+  })
 
-    const mine = drawn(draw)
-    await user.click(screen.getByRole('button', { name: 'Square' }))
-    expect(drawn(draw)).not.toEqual(mine)
-    await user.click(screen.getByRole('button', { name: 'Phone' }))
-    expect(drawn(draw)).toEqual(mine) // only looking at another shape changes nothing
-
+  it('changes the shape, the size of the photos and the year', async () => {
+    const { draw } = await sharing()
+    expect(draw.mock.lastCall![1]).toEqual({ shape: 'board', columns: 4, year: true }) // as many as on this screen
     await user.click(screen.getByRole('button', { name: 'Laptop' }))
-    expect(draw.mock.lastCall![1]).toEqual({ shape: 'laptop', columns: 5, year: true })
     await user.click(screen.getByRole('button', { name: 'Bigger photos' }))
     await user.click(screen.getByRole('checkbox', { name: 'Show the year' }))
     expect(draw.mock.lastCall![1]).toEqual({ shape: 'laptop', columns: 4, year: false })
