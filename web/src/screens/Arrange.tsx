@@ -136,8 +136,9 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
       await saveLines(me.boardLines.map((l) => (l === old.text ? line : l)))
       next = { ...old, id: wordsId(line), text: line }
     } else {
-      const goal = await api.updateGoal(old.goal!.id, { ...old.goal!, line })
-      onChange((shown) => ({ goals: shown.goals.map((g) => (g.id === goal.id ? goal : g)) }))
+      await api.updateGoal(old.goal!.id, { ...old.goal!, line })
+      const goal = { ...old.goal!, line } // the answer has no pieces in it
+      onChange((shown) => ({ goals: shown.goals.map((g) => (g.id === goal.id ? { ...g, line } : g)) }))
       next = { ...old, goal } as Pin
     }
     save({ ...now.current, on: now.current.on.map((p) => (p.id === old.id ? next : p)) })

@@ -858,7 +858,7 @@ describe('board and goals', () => {
     })
 
     it('writes words straight from the board, and changes them in their place', async () => {
-      const calls = await open('Board', [goal('A', 'A'), goal('B', 'B')], { 'PUT /api/board': {}, 'PUT /api/preferences': {}, 'PUT /api/goals/A': (body: unknown) => ({ body }) })
+      const calls = await open('Board', [goal('A', 'A'), goal('B', 'B')], { 'PUT /api/board': {}, 'PUT /api/preferences': {}, 'PUT /api/goals/A': (body: unknown) => ({ body: { ...(body as object), pieces: null } }) }) // like the real server
       await user.click(screen.getByRole('button', { name: 'Add words' }))
       await user.type(screen.getByLabelText('Your words'), 'Calm.{Enter}')
       await waitFor(() => expect(names()).toContain('Calm.'))
