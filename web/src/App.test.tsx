@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from './App'
 import type { Arranged, Piece, SavedPin } from './lib/api'
+import { wordsId } from './lib/pins'
+import { renameInLook } from './lib/saved'
 import * as install from './lib/install'
 import * as photo from './lib/photo'
 import * as push from './lib/push'
@@ -221,10 +223,38 @@ describe('sharing', () => {
     const again = await sharing([goal('a', 'Job'), goal('b', 'Secret'), goal('c', 'New')])
     expect(drawn(again.draw)).not.toContain('say-b')
     expect(drawn(again.draw)).not.toContain('say-c') // new things wait until they are asked for
-    await user.click(screen.getByRole('button', { name: 'Post' }))
-    expect(drawn(again.draw)).not.toContain('say-b')
+    for (const name of ['Laptop', 'More photos', 'More photos']) {
+      await user.click(screen.getByRole('button', { name }))
+      expect(drawn(again.draw)).not.toContain('say-b')
+      expect(drawn(again.draw)).not.toContain('say-c')
+    }
+
+    cleanup() // everything that was on it is gone, and what was taken off still stays off
+    const look = JSON.parse(localStorage.getItem('dimmer-picture-1')!)
+    localStorage.setItem('dimmer-picture-1', JSON.stringify({ ...look, pins: { ...look.pins, shown: ['say-gone'] } }))
+    const last = await sharing([goal('a', 'Job'), goal('b', 'Secret'), goal('c', 'New')])
+    expect(drawn(last.draw).length).toBeGreaterThan(3)
+    expect(drawn(last.draw)).not.toContain('say-b')
     await user.click(screen.getByRole('button', { name: 'Same as my board again' }))
-    expect(drawn(again.draw)).toEqual(expect.arrayContaining(['say-a', 'say-b', 'say-c']))
+    expect(drawn(last.draw)).toEqual(expect.arrayContaining(['say-a', 'say-b', 'say-c']))
+  })
+
+  it('keeps a sentence off the picture when its words change', async () => {
+    const { draw } = await sharing()
+    await user.click(screen.getByRole('button', { name: 'Small steps count.' }))
+    await user.click(screen.getByRole('button', { name: 'Take off' }))
+    cleanup()
+    renameInLook(wordsId('Small steps count.'), wordsId('Private.'))
+    const calls = fakeServer({ 'GET /api/me': { body: { ...me.body, boardLines: ['Private.'] } }, 'GET /api/goals': { body: [goal('a', 'Job'), goal('b', 'Secret')] } })
+    render(<App />)
+    await waitFor(() => expect(calls.some((c) => c.route === 'GET /api/me')).toBe(true))
+    await user.click(await screen.findByRole('button', { name: 'Board' }))
+    await screen.findByText('Private.')
+    await user.click(screen.getByRole('button', { name: 'Share' }))
+    await user.click(screen.getByRole('button', { name: 'Laptop' }))
+    await user.click(screen.getByRole('button', { name: 'More photos' }))
+    expect(drawn(draw)).not.toContain(wordsId('Private.'))
+    expect(screen.getByRole('button', { name: 'Put on the picture: Private.' })).toBeVisible()
   })
 
   it('never saves a picture that is older than the last change', async () => {
@@ -874,6 +904,14 @@ describe('board and goals', () => {
       }
       await rename('Calm.', 'Rest.')
       await rename('A line', 'I can.') // the words on a goal's photo
+
+      await user.click(screen.getByRole('button', { name: 'Rest.' }))
+      await user.click(screen.getByRole('button', { name: 'Change words' }))
+      await user.click(screen.getByRole('button', { name: 'B line' })) // another one is chosen, and nothing moves
+      expect(screen.getByRole('button', { name: 'B line' })).toHaveAttribute('aria-pressed', 'true')
+      await user.click(screen.getByRole('button', { name: 'Change words' }))
+      await user.keyboard('{Escape}')
+      expect(screen.queryByLabelText('Your words')).toBeNull()
       expect(names()).toEqual(before.map((n) => (n === 'Calm.' ? 'Rest.' : n === 'A line' ? 'I can.' : n)))
       expect(calls.filter((c) => c.route === 'PUT /api/preferences').at(-1)!.body).toEqual({ remindAt: '19:30', boardLines: ['Small steps count.', 'Rest.'] })
       expect(calls.find((c) => c.route === 'PUT /api/goals/A')!.body).toMatchObject({ title: 'A', line: 'I can.', stepLow: 'A low' })

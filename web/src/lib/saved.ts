@@ -71,3 +71,11 @@ export function saveLook(look: Look): void {
     // It counts until the page is closed.
   }
 }
+
+/** A sentence with new words keeps its place on the picture, or stays off it. */
+export function renameInLook(from: string, to: string): void {
+  const look = savedLook()
+  if (!look.pins) return
+  const name = (id: string) => (id === from ? to : id)
+  saveLook({ ...look, pins: { ...look.pins, shown: look.pins.shown.map(name), all: look.pins.all.map((p) => ({ ...p, id: name(p.id) })) } })
+}

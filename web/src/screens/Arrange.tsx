@@ -4,6 +4,7 @@ import { useDrag } from '../lib/drag'
 import { sayingOf } from '../lib/ideas'
 import { move } from '../lib/motion'
 import { shrinkPhoto } from '../lib/photo'
+import { renameInLook } from '../lib/saved'
 import { HEIGHT_STEP, LEAST_HEIGHT, MOST_HEIGHT, arrangedPins, pinsFor, resized, titleOf, toSaved, trade, wordsId, type Pin } from '../lib/pins'
 import { fromServer, t } from '../lib/words'
 import { Columns } from './Columns'
@@ -45,7 +46,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
 
   useEffect(() => {
     if (!chosen) return
-    const leave = (e: KeyboardEvent) => { if (e.key === 'Escape') { setChosen(undefined); setAsking(undefined) } }
+    const leave = (e: KeyboardEvent) => { if (e.key === 'Escape') { setChosen(undefined); setAsking(undefined); setWriting(false) } }
     window.addEventListener('keydown', leave)
     return () => window.removeEventListener('keydown', leave)
   }, [chosen])
@@ -75,7 +76,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
   }
   const choose = (id?: string) => { setChosen(id); setAsking(undefined); setWriting(false) }
   const place = (a: string, b: string) => { save({ ...now.current, on: trade(now.current.on, a, b) }); choose() }
-  const tap = (id: string) => (chosen && chosen !== id ? place(chosen, id) : choose(chosen === id ? undefined : id))
+  const tap = (id: string) => (chosen && chosen !== id && !writing ? place(chosen, id) : choose(chosen === id ? undefined : id))
   const size = (by: number) => save({ ...now.current, on: resized(now.current.on, chosen!, by) })
   const drag = useDrag(choose, place)
   const without = (id: string): Pins => ({ on: now.current.on.filter((p) => p.id !== id), off: now.current.off.filter((p) => p.id !== id) })
@@ -135,9 +136,11 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
     if (old.kind === 'words') {
       await saveLines(me.boardLines.map((l) => (l === old.text ? line : l)))
       next = { ...old, id: wordsId(line), text: line }
+      renameInLook(old.id, next.id)
     } else {
-      await api.updateGoal(old.goal!.id, { ...old.goal!, line })
-      const goal = { ...old.goal!, line } // the answer has no pieces in it
+      const newest = goals.find((g) => g.id === old.goal!.id) ?? old.goal! // it may have been changed on another phone meanwhile
+      const goal = { ...newest, line }
+      await api.updateGoal(goal.id, goal) // its answer has no pieces in it
       onChange((shown) => ({ goals: shown.goals.map((g) => (g.id === goal.id ? { ...g, line } : g)) }))
       next = { ...old, goal } as Pin
     }

@@ -36,15 +36,15 @@ export function Share({ goals, lines, photos, on, off }: Props) {
   const frame = useMemo(() => frameOf(look), [look])
   const [edited, setEdited] = useState<Edited | undefined>(() => {
     if (!look.pins) return
-    const { on: all, off } = arrangedPins(look.pins.all, goals, lines, photos)
-    const ids = new Set(look.pins.shown)
-    const shown = all.filter((p) => ids.has(p.id))
-    if (shown.length === 0) return // all of it is gone by now
-    // What is new since then waits, so nothing gets on the picture by itself.
-    return { at: look.pins.at, shown, spare: all.filter((p) => !ids.has(p.id) && p.kind !== 'way'), off: off.filter((p) => p.kind !== 'way') }
+    const all = arrangedPins(look.pins.all, goals, lines, photos)
+    const [known, shown] = [new Set(look.pins.all.map((p) => p.id)), new Set(look.pins.shown)]
+    const on = all.on.filter((p) => known.has(p.id))
+    // What is new since then counts as taken off, so nothing gets on the picture by itself.
+    const fresh = all.on.filter((p) => !known.has(p.id) && p.kind !== 'way')
+    return { at: look.pins.at, shown: on.filter((p) => shown.has(p.id)), spare: on.filter((p) => !shown.has(p.id)), off: [...fresh, ...all.off] }
   })
   const pins = useMemo<Pins>(() => {
-    if (edited) return { ...refit(edited, frame, edited.at === placeOf(frame)), off: edited.off }
+    if (edited) return { ...refit(edited, frame, edited.shown.length > 0 && edited.at === placeOf(frame)), off: edited.off }
     const pictures = (pins: Pin[]) => pins.filter((p) => p.kind !== 'way') // how far someone is stays with them
     return { ...firstPins(pictures(on), frame), off: pictures(off) }
   }, [edited, frame, on, off])
