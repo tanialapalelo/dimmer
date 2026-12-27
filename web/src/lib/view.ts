@@ -10,7 +10,7 @@ export interface View {
   form?: string // Goals: the goal to change, or "new"
   progress?: boolean // Goals: am I closer?
   share?: boolean // Board: as one picture
-  arrange?: boolean // Board: move things around
+  arrange?: boolean | 'words' // Board: move things around, or start with writing
 }
 
 const HOME: View = { tab: 'Today' }

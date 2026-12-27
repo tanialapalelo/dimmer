@@ -1,4 +1,5 @@
-import type { Arranged, Goal, Me, Todo } from './api'
+import type { Arranged, Goal, Me, SavedPin, Todo } from './api'
+import type { Shape } from './poster'
 
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
@@ -38,8 +39,43 @@ export function savedBoard(): Kept | null {
 export function forgetBoard(): void {
   try {
     localStorage.removeItem(KEY)
+    localStorage.removeItem(LOOK)
     for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }
+}
+
+/** How the picture to share was arranged. It stays on this phone, and has only IDs in it. */
+export interface Look {
+  shape: Shape
+  more: number // columns more or fewer than usual
+  year: boolean
+  pins?: { at: string; shown: string[]; all: SavedPin[] } // none while it follows the board
+}
+const LOOK = 'dimmer-picture-1'
+
+export function savedLook(): Look {
+  const plain: Look = { shape: 'phone', more: 0, year: true }
+  try {
+    return { ...plain, ...(JSON.parse(localStorage.getItem(LOOK) ?? '{}') as Partial<Look>) }
+  } catch {
+    return plain
+  }
+}
+
+export function saveLook(look: Look): void {
+  try {
+    localStorage.setItem(LOOK, JSON.stringify(look))
+  } catch {
+    // It counts until the page is closed.
+  }
+}
+
+/** A sentence with new words keeps its place on the picture, or stays off it. */
+export function renameInLook(from: string, to: string): void {
+  const look = savedLook()
+  if (!look.pins) return
+  const name = (id: string) => (id === from ? to : id)
+  saveLook({ ...look, pins: { ...look.pins, shown: look.pins.shown.map(name), all: look.pins.all.map((p) => ({ ...p, id: name(p.id) })) } })
 }

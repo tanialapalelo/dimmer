@@ -4,10 +4,11 @@ import { sayingOf } from '../lib/ideas'
 import { move } from '../lib/motion'
 import { picturesOf } from '../lib/photos'
 import { arrangedPins, pinsFor, type Pin } from '../lib/pins'
-import { Arrange } from './Arrange'
+import { Arrange, type Shown } from './Arrange'
 import { Columns } from './Columns'
-import { Mix, Move, Up } from './Icons'
+import { Mix, Move, Pencil, Up } from './Icons'
 import { Photo } from './Photo'
+import { Share } from './Share'
 import { Way } from './Way'
 import { t } from '../lib/words'
 
@@ -19,26 +20,28 @@ interface Props {
   me: Me
   board: Arranged
   opened?: string // a goal whose picture is opened
-  arranging: boolean
+  arranging: boolean | 'words' // 'words' starts with writing some
+  sharing: boolean
   checking: boolean // the board may still be an old copy, so arranging it would undo what another phone did
   onPin: (goalId: string) => void
   onGoal: (goalId: string) => void
   onShare: () => void
-  onArrange: () => void
-  onChange: (change: (old: { me: Me; board: Arranged }) => { me?: Me; board?: Arranged }) => void
+  onArrange: (how: true | 'words') => void
+  onChange: (change: (old: Shown) => Partial<Shown>) => void
   onDone: () => void
 }
 
 /** The vision board: pictures, sentences and how far each goal is, in columns to scroll through. */
-export function Board({ goals, me, board, opened, arranging, checking, onPin, onGoal, onShare, onArrange, onChange, onDone }: Props) {
+export function Board({ goals, me, board, opened, arranging, sharing, checking, onPin, onGoal, onShare, onArrange, onChange, onDone }: Props) {
   const [seed, setSeed] = useState(daySeed)
   const [tapped, setTapped] = useState<{ id: string; goalId: string; src?: string }>() // the pin that grows into the opened picture
   const goal = goals.find((g) => g.id === opened)
   if (goal) return <Opened goal={goal} pictures={picturesOf([goal]).get(goal.id)!} tapped={tapped?.goalId === goal.id ? tapped : undefined} onGoal={() => onGoal(goal.id)} />
 
   const mixed = pinsFor(goals, me.boardLines, seed, board.photos)
-  if (arranging && !checking) return <Arrange goals={goals} me={me} board={board} mixed={mixed} onChange={onChange} onDone={onDone} />
-  const pins = board.pins ? arrangedPins(board.pins, goals, me.boardLines, board.photos).on : mixed
+  if (arranging && !checking) return <Arrange goals={goals} me={me} board={board} mixed={mixed} writing={arranging === 'words'} onChange={onChange} onDone={onDone} />
+  const { on: pins, off } = board.pins ? arrangedPins(board.pins, goals, me.boardLines, board.photos) : { on: mixed, off: [] }
+  if (sharing) return <Share goals={goals} lines={me.boardLines} photos={board.photos} on={pins} off={off} />
   const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, goalId: id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
   return (
     <section className="board" data-kept={board.pins !== null} aria-label={t('Vision board')}>
@@ -49,7 +52,8 @@ export function Board({ goals, me, board, opened, arranging, checking, onPin, on
         }}
       </Columns>
       <div className="mix">
-        <button disabled={checking} onClick={onArrange}><Move />{t('Arrange')}</button>
+        <button disabled={checking} onClick={() => onArrange('words')}><Pencil />{t('Add words')}</button>
+        <button disabled={checking} onClick={() => onArrange(true)}><Move />{t('Arrange')}</button>
         {!board.pins && <button onClick={() => move(() => setSeed((old) => old + 7919))}><Mix />{t('Mix it up')}</button>}
         <button onClick={onShare}><Up />{t('Share')}</button>
       </div>

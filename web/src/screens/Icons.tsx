@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Idea } from '../lib/ideas'
+import { HEART } from '../lib/poster'
 
 const Icon = ({ children }: { children: ReactNode }) => <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{children}</svg>
 
@@ -12,10 +13,11 @@ export const Forward = () => <Icon><path d="M9 5l7 7-7 7" /></Icon>
 
 export const Mix = () => <Icon><path d="M3 7h4c5 0 5 10 10 10h4m-3-3l3 3-3 3M3 17h4c1.700 0 2.800-1.100 3.600-2.600M14 9.200C14.800 8 15.700 7 17 7h4m-3-3l3 3-3 3" /></Icon>
 export const Move = () => <Icon><path d="M12 3v18M3 12h18M9.500 5.500L12 3l2.500 2.500M9.500 18.500L12 21l2.500-2.500M5.500 9.500L3 12l2.500 2.500M18.500 9.500L21 12l-2.500 2.500" /></Icon>
+export const Pencil = () => <Icon><path d="M5 19l1-4L16.500 4.500l3 3L9 18l-4 1zM14 7l3 3" /></Icon>
 export const Up = () => <Icon><path d="M12 15V4m-4.500 4L12 3.500 16.500 8M5 12v7.500h14V12" /></Icon>
 
 const DRAWN: Record<Idea['icon'], string> = {
-  heart: 'M17 23C8 16 4 12 5 7c1-4 8-5 12 1 4-6 11-5 12-1 1 5-4 9-12 16z',
+  heart: HEART,
   bow: 'M17 9C12 2 4 3 5 8s8 4 12 1c4 3 11 4 12-1S22 2 17 9zm0 0c-2 5-4 9-8 14m8-14c2 5 4 9 8 14',
   star: 'M17 2c1 8 3 10 11 11-8 1-10 3-11 11-1-8-3-10-11-11 8-1 10-3 11-11z',
   wave: 'M3 8c4-4 5 4 9 0s5 4 9 0 5 4 9 0M3 15c4-4 5 4 9 0s5 4 9 0 5 4 9 0M7 22c4-4 5 4 9 0s5 4 9 0',
