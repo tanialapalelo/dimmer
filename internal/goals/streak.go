@@ -8,23 +8,30 @@ import (
 )
 
 // Streak counts weeks, not days: resting is part of the plan. A week is kept
-// once half of its plan is done, on any energy. One missed week is forgiven,
-// two in a row start a new streak.
+// once half of its plan is done, on any energy. One quiet week is forgiven, the
+// next one only after three kept weeks. A week with days off never breaks it.
 type Streak struct {
-	Weeks int    `json:"weeks"`
-	Kept  bool   `json:"kept"` // this week
-	ToGo  int    `json:"toGo"` // steps that still keep this week
-	Past  []bool `json:"past"` // up to seven weeks before this one, oldest first
+	Weeks int      `json:"weeks"`
+	Kept  bool     `json:"kept"` // this week
+	ToGo  int      `json:"toGo"` // steps that still keep this week
+	Past  []string `json:"past"` // up to seven weeks before this one, oldest first: "kept", "quiet" or "off"
 }
 
-// weekSteps counts the steps of user $1 in the week from Monday $2, and how many keep it.
-const weekSteps = `SELECT
+// keptAgain is how many weeks have to be kept before another quiet one is forgiven.
+const keptAgain = 3
+
+// weekSteps counts the steps of user $1 in the week from Monday $2, and how many
+// keep it. Its plan leaves out days off, and has at most $3 steps a day.
+const weekSteps = `WITH days AS (SELECT day::date FROM generate_series($2::date, $2::date + 6, interval '1 day') day
+		WHERE NOT EXISTS (SELECT 1 FROM breaks b WHERE b.user_id = $1 AND day::date BETWEEN b.first_day AND b.last_day))
+	SELECT
 	(SELECT count(*) FROM done_steps d JOIN goals g ON g.id = d.goal_id
 		WHERE g.user_id = $1 AND d.local_date >= $2::date AND d.local_date < $2::date + 7)::int,
-	COALESCE((SELECT ceil(sum(greatest(1, round(t.per_week * least(7, $2::date + 7 - t.started) / 7.0))) / 2)
-		FROM (SELECT g.per_week, (g.created_at AT TIME ZONE u.timezone)::date AS started FROM goals g JOIN users u ON u.id = g.user_id
-			WHERE g.user_id = $1 AND g.per_week > 0) t
-		WHERE t.started < $2::date + 7), 1)::int`
+	COALESCE((SELECT ceil(least(sum(greatest(1, round(t.per_week * t.days / 7.0))), $3::int * (SELECT count(*) FROM days)) / 2.0)
+		FROM (SELECT g.per_week, (SELECT count(*) FROM days WHERE day >= (g.created_at AT TIME ZONE u.timezone)::date) AS days
+			FROM goals g JOIN users u ON u.id = g.user_id
+			WHERE g.user_id = $1 AND g.per_week > 0 AND g.reached_on IS NULL) t
+		WHERE t.days > 0), 1)::int`
 
 // keepWeek writes down that the week of date is kept, once enough is done.
 // With undone, one step was just taken back: that takes the week back too, but
@@ -40,7 +47,7 @@ func keepWeek(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, und
 	}
 	monday := Monday(date)
 	var done, needed int
-	if err := tx.QueryRow(ctx, weekSteps, userID, monday).Scan(&done, &needed); err != nil {
+	if err := tx.QueryRow(ctx, weekSteps, userID, monday, MaxADay).Scan(&done, &needed); err != nil {
 		return err
 	}
 	var err error
@@ -60,7 +67,7 @@ func (s *Service) Streak(ctx context.Context, userID string) (Streak, error) {
 	}
 	monday := Monday(today)
 	var done, needed int
-	if err := s.pool.QueryRow(ctx, weekSteps, userID, monday).Scan(&done, &needed); err != nil {
+	if err := s.pool.QueryRow(ctx, weekSteps, userID, monday, MaxADay).Scan(&done, &needed); err != nil {
 		return Streak{}, wrap("streak", err)
 	}
 	rows, err := s.pool.Query(ctx, "SELECT monday FROM kept_weeks WHERE user_id = $1", userID)
@@ -75,10 +82,14 @@ func (s *Service) Streak(ctx context.Context, userID string) (Streak, error) {
 	if err := s.pool.QueryRow(ctx, "SELECT COALESCE((min(created_at) AT TIME ZONE $2)::date, $3::date) FROM goals WHERE user_id = $1", userID, tz, today).Scan(&first); err != nil {
 		return Streak{}, wrap("streak", err)
 	}
-	return streak(mondays, Monday(first), monday, needed-done), nil
+	off, err := s.breaks(ctx, userID)
+	if err != nil {
+		return Streak{}, err
+	}
+	return streak(mondays, Monday(first), monday, needed-done, off), nil
 }
 
-func streak(mondays []time.Time, first, monday time.Time, toGo int) Streak {
+func streak(mondays []time.Time, first, monday time.Time, toGo int, off breaks) Streak {
 	kept := map[string]bool{}
 	for _, m := range mondays {
 		kept[m.Format(time.DateOnly)] = true
@@ -86,26 +97,36 @@ func streak(mondays []time.Time, first, monday time.Time, toGo int) Streak {
 			first = m
 		}
 	}
-	is := func(m time.Time) bool { return kept[m.Format(time.DateOnly)] }
-	st := Streak{Kept: is(monday), Past: []bool{}}
+	is := func(m time.Time) string {
+		switch {
+		case kept[m.Format(time.DateOnly)]:
+			return "kept"
+		case off.workdays(m, m.AddDate(0, 0, 6)) < 7:
+			return "off"
+		}
+		return "quiet"
+	}
+	st := Streak{Kept: is(monday) == "kept", Past: []string{}}
+	since := keptAgain // weeks kept since the last quiet one that was forgiven
+	for m := first; m.Before(monday); m = m.AddDate(0, 0, 7) {
+		week := is(m)
+		switch {
+		case week == "kept":
+			st.Weeks++
+			since++
+		case week == "quiet" && st.Weeks > 0 && since >= keptAgain:
+			since = 0
+		case week == "quiet":
+			st.Weeks, since = 0, keptAgain
+		}
+		if !m.Before(monday.AddDate(0, 0, -7*7)) {
+			st.Past = append(st.Past, week)
+		}
+	}
 	if st.Kept {
-		st.Weeks = 1
+		st.Weeks++
 	} else {
 		st.ToGo = max(1, toGo) // a week is written down when a step is done
-	}
-	missed := 0
-	for m := monday.AddDate(0, 0, -7); !m.Before(first) && missed < 2; m = m.AddDate(0, 0, -7) {
-		if is(m) {
-			st.Weeks++
-			missed = 0
-		} else {
-			missed++
-		}
-	}
-	for i := 7; i > 0; i-- {
-		if m := monday.AddDate(0, 0, -7*i); !m.Before(first) {
-			st.Past = append(st.Past, is(m))
-		}
 	}
 	return st
 }

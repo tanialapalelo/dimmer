@@ -50,6 +50,13 @@ describe('service worker', () => {
     expect(p.opened).toEqual([])
   })
 
+  it('goes on with the next goal after Done', async () => {
+    const p = phone(reply({ next: { reminderId: 'r2', title: 'Read ten pages', body: 'Read more', actions: ['done', 'low'] } }))
+    await p.tap('done')
+    expect(p.shown[0]!.title).toBe('Read ten pages')
+    expect(p.shown[0]!.options).toMatchObject({ data: { id: 'r2' }, renotify: false })
+  })
+
   it('replaces the step with the low one', async () => {
     const p = phone(reply({ next: { reminderId: 'r1', title: 'Reread one', body: 'Get the job', actions: ['done'] } }))
     await p.tap('low')

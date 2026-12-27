@@ -32,16 +32,17 @@ func Slot(now time.Time, remindAt string) (day time.Time, ok bool) {
 	return time.Time{}, false
 }
 
-// Due returns the goal to remind about on day. list is in priority order. Only
-// the highest-ranked goal of the day counts, and none once that one is done.
-func Due(list []goals.Goal, day time.Time) (goals.Goal, bool) {
+// Due returns the goals that still have a step to do on day, in priority order
+// like list. The first is the one to remind about.
+func Due(list []goals.Goal, day time.Time) []goals.Goal {
 	date := day.Format(time.DateOnly)
+	var due []goals.Goal
 	for _, g := range list {
-		if slices.ContainsFunc(g.Week, func(d goals.Day) bool { return d.Date == date }) {
-			return g, !g.DoneToday
+		if !g.DoneToday && slices.ContainsFunc(g.Week, func(d goals.Day) bool { return d.Date == date }) {
+			due = append(due, g)
 		}
 	}
-	return goals.Goal{}, false
+	return due
 }
 
 // Level is where the next reminder starts, given whether each of the goal's

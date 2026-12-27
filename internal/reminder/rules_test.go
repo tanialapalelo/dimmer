@@ -39,11 +39,15 @@ func TestDue(t *testing.T) {
 		"every goal can remind":          {[]goals.Goal{first, first, first, goal("4", 8)}, 8, "4"},
 		"no goal today":                  {[]goals.Goal{first}, 6, ""},
 		"no goals at all":                {nil, 5, ""},
-		"already done today":             {[]goals.Goal{done(first), second}, 5, ""},
+		"goes on when the first is done": {[]goals.Goal{done(first), second}, 5, "2"},
+		"everything is done":             {[]goals.Goal{done(first), done(second)}, 5, ""},
 	} {
-		got, ok := Due(c.list, at(c.day, "00:00"))
-		if ok != (c.want != "") || ok && got.ID != c.want {
-			t.Errorf("%s: got %q, %v, want %q", name, got.ID, ok, c.want)
+		got := ""
+		if due := Due(c.list, at(c.day, "00:00")); len(due) > 0 {
+			got = due[0].ID
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
 	}
 }

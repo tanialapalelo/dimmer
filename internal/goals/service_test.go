@@ -72,14 +72,14 @@ func TestGoalsArePrivate(t *testing.T) {
 	for name, err := range map[string]error{
 		"photo": photoErr, "update": updateErr,
 		"set photo": s.SetPhoto(ctx, b, g.ID, jpegBytes(t, 10)),
-		"done":      s.MarkDone(ctx, b, g.ID, "low", ""),
-		"undo":      s.UndoDone(ctx, b, g.ID),
+		"done":      s.MarkDone(ctx, b, g.ID, "", "low", ""),
+		"undo":      s.UndoDone(ctx, b, g.ID, ""),
 		"delete":    s.Delete(ctx, b, g.ID),
 		"not today": s.NotToday(ctx, b, g.ID),
 		"pieces":    s.SetPieces(ctx, b, g.ID, []goals.PieceInput{{Title: "Stolen"}}),
 		"tick":      s.TickPiece(ctx, b, mine[0].Pieces[0].ID, true),
 		"untick":    s.TickPiece(ctx, b, mine[0].Pieces[0].ID, false),
-		"check in":  s.CheckIn(ctx, b, []goals.CheckIn{{GoalID: g.ID, Feeling: new(1)}}),
+		"check in":  s.CheckIn(ctx, b, "", []goals.CheckIn{{GoalID: g.ID, Feeling: new(1)}}),
 	} {
 		if !errors.Is(err, goals.ErrNotFound) {
 			t.Errorf("%s: got %v, want ErrNotFound", name, err)
@@ -91,7 +91,7 @@ func TestGoalsArePrivate(t *testing.T) {
 	if list, err := s.List(ctx, b); err != nil || len(list) != 0 {
 		t.Errorf("b sees %v, err %v", list, err)
 	}
-	if err := s.MarkDone(ctx, a, "not-a-uuid", "low", ""); !errors.Is(err, goals.ErrNotFound) {
+	if err := s.MarkDone(ctx, a, "not-a-uuid", "", "low", ""); !errors.Is(err, goals.ErrNotFound) {
 		t.Errorf("bad id: got %v, want ErrNotFound", err)
 	}
 }
@@ -139,7 +139,7 @@ func TestDoneTwiceCountsOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if err := s.MarkDone(ctx, u, g.ID, "low", ""); err != nil {
+		if err := s.MarkDone(ctx, u, g.ID, "", "low", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -155,15 +155,15 @@ func TestDoneTwiceCountsOnce(t *testing.T) {
 	check(1, true)
 	now = now.Add(24 * time.Hour)
 	check(1, false)
-	if err := s.MarkDone(ctx, u, g.ID, "full", ""); err != nil {
+	if err := s.MarkDone(ctx, u, g.ID, "", "full", ""); err != nil {
 		t.Fatal(err)
 	}
 	check(2, true)
-	if err := s.UndoDone(ctx, u, g.ID); err != nil {
+	if err := s.UndoDone(ctx, u, g.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	check(1, false)
-	if err := s.MarkDone(ctx, u, g.ID, "huge", ""); err == nil {
+	if err := s.MarkDone(ctx, u, g.ID, "", "huge", ""); err == nil {
 		t.Fatal("an unknown level was saved")
 	}
 }
@@ -280,7 +280,7 @@ func TestHistoryIsOneMonthOfOnesOwnSteps(t *testing.T) {
 	done := func(owner, id string, at time.Time) {
 		t.Helper()
 		now = at
-		if err := s.MarkDone(ctx, owner, id, "low", ""); err != nil {
+		if err := s.MarkDone(ctx, owner, id, "", "low", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -5,8 +5,9 @@ import { dateOf } from '../lib/month'
 import { colorsOf, ideaFor } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
-import { checkInDue } from '../lib/progress'
+import { checkInDue, looksReached } from '../lib/progress'
 import { Banner } from './Banner'
+import { OnBreak } from './Break'
 import { Check } from './Icons'
 import { InstallNotice } from './InstallApp'
 import { Photo } from './Photo'
@@ -23,13 +24,16 @@ interface Props {
   onTodos: (change: (old: Todo[]) => Todo[]) => void // after a to-do was saved
   reload: () => Promise<void>
   onReview: () => void
+  breakUntil: string // the last day of a break, empty without one
+  onBreak: () => Promise<void> // after a break started or ended
 }
 
 /** Today's list: one step for each goal that Dimmer planned, and what you added yourself. */
-export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, onReview }: Props) {
+export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, onReview, breakUntil, onBreak }: Props) {
   const checking = link === 'checking'
   const [level, setLevel] = useState<Level>(energyToday)
   const [more, setMore] = useState(false)
+  const [late, setLate] = useState(false) // ticked something for yesterday, so it stays in sight to take back
 
   const now = new Date()
   const today = dateOf(now)
@@ -37,7 +41,11 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
   const colors = colorsOf(goals)
   const isPlanned = (g: Goal) => g.doneToday || g.week.some((d) => d.date === today)
   const planned = goals.filter(isPlanned)
-  const others = goals.filter((g) => !isPlanned(g))
+  const others = goals.filter((g) => !isPlanned(g) && !g.reached)
+  const resting = breakUntil >= today // both like "2027-01-05"
+  const yesterday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+  const before = goals.filter((g) => g.yesterday)
+  const missed = before.some((g) => !g.yesterday!.done)
   // A board saved last week doesn't know this week's days.
   const monday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)))
   const noPlan = link !== undefined && !goals.some((g) => g.doneToday || g.week.some((d) => d.date >= monday))
@@ -54,6 +62,18 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
           onStep(g.id, on, title)
         }}
         action={planned.includes(g) && !g.doneToday ? { label: t('Not today'), name: `${t('Not today')}: ${g.title}`, run: async () => { await api.notToday(g.id); await reload() } } : undefined} />
+    )
+  }
+  const lateStep = (g: Goal) => {
+    const { done, step } = g.yesterday!
+    const title = done ? step : stepFor(g, 'medium')
+    return (
+      <Row key={g.id} title={title} about={g.title} name={`${t('Yesterday')}: ${title}, ${g.title}`} done={done} disabled={checking} picture={pictureOf(g, pictures)} color={colors.get(g.id)}
+        save={async (on) => {
+          await (on ? api.markDone(g.id, 'medium', g.next?.id, yesterday) : api.undoDone(g.id, yesterday))
+          setLate(true)
+          await reload()
+        }} />
     )
   }
   const todo = (item: Todo) => {
@@ -79,11 +99,19 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
           <div>{LEVELS.map((l) => <button key={l.level} aria-pressed={level === l.level} onClick={() => { setLevel(l.level); setEnergy(l.level) }}><Dots n={LEVELS.indexOf(l) + 1} />{t(l.label)}</button>)}</div>
           <p className="soft" aria-live="polite">{t(LEVELS.find((l) => l.level === level)!.about)}</p>
         </div>
-        {planned.length === 0 && (
+        {resting && <OnBreak until={breakUntil} disabled={checking} onChange={onBreak} />}
+        {goals.filter(looksReached).map((g) => <Reached key={g.id} goal={g} disabled={checking} reload={reload} />)}
+        {planned.length === 0 && !resting && (
           <p className="soft">{noPlan ? checking ? t('Your plan for this week is on its way.') : t('Your plan for this week comes when you are online.') : t('No goal is planned today. Rest, or add something small.')}</p>
         )}
         {all > 0 && <ul className="todos" aria-label={t('To do today')}>{planned.map(step)}{todos.map(todo)}</ul>}
         <AddTodo goals={goals} disabled={checking} onAdded={(added) => onTodos((old) => [...old.filter((o) => o.id !== added.id), added])} />
+        {(missed || late) && (
+          <section className="late" aria-label={t('Yesterday')}>
+            <h2>{t('Did it yesterday, but forgot to tick?')}</h2>
+            <ul className="todos">{before.map(lateStep)}</ul>
+          </section>
+        )}
         {others.length > 0 && (
           <section>
             <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>{t('Do something extra')}</button>
@@ -92,10 +120,10 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
         )}
       </div>
       <div className="beside">
-        <Streak goals={goals} today={now} />
+        <Streak goals={goals} today={now} onBreak={resting} disabled={checking} onChange={onBreak} />
         <div className="notices">
           <Reminders pushKey={pushKey}><InstallNotice /></Reminders>
-          {checkInDue(goals) && (
+          {!resting && checkInDue(goals) && (
             <section className="notice stack" aria-label={t('Check-in')}>
               <p>{t('It has been a week. Are you closer?')}</p>
               <button className="secondary" onClick={onReview}>{t('Look back, one minute')}</button>
@@ -106,6 +134,31 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
       </div>
       </div>
     </>
+  )
+}
+
+/** A goal at the end of its way: the person says whether that is it. */
+function Reached({ goal, disabled, reload }: { goal: Goal; disabled: boolean; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function save() {
+    setBusy(true)
+    setError('')
+    try {
+      await api.setReached(goal.id, true)
+      await reload()
+    } catch (e) {
+      setError(messageOf(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <section className="notice stack" aria-label={t('Reached')}>
+      <p>{t('{goal}: you are there! It can stay on your board and make room for the others.', { goal: goal.title })}</p>
+      {error && <p role="alert">{error}</p>}
+      <button className="primary" disabled={busy || disabled} onClick={() => void save()}>{t('I reached this goal')}</button>
+    </section>
   )
 }
 

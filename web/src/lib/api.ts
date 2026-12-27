@@ -41,6 +41,8 @@ export interface Goal extends GoalInput {
   pieces: Piece[]
   next: Piece | null // the piece to work on now
   week: { date: string; done: boolean }[] // finished and planned days, this week only
+  yesterday: { done: boolean; step: string } | null // set when yesterday had a step for it
+  reached: string | null // the day the person said it is reached; it gets no days from then on
 }
 
 /** Something to do once, added by hand. */
@@ -58,6 +60,7 @@ export interface Me {
   boardLines: string[]
   ai: boolean // whether AI can plan a goal here
   language: Language
+  breakUntil: string // the last day of a break, empty without one
 }
 
 /** What AI suggests for a goal. Nothing is saved yet. */
@@ -92,7 +95,7 @@ export type Period = 'week' | 'month' | 'quarter' | 'year'
 
 export interface GoalReview {
   goalId: string
-  verdict: 'closer' | 'still' | 'further' | 'unknown'
+  verdict: 'reached' | 'closer' | 'going' | 'still' | 'further' | 'unknown'
   before: number | null // 0 to 1 of the way
   after: number | null
   expected: number | null // where an even pace would be
@@ -119,7 +122,7 @@ export interface Streak {
   weeks: number
   kept: boolean // this week
   toGo: number // steps that still keep this week
-  past: boolean[] // up to seven weeks before this one, oldest first
+  past: ('kept' | 'quiet' | 'off')[] // up to seven weeks before this one, oldest first; off is a week with days off
 }
 
 /** One month or year of finished steps. */
@@ -180,7 +183,8 @@ export const api = {
   deleteGoal: (id: string) => call('DELETE', `/api/goals/${id}`),
   reorder: (ids: string[]) => call('PUT', '/api/goals/order', { ids }),
   setPhoto: (id: string, photo: Blob) => call('PUT', `/api/goals/${id}/photo`, photo),
-  markDone: (id: string, level: Level, pieceId?: string) => call('POST', `/api/goals/${id}/done`, { level, pieceId }),
+  /** day is only given for yesterday. */
+  markDone: (id: string, level: Level, pieceId?: string, day?: string) => call('POST', `/api/goals/${id}/done`, { level, pieceId, day }),
   notToday: (id: string) => call('POST', `/api/goals/${id}/not-today`),
   setPieces: (id: string, pieces: PieceInput[]) => call('PUT', `/api/goals/${id}/pieces`, { pieces }),
   tickPiece: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/pieces/${id}/done`),
@@ -189,14 +193,17 @@ export const api = {
   addTodo: (todo: Omit<Todo, 'done'>) => call('POST', '/api/todos', todo),
   tickTodo: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/todos/${id}/done`),
   deleteTodo: (id: string) => call('DELETE', `/api/todos/${id}`),
-  checkIn: (items: CheckIn[]) => call('POST', '/api/checkins', { items }),
+  checkIn: (items: CheckIn[], day?: string) => call('POST', '/api/checkins', { items, day }),
   review: (period: Period, at: string) => call<Review>('GET', `/api/review?period=${period}${at && `&at=${at}`}`),
   setPreferences: (remindAt: string, boardLines: string[]) => call('PUT', '/api/preferences', { remindAt, boardLines }),
   board: () => call<Arranged>('GET', '/api/board'),
   arrange: (pins: SavedPin[] | null) => call('PUT', '/api/board', { pins }),
   addBoardPhoto: (id: string, photo: Blob) => call('PUT', `/api/board/photos/${id}`, photo),
   deleteBoardPhoto: (id: string) => call('DELETE', `/api/board/photos/${id}`),
-  undoDone: (id: string) => call('DELETE', `/api/goals/${id}/done`),
+  undoDone: (id: string, day?: string) => call('DELETE', `/api/goals/${id}/done${day ? `?day=${day}` : ''}`),
+  setReached: (id: string, reached: boolean) => call(reached ? 'POST' : 'DELETE', `/api/goals/${id}/reached`),
+  startBreak: (until: string) => call('PUT', '/api/break', { until }),
+  endBreak: () => call('DELETE', '/api/break'),
   streak: () => call<Streak>('GET', '/api/streak'),
   history: (month: string) => call<History>('GET', `/api/steps?month=${month}`),
   subscribe: (subscription: PushSubscriptionJSON) => call('POST', '/api/push-subscriptions', subscription),

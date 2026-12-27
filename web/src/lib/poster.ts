@@ -145,7 +145,7 @@ function paint(ctx: CanvasRenderingContext2D, { pin, x, y, width, height }: Tile
     const title = fit(ctx, goal.title, room, height * 0.42, Math.min(width * 0.115, 60))
     const small = Math.max(20, Math.round(title.size * 0.68))
     const measured = (text: string) => { ctx.font = `${small}px "EB Garamond Variable", serif`; return wrap(text, (part) => ctx.measureText(part).width, room) }
-    const texts = [...measured(wayOf(goal)), ...measured(t('Next: {step}', { step: stepFor(goal, 'medium') }))]
+    const texts = [...measured(wayOf(goal)), ...(goal.reached ? [] : measured(t('Next: {step}', { step: stepFor(goal, 'medium') })))]
     const above = title.lines.length * title.size * 1.1 + (line ? 44 : 14)
     const lines = texts.slice(0, Math.max(1, Math.floor((height - 40 - above) / (small * 1.35))))
     if (lines.length < texts.length) lines[lines.length - 1] += '…'

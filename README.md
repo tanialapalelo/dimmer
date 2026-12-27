@@ -6,12 +6,14 @@ A vision board that sends you one small step a day, sized to your energy.
   and the to-dos you add yourself. Your energy decides its size: Low is the
   smallest step, Medium the planned one, High adds a little more.
 - **Streak**: counted in weeks. Half of a week's plan keeps it, low steps
-  included, and one quiet week is forgiven. A whole year of steps, day by day,
-  stands under "Am I closer?".
+  included, and one quiet week a month is forgiven. A step you forgot to tick
+  yesterday still counts, and during a break the streak waits. A whole year of
+  steps, day by day, stands under "Am I closer?".
 - **Goals**: a big goal broken down to the smallest piece. A number is split
   into quarters, months and weeks. The next open piece becomes today's step.
   "Am I closer?" shows per week, month, quarter or year whether each goal came
   closer, stood still or moved away, and whether the important ones came first.
+  A goal you reached stays on your board and asks for nothing more.
 - **Board**: pictures, sentences and progress in columns to scroll through,
   arranged anew every day or when you mix it up. Or arrange it yourself: trade
   places, change sizes, take things off, add your own photos and sentences, and
@@ -27,10 +29,11 @@ It sends the goal's name, its date and the times a week to Claude, only when
 you press the button. Without a key, Dimmer suggests pieces from the words in
 the name.
 
-You choose one time and how often a week; Dimmer picks the days for your goals
-and sends one step a day, for the most important goal of that day, with **Done**
-and **Low energy** on the notification. The low step counts as much as the full
-one. A goal can also rest: it stays on the board without days. Dimmer is a web
+You choose one time and how often a week; Dimmer picks the days for your goals,
+with at most 3 steps on a day and at least one day a week for every goal. It
+sends one notification a day, with **Done** and **Low energy** on it. The most
+important goal comes first, and after Done the next one of that day takes its
+place. The low step counts as much as the full one. A goal can also rest: it stays on the board without days. Dimmer is a web
 app you can install, and the board opens without a connection. On Sunday it also
 invites you to look back on your week.
 

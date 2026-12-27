@@ -5,7 +5,7 @@ import type { Shape } from './poster'
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
 // Raise the number when Goal, Todo or Me changes, so an old shape is never read.
-const KEY = 'dimmer-board-4'
+const KEY = 'dimmer-board-5'
 
 export const today = () => new Date().toDateString()
 
@@ -14,7 +14,7 @@ interface Kept { me: Me; goals: Goal[]; todos: Todo[]; board: Arranged }
 /** The same goals on a new day: nothing is done yet. */
 export const nextDay = <T extends Kept>(kept: T): T => ({
   ...kept,
-  goals: kept.goals.map((g) => ({ ...g, doneToday: false, doneStep: '' })),
+  goals: kept.goals.map((g) => ({ ...g, doneToday: false, doneStep: '', yesterday: null })),
   todos: kept.todos.filter((t) => !t.done),
 })
 
@@ -42,7 +42,7 @@ export function forgetBoard(): void {
   try {
     localStorage.removeItem(KEY)
     localStorage.removeItem(LOOK)
-    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
+    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-board-4', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }

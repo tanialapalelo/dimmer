@@ -4,7 +4,7 @@ import { dateOf } from '../lib/month'
 import { colorsOf } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
-import { amount, asksCheckIn, checkInDue, readNumber, shortDate } from '../lib/progress'
+import { amount, asksCheckIn, checkInDue, lastSunday, readNumber, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
 import { Photo } from './Photo'
@@ -14,7 +14,7 @@ import { Back, Forward } from './Icons'
 import { t } from '../lib/words'
 
 const PERIODS = [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']] as const
-const VERDICTS = { closer: 'Closer', still: 'Standing still', further: 'Further away', unknown: 'Not checked yet' } as const
+const VERDICTS = { reached: 'Reached', closer: 'Closer', going: 'Kept going', still: 'Standing still', further: 'Further away', unknown: 'Not checked yet' } as const
 
 function nextTo(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -52,7 +52,7 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
   const isCurrent = at === '' || (data !== undefined && data.to >= dateOf(new Date()))
   const nameOf = (id: string) => goals.find((g) => g.id === id)?.title ?? ''
   const count = (verdict: GoalReview['verdict']) => data?.goals.filter((g) => g.verdict === verdict).length ?? 0
-  const summary = ([[count('closer'), 'closer'], [count('still'), 'standing still'], [count('further'), 'further away']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${t(word)}`).join(', ')
+  const summary = ([[count('reached'), 'reached'], [count('closer'), 'closer'], [count('going'), 'kept going'], [count('still'), 'standing still'], [count('further'), 'further away']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${t(word)}`).join(', ')
   const pictures = picturesOf(goals)
   const colors = colorsOf(goals)
   const asked = goals.filter(asksCheckIn)
@@ -75,7 +75,7 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
       {error && <div className="notice stack"><p role="alert">{error}</p><button className="secondary" onClick={() => setTries(tries + 1)}>{t('Try again')}</button></div>}
 
       {asked.length > 0 && isCurrent && (checking
-        ? <CheckInForm goals={asked} onSaved={async () => { await reload(); setChecking(false) }} />
+        ? <CheckInForm goals={asked} onSaved={async (day) => { await reload(); setChecking(false); if (day && period === 'week') setAt(day) }} />
         : <button className="secondary" onClick={() => setChecking(true)}>{t('Check in')}</button>)}
 
       {data?.advice && (
@@ -139,7 +139,12 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
 const FEELINGS = [{ value: 1, label: 'Closer' }, { value: 0, label: 'The same' }, { value: -1, label: 'Further' }] as const
 
 /** One number or one tap for each goal. */
-function CheckInForm({ goals, onSaved }: { goals: Goal[]; onSaved: () => Promise<void> }) {
+function CheckInForm({ goals: all, onSaved }: { goals: Goal[]; onSaved: (day?: string) => Promise<void> }) {
+  const sunday = lastSunday()
+  const older = sunday ? all.filter((g) => g.started <= sunday) : []
+  const [last, setLast] = useState(() => checkInDue(older)) // about last week, which is over
+  const day = last ? sunday : undefined
+  const goals = day ? older : all
   const [numbers, setNumbers] = useState<Record<string, string>>({})
   const [feelings, setFeelings] = useState<Record<string, -1 | 0 | 1>>({})
   const [error, setError] = useState('')
@@ -165,8 +170,8 @@ function CheckInForm({ goals, onSaved }: { goals: Goal[]; onSaved: () => Promise
     setBusy(true)
     setError('')
     try {
-      await api.checkIn(items)
-      await onSaved()
+      await api.checkIn(items, day)
+      await onSaved(day)
     } catch (e) {
       setError(messageOf(e))
     } finally {
@@ -176,7 +181,13 @@ function CheckInForm({ goals, onSaved }: { goals: Goal[]; onSaved: () => Promise
 
   return (
     <form className="notice stack" aria-label={t('Check in')} onSubmit={submit} noValidate>
-      <h2>{t('Where are you now?')}</h2>
+      <h2>{day ? t('How did last week end?') : t('Where are you now?')}</h2>
+      {older.length > 0 && (
+        <div className="row" role="group" aria-label={t('Which week is this about?')}>
+          <button type="button" className="word" aria-pressed={last} onClick={() => setLast(true)}>{t('Last week')}</button>
+          <button type="button" className="word" aria-pressed={!last} onClick={() => setLast(false)}>{t('This week')}</button>
+        </div>
+      )}
       <p className="soft">{t("Leave out what you don't know.")}</p>
       {goals.map((g) => (g.target !== null
         ? <label key={g.id} className="field">{g.title}{g.unit && t(', in {unit}', { unit: g.unit })}<span className="soft">{t('Last time {amount}', { amount: amount(g.value ?? g.start ?? 0, g.unit) })}</span><input inputMode="decimal" value={numbers[g.id] ?? ''} onChange={(e) => setNumbers({ ...numbers, [g.id]: e.target.value })} /></label>

@@ -151,7 +151,7 @@ func TestEveryRouteNeedsASession(t *testing.T) {
 	for _, route := range []string{
 		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
 		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps", "GET /api/streak", "GET /api/board", "PUT /api/board", "GET /api/board/photos/x", "PUT /api/board/photos/x", "DELETE /api/board/photos/x",
-		"POST /api/goals/x/not-today", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
+		"POST /api/goals/x/not-today", "POST /api/goals/x/reached", "DELETE /api/goals/x/reached", "PUT /api/break", "DELETE /api/break", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -369,7 +369,7 @@ func TestWrongInviteCode(t *testing.T) {
 
 func TestBadIDsAreNotFound(t *testing.T) {
 	c, _ := join(t, newServer(t))
-	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "GET /api/board/photos/x", "DELETE /api/board/photos/%00", "DELETE /api/goals/x/done", "POST /api/goals/x/not-today", "POST /api/pieces/%00/done", "PUT /api/goals/x/pieces", "POST /api/reminders/%00/answer"} {
+	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "GET /api/board/photos/x", "DELETE /api/board/photos/%00", "DELETE /api/goals/x/done", "POST /api/goals/x/not-today", "POST /api/goals/%00/reached", "POST /api/pieces/%00/done", "PUT /api/goals/x/pieces", "POST /api/reminders/%00/answer"} {
 		method, path, _ := strings.Cut(route, " ")
 		c.want(404, method, path, map[string]string{"answer": "done"})
 	}
@@ -421,6 +421,39 @@ func TestBreakdownAndReview(t *testing.T) {
 	}
 	c.want(400, "GET", "/api/review?period=decade", nil)
 	c.want(400, "GET", "/api/review?period=week&at=2999-01-01", nil)
+}
+
+func TestYesterdayBreakAndReached(t *testing.T) {
+	c, _ := join(t, newServer(t))
+	id := addGoal(c)
+	jakarta, err := time.LoadLocation("Asia/Jakarta") // where the person who joined is
+	if err != nil {
+		t.Fatal(err)
+	}
+	today := time.Now().In(jakarta)
+	day := func(add int) string { return today.AddDate(0, 0, add).Format(time.DateOnly) }
+	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low", "day": day(-1)})
+	c.want(204, "DELETE", "/api/goals/"+id+"/done?day="+day(-1), nil)
+	c.want(400, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low", "day": day(-9)})
+	c.want(400, "DELETE", "/api/goals/"+id+"/done?day=x", nil)
+	c.want(204, "POST", "/api/checkins", map[string]any{"day": day(-1), "items": []map[string]any{{"goalId": id, "feeling": 1}}})
+	c.want(400, "POST", "/api/checkins", map[string]any{"day": day(-9), "items": []map[string]any{{"goalId": id, "feeling": 1}}})
+
+	c.want(400, "PUT", "/api/break", map[string]string{"until": day(400)})
+	c.want(204, "PUT", "/api/break", map[string]string{"until": day(7)})
+	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), `"breakUntil":"`+day(7)+`"`) {
+		t.Fatalf("me: %s", data)
+	}
+	c.want(204, "DELETE", "/api/break", nil)
+	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), `"breakUntil":""`) {
+		t.Fatalf("me: %s", data)
+	}
+
+	c.want(204, "POST", "/api/goals/"+id+"/reached", nil)
+	if data := c.want(200, "GET", "/api/goals", nil); !strings.Contains(string(data), `"reached":"`+day(0)+`"`) {
+		t.Fatalf("goals: %s", data)
+	}
+	c.want(204, "DELETE", "/api/goals/"+id+"/reached", nil)
 }
 
 func TestPreferences(t *testing.T) {
