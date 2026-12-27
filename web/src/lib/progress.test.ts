@@ -3,7 +3,7 @@ import { ideaFor } from './ideas'
 import { readOutline, writeOutline } from './outline'
 import { matchBoard } from './photo'
 import { picturesOf } from './photos'
-import { arrangedPins, inColumns, ownOnBoard, pinsFor, toSaved, trade } from './pins'
+import { arrangedPins, inColumns, pinsFor, toSaved, trade } from './pins'
 import { boardYear, checkInDue, dueDates, progressOf, readNumber, rungs, written } from './progress'
 
 const piece = (title: string, done = false, pieces: ReturnType<typeof goal>['pieces'] = []) => ({ id: title, title, done, pieces })
@@ -107,7 +107,6 @@ describe('pictures', () => {
     expect(traded.map((p) => p.height)).toEqual(start.map((p) => p.height))
     expect([traded[0]!.id, traded[2]!.id]).toEqual([third!.id, first!.id])
     expect(arrangedPins([{ id: 'fill-1', height: 1, photo: 'no-such-photo' }], [], [], []).on).toEqual([])
-    expect(ownOnBoard({ pins: [{ id: 'own-p1', height: 1, off: true }], photos: ['p1', 'p2'] })).toEqual(['/api/board/photos/p2'])
   })
 
   it('still fill the board with many goals', () => {

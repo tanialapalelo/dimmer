@@ -14,7 +14,6 @@ import { Back, Gear } from './screens/Icons'
 import { Restore } from './screens/Restore'
 import { Review } from './screens/Review'
 import { Settings } from './screens/Settings'
-import { Share } from './screens/Share'
 import { Templates } from './screens/Templates'
 import { Today } from './screens/Today'
 
@@ -220,8 +219,7 @@ function Dimmer() {
         {tab !== 'Today' && backButton}
         {tab !== 'Settings' && gear}
         {tab === 'Today' && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} />}
-        {tab === 'Board' && view.share && <Share goals={goals} board={board} />}
-        {tab === 'Board' && !view.share && <Board goals={goals} me={me} board={board} checking={state.link === 'checking'} arranging={view.arrange === true} onArrange={() => go({ tab: 'Board', arrange: true })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
+        {tab === 'Board' && <Board goals={goals} me={me} board={board} checking={state.link === 'checking'} arranging={view.arrange ?? false} sharing={view.share === true} onArrange={(how) => go({ tab: 'Board', arrange: how })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
         {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}
         {tab === 'Goals' && view.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go({ tab: 'Goals', form: id })} />}
         {tab === 'Settings' && settings}

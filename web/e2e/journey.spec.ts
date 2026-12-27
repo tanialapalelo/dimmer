@@ -54,6 +54,14 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   const trades: Record<string, string> = { 'Run a 10K, progress': 'I run far and enjoy it.', 'I run far and enjoy it.': 'Run a 10K, progress' }
   await expect.poll(spots).toEqual(untouched.map((name) => trades[name!] ?? name))
   await page.setViewportSize(size)
+  // The words on a photo are changed on the real server, and changed back.
+  for (const [from, to] of [['I run far and enjoy it.', 'I run at sunrise.'], ['I run at sunrise.', 'I run far and enjoy it.']] as const) {
+    await arranging.getByRole('button', { name: from }).click()
+    await page.getByRole('button', { name: 'Change words' }).click()
+    await page.getByLabel('Your words').fill(to)
+    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await expect(arranging.getByRole('button', { name: to })).toBeVisible()
+  }
   await arranging.getByRole('button', { name: 'Small steps count.' }).click()
   await page.getByRole('button', { name: 'Take off' }).click()
   await page.getByRole('button', { name: 'Done' }).click()
@@ -182,14 +190,17 @@ test('three goals from ideas, a picture to share, in Indonesian, and leaving', a
   await page.getByRole('button', { name: 'Mulai dengan 3 tujuan' }).click()
   await expect(page.getByRole('region', { name: 'Vision board' })).toContainText('Aku membaca sebelum membuka HP.')
 
-  // The picture is drawn for real, and a goal that is left out changes it.
+  // The picture is drawn for real, and taking a goal off changes it.
   await page.getByRole('button', { name: 'Bagikan' }).click()
   const poster = page.getByRole('img', { name: 'Papanmu jadi gambar' })
   await expect(poster).toBeVisible()
   expect(await poster.evaluate(async (img: HTMLImageElement) => { await img.decode(); return [img.naturalWidth, img.naturalHeight] })).toEqual([1080, 1920])
   const before = await poster.getAttribute('src')
-  await page.getByRole('checkbox', { name: 'Menabung' }).click()
+  await page.getByRole('button', { name: 'Aku membaca sebelum membuka HP.' }).click()
+  await page.getByRole('button', { name: 'Lepas' }).click()
   await expect(poster).not.toHaveAttribute('src', before!)
+  await page.getByRole('button', { name: 'Laptop' }).click()
+  await expect.poll(() => poster.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1920, 1080])
   const picture = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Simpan gambar' }).click()
   expect((await picture).suggestedFilename()).toMatch(/^dimmer-20\d\d\.jpg$/)

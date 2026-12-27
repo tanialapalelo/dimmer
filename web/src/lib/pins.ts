@@ -1,7 +1,8 @@
-import type { Arranged, Goal, SavedPin } from './api'
+import type { Goal, SavedPin } from './api'
 import { boardPhotoUrl, photoUrl } from './api'
-import { ideaFor } from './ideas'
+import { ideaFor, sayingOf } from './ideas'
 import { FILL, NAMES, ready } from './photos'
+import { fromServer, t } from './words'
 
 /** One thing on the board. */
 export type Pin = { id: string; height: number } & ( // height as a part of its width
@@ -28,8 +29,16 @@ function shuffled<T>(list: T[], next: () => number): T[] {
 const HEIGHTS = [1.2, 1.5, 1.35, 1.65]
 const LEAST = 18 // photos, also for one goal
 
-/** A short name for a sentence, so it keeps its place when others come and go. */
-const nameOf = (text: string) => [...text].reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) >>> 0, 7).toString(36)
+/** What someone hears or reads instead of seeing the pin. */
+export function titleOf(pin: Pin): string {
+  if (pin.kind === 'words') return fromServer(pin.text)
+  if (pin.kind === 'way') return t('{goal}, progress', { goal: pin.goal.title })
+  if (!pin.goal) return pin.id.startsWith('own-') ? t('A photo of yours') : t('A picture')
+  return pin.kind === 'say' ? sayingOf(pin.goal) : t('{goal}, picture', { goal: pin.goal.title })
+}
+
+/** The ID of a sentence comes from its text, so it keeps its place when others come and go. */
+export const wordsId = (text: string) => `words-${[...text].reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) >>> 0, 7).toString(36)}`
 
 /** Everything on the board, mixed in another way for each seed. No photo appears twice while there are others. */
 export function pinsFor(goals: Goal[], lines: string[], seed: number, own: string[] = [], taken: string[] = []): Pin[] {
@@ -45,7 +54,7 @@ export function pinsFor(goals: Goal[], lines: string[], seed: number, own: strin
   const says = goals.map((goal): Pin => ({ id: `say-${goal.id}`, kind: 'say', height: 1.5, goal, ...(goal.photoVersion ? { src: photoUrl(goal) } : take(ideaFor(goal).photos)) }))
   const others: Pin[] = [
     ...goals.map((goal): Pin => ({ id: `way-${goal.id}`, kind: 'way', height: 0.95, goal })),
-    ...[...new Set(lines)].map((text): Pin => ({ id: `words-${nameOf(text)}`, kind: 'words', height: 0.8, text })),
+    ...[...new Set(lines)].map((text): Pin => ({ id: wordsId(text), kind: 'words', height: 0.8, text })),
   ]
   const photos = goals.map((goal): Pin => ({ id: `photo-${goal.id}`, kind: 'photo', height: height(), goal, ...take(ideaFor(goal).photos) }))
   photos.push(...own.map((id): Pin => ({ id: `own-${id}`, kind: 'photo', height: height(), src: boardPhotoUrl(id) })))
@@ -87,17 +96,16 @@ export const toSaved = (on: Pin[], off: Pin[]): SavedPin[] => {
   return [...on.map(one), ...off.map((pin) => ({ ...one(pin), off: true }))]
 }
 
+export const [LEAST_HEIGHT, MOST_HEIGHT, HEIGHT_STEP] = [0.7, 2.1, 0.2]
+
+export const resized = (pins: Pin[], id: string, by: number): Pin[] =>
+  pins.map((p) => (p.id === id ? { ...p, height: Math.min(MOST_HEIGHT, Math.max(LEAST_HEIGHT, Math.round((p.height + by) * 100) / 100)) } : p))
+
 /** Two pins trade places. Each takes the height of its new place, so nothing else moves. */
 export function trade(pins: Pin[], a: string, b: string): Pin[] {
   const [i, j] = [pins.findIndex((p) => p.id === a), pins.findIndex((p) => p.id === b)]
   if (i < 0 || j < 0 || i === j) return pins
   return pins.with(i, { ...pins[j]!, height: pins[i]!.height }).with(j, { ...pins[i]!, height: pins[j]!.height })
-}
-
-/** Their own photos that are on the board now. */
-export const ownOnBoard = ({ pins, photos }: Arranged): string[] => {
-  const off = new Set(pins?.flatMap((p) => (p.off ? p.id : [])))
-  return photos.filter((id) => !off.has(`own-${id}`)).map(boardPhotoUrl)
 }
 
 /** Puts each pin in the column that is shortest so far. */
