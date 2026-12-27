@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { api, messageOf, type Arranged, type Goal, type Me } from '../lib/api'
-import { useArrangement, type Change, type Pins } from '../lib/arrangement'
+import { mixAgain, useArrangement, type Change, type Pins } from '../lib/arrangement'
 import { useDrag } from '../lib/drag'
 import { sayingOf } from '../lib/ideas'
 import { move } from '../lib/motion'
@@ -33,7 +33,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
   const [asking, setAsking] = useState<'photo' | 'reset'>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const { pins, now, queue, unsaved, save, retry } = useArrangement({ goals, me, board, mixed, onChange, onError: setError, show: move })
+  const { pins, now, settled, unsaved, save, retry } = useArrangement({ goals, me, board, mixed, onChange, onError: setError, show: move })
   const files = useRef<HTMLInputElement>(null)
   const pin = pins.on.find((p) => p.id === chosen)
 
@@ -140,12 +140,11 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
     choose()
   })
   const reset = () => run(async () => {
-    await queue.current
-    await api.arrange(null)
+    await mixAgain()
     onChange((old) => ({ board: { ...old.board, pins: null } }))
     onDone()
   })
-  const done = () => run(async () => { if (await queue.current) onDone() })
+  const done = () => run(async () => { if (await settled()) onDone() })
 
   return (
     <section className="board arranging" data-kept="true" aria-label={t('Arrange your board')}>

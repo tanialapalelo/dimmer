@@ -1,4 +1,5 @@
 import type { Arranged, Goal, Me, Todo } from './api'
+import { forgetWaiting } from './arrangement'
 import type { Shape } from './poster'
 
 // The board from the last visit, so the app opens at once and also without a
@@ -37,6 +38,7 @@ export function savedBoard(): Kept | null {
 }
 
 export function forgetBoard(): void {
+  forgetWaiting()
   try {
     localStorage.removeItem(KEY)
     localStorage.removeItem(LOOK)

@@ -292,6 +292,57 @@ describe('sharing', () => {
     expect(saved(calls)).toHaveLength(2)
   })
 
+  it('saves a move after leaving, once the server answers again', async () => {
+    let working = false
+    let kept = arranged
+    const { calls } = await sharing({ routes: {
+      'GET /api/board': () => ({ body: kept }),
+      'PUT /api/board': (body: unknown) => { if (!working) return { status: 500, body: { message: 'Try again.' } }; kept = { ...kept, pins: (body as { pins: SavedPin[] }).pins }; return {} },
+    } })
+    await user.click(screen.getByRole('button', { name: 'Job line' }))
+    await user.click(screen.getByRole('button', { name: 'Secret line' }))
+    expect(await screen.findByRole('alert')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Arrange' }))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeVisible() // it says so on the next screen too
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    working = true
+    const loads = calls.filter((c) => c.route === 'GET /api/board').length
+    fireEvent(window, new Event('online'))
+    await waitFor(() => expect(calls.filter((c) => c.route === 'GET /api/board').length).toBeGreaterThan(loads))
+    expect(kept.pins![0]!.id).toBe('say-b')
+  })
+
+  it('never puts an older move on top of a newer one from another screen', async () => {
+    const answers: (() => void)[] = []
+    const { calls } = await sharing({ routes: { 'PUT /api/board': () => new Promise((done) => answers.push(() => done({}))) } })
+    const trade = async (a: string, b: string) => { await user.click(screen.getByRole('button', { name: a })); await user.click(screen.getByRole('button', { name: b })) }
+    await trade('Job line', 'Secret line')
+    await trade('Job line', 'Job, picture')
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Arrange' }))
+    await trade('Secret line', 'Secret, picture')
+    await waitFor(() => expect(answers).toHaveLength(1)) // the first one is still on its way
+    answers[0]!()
+    await waitFor(() => expect(answers).toHaveLength(2))
+    answers[1]!()
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await screen.findByRole('region', { name: 'Vision board' })
+    expect(saved(calls)).toHaveLength(2)
+    expect(saved(calls).at(-1)![0]).toBe('photo-b')
+  })
+
+  it('follows another phone while it is open', async () => {
+    let body = arranged
+    const { draw, calls } = await sharing({ routes: { 'GET /api/board': () => ({ body }) } })
+    body = { ...arranged, pins: arranged.pins!.toReversed() }
+    fireEvent(window, new Event('online'))
+    await waitFor(() => expect(drawn(draw)[0]).toBe('photo-b'))
+    await user.click(screen.getByRole('button', { name: 'Job line' }))
+    await user.click(screen.getByRole('button', { name: 'Taller' }))
+    await waitFor(() => expect(saved(calls)).toEqual([body.pins!.map((p) => p.id)]))
+  })
+
   it('changes the shape, the size of the photos and the year', async () => {
     const { draw } = await sharing()
     expect(draw.mock.lastCall![1]).toEqual({ shape: 'board', columns: 4, year: true }) // as many as on this screen

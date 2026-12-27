@@ -33,8 +33,9 @@ const hiddenBy = (pin: Pin) => ('goal' in pin && pin.goal ? pin.goal.id : pin.id
 
 /** The board as one picture, for friends or for the lock screen. It has the same arrangement as the board. */
 export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
-  const [error, setError] = useState('')
-  const { pins, unsaved, save, retry } = useArrangement({ goals, me, board, mixed, onChange, onError: setError })
+  const [saveError, setSaveError] = useState('')
+  const [error, setError] = useState('') // about the picture
+  const { pins, unsaved, save, retry } = useArrangement({ goals, me, board, mixed, onChange, onError: setSaveError })
   const [look, setLook] = useState(savedLook)
   const [chosen, setChosen] = useState<string>()
   const [made, setMade] = useState<{ file: File; url: string; of: unknown }>()
@@ -54,7 +55,9 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
     let current = true
     const year = boardYear()
     drawPoster(picture.shown, picture.frame, year, picture.colors, loaded.current).then((blob) => {
-      if (current) setMade({ file: new File([blob], `dimmer-${year}.jpg`, { type: 'image/jpeg' }), url: URL.createObjectURL(blob), of: picture })
+      if (!current) return
+      setError('')
+      setMade({ file: new File([blob], `dimmer-${year}.jpg`, { type: 'image/jpeg' }), url: URL.createObjectURL(blob), of: picture })
     }, () => { if (current) setError(t("The picture couldn't be made. Try again.")) })
     return () => { current = false }
   }, [picture])
@@ -108,7 +111,7 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
           </div>
         )}
         <button className="tick" role="checkbox" aria-checked={look.year} onClick={() => change({ year: !look.year })}><i>{look.year && <Check />}</i>{t('Show the year')}</button>
-        {error && <p role="alert">{error}</p>}
+        {(saveError || error) && <p role="alert">{saveError || error}</p>}
         <div className="row">
           {canShare && <button className="primary" disabled={!ready} onClick={() => void share()}>{t('Share picture')}</button>}
           <button className={canShare ? 'secondary' : 'primary'} disabled={!ready} onClick={() => saveFile(made!.file, made!.file.name)}>{t('Save picture')}</button>
