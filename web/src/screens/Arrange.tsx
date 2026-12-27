@@ -2,11 +2,10 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { api, messageOf, type Arranged, type Goal, type Me } from '../lib/api'
 import { mixAgain, useArrangement, type Change, type Pins } from '../lib/arrangement'
 import { useDrag } from '../lib/drag'
-import { sayingOf } from '../lib/ideas'
 import { move } from '../lib/motion'
 import { shrinkPhoto } from '../lib/photo'
 import { renameInLook } from '../lib/saved'
-import { HEIGHT_STEP, LEAST_HEIGHT, MOST_HEIGHT, pinsFor, resized, titleOf, trade, wordsId, type Pin } from '../lib/pins'
+import { HEIGHT_STEP, LEAST_HEIGHT, MOST_HEIGHT, pinsFor, resized, sayOf, titleOf, trade, wordsId, type Pin } from '../lib/pins'
 import { fromServer, t } from '../lib/words'
 import { Columns } from './Columns'
 
@@ -23,7 +22,7 @@ interface Props {
 }
 
 /** The words on a pin that can be changed here. */
-const wordsOf = (pin?: Pin) => (pin?.kind === 'words' ? fromServer(pin.text) : pin?.kind === 'say' && pin.goal ? sayingOf(pin.goal) : '')
+const wordsOf = (pin?: Pin) => (pin?.kind === 'words' ? fromServer(pin.text) : pin ? sayOf(pin) ?? '' : '')
 
 /** The board, to move things around. Every change is saved at once. */
 export function Arrange({ goals, me, board, mixed, writing: startWriting, onChange, onDone }: Props) {
@@ -91,6 +90,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
         if (added.length > 0) {
           onChange((old) => ({ board: { ...old.board, photos: [...old.board.photos, ...added] } }))
           addFirst(added.map((id) => `own-${id}`), [], added)
+          if (added.length === 1) { choose(`own-${added[0]}`); setWriting(true) } // words can go on it right away
         }
       }
       if (unreadable) setError(t("That photo couldn't be opened. Try a JPEG or PNG."))
@@ -107,6 +107,8 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
       await saveLines(me.boardLines.map((l) => (l === old.text ? line : l)))
       next = { ...old, id: wordsId(line), text: line }
       renameInLook(old.id, next.id)
+    } else if (old.kind === 'photo') {
+      next = { ...old, text: line || undefined }
     } else {
       const newest = goals.find((g) => g.id === old.goal!.id) ?? old.goal! // it may have been changed on another phone meanwhile
       const goal = { ...newest, line }
@@ -120,7 +122,8 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
   function write(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const line = String(new FormData(event.currentTarget).get('line')).trim()
-    if (!line || line === wordsOf(pin) || (pin?.kind !== 'say' && me.boardLines.includes(line))) return setWriting(false)
+    const card = !pin || pin.kind === 'words'
+    if (line === wordsOf(pin) || (!line && pin?.kind !== 'photo') || (card && me.boardLines.includes(line))) return setWriting(false)
     void run(async () => {
       if (pin) return rewrite(pin, line)
       const lines = [...me.boardLines, line]
@@ -163,7 +166,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
         )}
         {asking === 'reset' ? (
           <div className="notice stack">
-            <p>{t('Dimmer mixes your board again every day, and forgets the order and sizes you made. Your photos and sentences stay.')}</p>
+            <p>{t('Dimmer mixes your board again every day, and forgets the order, sizes and words on photos that you made. Your photos and cards stay.')}</p>
             <button className="primary" disabled={busy} onClick={() => void reset()}>{t('Yes, mix it every day')}</button>
             <button className="secondary" onClick={() => setAsking(undefined)}>{t('Cancel')}</button>
           </div>
@@ -172,7 +175,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
 
       <div className="tools" role="group" aria-label={t('Change your board')}>
         {error && <p role="alert">{error}</p>}
-        <p aria-live="polite">{busy ? t('Saving…') : pin ? writing ? t('Change these words') : t('Tap another to trade places.') : writing ? t('These words get a card of their own. To change words on a photo, tap the photo.') : full ? t('You have {n} cards with words, the most that fits. Tap one to change it.', { n: MOST_LINES }) : t('Tap one to change or move it.')}</p>
+        <p aria-live="polite">{busy ? t('Saving…') : pin ? writing ? pin.kind === 'photo' ? t('Words on this photo. Leave it empty for none.') : t('Change these words') : t('Tap another to trade places.') : writing ? t('These words get a card of their own. To put words on a photo, tap the photo.') : full ? t('You have {n} cards with words, the most that fits. Tap one to change it.', { n: MOST_LINES }) : t('Tap one to change or move it.')}</p>
         {writing ? (
           <form className="row" onSubmit={write}>
             <input className="text" name="line" maxLength={60} autoFocus defaultValue={wordsOf(pin)} aria-label={t('Your words')} placeholder={t('I finish what I start.')} />
@@ -186,7 +189,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
           </div>
         ) : pin ? (
           <div className="row">
-            {wordsOf(pin) && <button className="secondary" onClick={() => setWriting(true)}>{t('Change words')}</button>}
+            {pin.kind !== 'way' && <button className="secondary" onClick={() => setWriting(true)}>{wordsOf(pin) ? t('Change words') : t('Add words')}</button>}
             <button className="secondary" disabled={pin.height <= LEAST_HEIGHT} onClick={() => size(-HEIGHT_STEP)}>{t('Shorter')}</button>
             <button className="secondary" disabled={pin.height >= MOST_HEIGHT} onClick={() => size(HEIGHT_STEP)}>{t('Taller')}</button>
             <button className="secondary" onClick={() => takeOff(pin)}>{t('Take off')}</button>

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"io"
@@ -210,6 +211,11 @@ func TestGoalJourney(t *testing.T) {
 	stranger.want(404, "GET", own, nil)
 	stranger.want(404, "DELETE", own, nil)
 	c.want(415, "PUT", own, "not a photo")
+	full := make([]goals.Pin, 120) // more than 20 goals, 30 photos and every sentence need
+	for i := range full {
+		full[i] = goals.Pin{ID: fmt.Sprintf("photo-00000000-0000-4000-8000-%012d", i), Height: 1.35, Photo: "peony", Text: strings.Repeat("あ", 60)}
+	}
+	c.want(204, "PUT", "/api/board", map[string]any{"pins": full})
 	c.want(204, "PUT", "/api/board", map[string]any{"pins": []any{map[string]any{"id": "own-" + id, "height": 1.2}}})
 	c.want(400, "PUT", "/api/board", map[string]any{"pins": []any{map[string]any{"id": "<script>", "height": 1.2}}})
 	if got := string(c.want(200, "GET", "/api/board", nil)); !strings.Contains(got, `"pins":[{"id":"own-`+id) || !strings.Contains(got, `"photos":["`+id) {
@@ -309,7 +315,7 @@ func TestInvalidGoalNamesTheField(t *testing.T) {
 		t.Fatalf("got %s", data)
 	}
 	c.want(400, "POST", "/api/goals", "{not json")
-	c.want(413, "POST", "/api/goals", `{"title":"`+strings.Repeat("a", 20<<10)+`"}`)
+	c.want(413, "POST", "/api/goals", `{"title":"`+strings.Repeat("a", 65<<10)+`"}`)
 }
 
 func TestRestoreOnAnotherPhone(t *testing.T) {

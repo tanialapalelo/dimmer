@@ -6,6 +6,9 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -29,6 +32,7 @@ type Pin struct {
 	ID     string  `json:"id"`              // "photo-" and the goal's ID, for example
 	Height float64 `json:"height"`          // as a part of its width
 	Photo  string  `json:"photo,omitempty"` // the name of a ready-made photo
+	Text   string  `json:"text,omitempty"`  // words on a photo
 	Off    bool    `json:"off,omitempty"`   // taken off the board, and can be put back
 }
 
@@ -63,7 +67,7 @@ func (s *Service) ArrangeBoard(ctx context.Context, userID string, pins []Pin) e
 	}
 	seen := map[string]bool{}
 	for _, p := range pins {
-		if !pinID.MatchString(p.ID) || seen[p.ID] || !photoName.MatchString(p.Photo) || p.Height < 0.5 || p.Height > 2.5 {
+		if !pinID.MatchString(p.ID) || seen[p.ID] || !photoName.MatchString(p.Photo) || !validWords(p.Text) || p.Height < 0.5 || p.Height > 2.5 {
 			return ErrPins
 		}
 		seen[p.ID] = true
@@ -77,6 +81,11 @@ func (s *Service) ArrangeBoard(ctx context.Context, userID string, pins []Pin) e
 	}
 	_, err := s.pool.Exec(ctx, "UPDATE users SET board_pins = $2 WHERE id = $1", userID, saved)
 	return wrap("arrange board", err)
+}
+
+// validWords is the same rule as for the sentences on the board.
+func validWords(text string) bool {
+	return utf8.ValidString(text) && utf8.RuneCountInString(text) <= 60 && !strings.ContainsFunc(text, unicode.IsControl)
 }
 
 // AddBoardPhoto puts a photo on the board. The same ID again changes nothing.

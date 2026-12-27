@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -29,7 +30,7 @@ func TestBoardIsArrangedAndPrivate(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pins := []goals.Pin{{ID: "own-" + photoID(1), Height: 1.2}, {ID: "fill-3", Height: 1.65, Photo: "peony", Off: true}}
+	pins := []goals.Pin{{ID: "own-" + photoID(1), Height: 1.2, Text: "Aku bisa, pelan-pelan ♡"}, {ID: "fill-3", Height: 1.65, Photo: "peony", Off: true}}
 	if err := s.ArrangeBoard(ctx, a, pins); err != nil {
 		t.Fatal(err)
 	}
@@ -83,6 +84,8 @@ func TestBoardLimits(t *testing.T) {
 		"strange ID":     {{ID: "own-<b>", Height: 1}},
 		"strange photo":  {{ID: "fill-1", Height: 1, Photo: "../../secret"}},
 		"endless height": {{ID: "fill-1", Height: 1000}},
+		"endless words":  {{ID: "fill-1", Height: 1, Text: strings.Repeat("é", 61)}},
+		"strange words":  {{ID: "fill-1", Height: 1, Text: "a\nb"}},
 		"no height":      {{ID: "fill-1"}},
 	} {
 		if err := s.ArrangeBoard(ctx, u, pins); !errors.Is(err, goals.ErrPins) {

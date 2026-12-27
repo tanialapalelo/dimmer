@@ -930,6 +930,15 @@ describe('board and goals', () => {
       await waitFor(() => expect(names()).toContain('A photo of yours'))
       await waitFor(() => expect(pinned(calls).at(-1)![0]!.id).toBe(`own-${id}`))
 
+      // One new photo can get words right away; without any it stays as it is.
+      await user.type(await screen.findByLabelText('Your words'), 'Me, rested{Enter}')
+      await waitFor(() => expect(pinned(calls).at(-1)![0]).toMatchObject({ id: `own-${id}`, text: 'Me, rested' }))
+      await user.click(screen.getByRole('button', { name: 'Me, rested' }))
+      await user.click(screen.getByRole('button', { name: 'Change words' }))
+      await user.clear(screen.getByLabelText('Your words'))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await waitFor(() => expect(pinned(calls).at(-1)![0]).not.toHaveProperty('text'))
+
       await user.click(screen.getByRole('button', { name: 'A photo of yours' }))
       await user.click(screen.getByRole('button', { name: 'Delete' }))
       expect(calls.some((c) => c.route.startsWith('DELETE'))).toBe(false)
@@ -973,6 +982,28 @@ describe('board and goals', () => {
       expect(calls.find((c) => c.route === 'PUT /api/goals/A')!.body).toMatchObject({ title: 'A', line: 'I can.', stepLow: 'A low' })
       await user.click(screen.getByRole('button', { name: 'Done' }))
       expect(within(await screen.findByRole('region', { name: 'Vision board' })).getByRole('button', { name: 'I can.' })).toBeVisible()
+    })
+
+    it('puts words on any photo, on the board and on the picture', async () => {
+      const draw = vi.spyOn(poster, 'drawPoster').mockResolvedValue(new Blob(['x']))
+      const calls = await arrange({}, { pins: [{ id: 'photo-A', height: 1.2 }, { id: 'fill-1', height: 1.5, photo: 'peony' }], photos: [] })
+      for (const [name, words] of [['A, picture', 'Slowly.'], ['A picture', 'Soft days']] as const) {
+        await user.click(screen.getByRole('button', { name }))
+        await user.click(screen.getByRole('button', { name: 'Add words' }))
+        await user.type(screen.getByLabelText('Your words'), `${words}{Enter}`)
+      }
+      await waitFor(() => expect(pinned(calls).at(-1)).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'photo-A', text: 'Slowly.' }), expect.objectContaining({ id: 'fill-1', photo: 'peony', text: 'Soft days' })])))
+      await user.click(screen.getByRole('button', { name: 'Slowly.' }))
+      await user.click(screen.getByRole('button', { name: 'Take off' }))
+      await user.click(screen.getByRole('button', { name: 'Put back: Slowly.' })) // with its words
+      await user.keyboard('{Escape}')
+      await user.click(screen.getByRole('button', { name: 'Done' }))
+      const shown = within(await screen.findByRole('region', { name: 'Vision board' }))
+      expect(shown.getByText('Soft days')).toBeVisible()
+      expect(shown.getByRole('button', { name: 'Slowly.' })).toBeVisible()
+      await user.click(screen.getByRole('button', { name: 'Share' }))
+      expect(await screen.findByRole('button', { name: 'Soft days' })).toBeVisible()
+      expect(draw.mock.lastCall![0]).toContainEqual(expect.objectContaining({ id: 'photo-A', text: 'Slowly.' }))
     })
 
     it('says when it is not saved, and tries again', async () => {
@@ -1444,6 +1475,7 @@ describe('without a connection', () => {
     fakeServer(online)
     render(<App />)
     await screen.findByText(/, 3 steps so far$/)
+    await waitFor(() => expect(localStorage.getItem('dimmer-board-4')).not.toBeNull()) // the online one was saved
     localStorage.setItem('dimmer-board-4', 'untouched')
     fakeServer({})
     window.dispatchEvent(new Event('online'))

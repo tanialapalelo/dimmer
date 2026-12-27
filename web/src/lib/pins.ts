@@ -6,7 +6,7 @@ import { fromServer, t } from './words'
 
 /** One thing on the board. */
 export type Pin = { id: string; height: number } & ( // height as a part of its width
-  | { kind: 'say' | 'photo'; src: string; name?: string; goal?: Goal } // name is set for a ready-made photo
+  | { kind: 'say' | 'photo'; src: string; name?: string; goal?: Goal; text?: string } // name is set for a ready-made photo, text for words that were put on it
   | { kind: 'way'; goal: Goal }
   | { kind: 'words'; text: string }
 )
@@ -29,12 +29,18 @@ function shuffled<T>(list: T[], next: () => number): T[] {
 const HEIGHTS = [1.2, 1.5, 1.35, 1.65]
 const LEAST = 18 // photos, also for one goal
 
+/** The words over the photo of a pin, if it has any. */
+export const sayOf = (pin: Pin): string | undefined =>
+  pin.kind === 'say' && pin.goal ? sayingOf(pin.goal) : pin.kind === 'photo' && pin.text ? pin.text : undefined
+
 /** What someone hears or reads instead of seeing the pin. */
 export function titleOf(pin: Pin): string {
   if (pin.kind === 'words') return fromServer(pin.text)
   if (pin.kind === 'way') return t('{goal}, progress', { goal: pin.goal.title })
+  const say = sayOf(pin)
+  if (say) return say
   if (!pin.goal) return pin.id.startsWith('own-') ? t('A photo of yours') : t('A picture')
-  return pin.kind === 'say' ? sayingOf(pin.goal) : t('{goal}, picture', { goal: pin.goal.title })
+  return t('{goal}, picture', { goal: pin.goal.title })
 }
 
 /** The ID of a sentence comes from its text, so it keeps its place when others come and go. */
@@ -78,13 +84,14 @@ export function arrangedPins(saved: SavedPin[], goals: Goal[], lines: string[], 
   const fresh = new Map(pinsFor(goals, lines, 1, own, saved.flatMap((p) => p.photo ?? [])).filter((p) => !p.id.startsWith('fill-')).map((p) => [p.id, p]))
   const on: Pin[] = []
   const off: Pin[] = []
-  for (const { id, height, photo, off: hidden } of saved) {
+  for (const { id, height, photo, text, off: hidden } of saved) {
     const chosen = photo && NAMES.includes(photo) ? { name: photo, src: ready(photo) } : undefined
     const now = fresh.get(id)
     fresh.delete(id)
     let pin: Pin | undefined
     if (id.startsWith('fill-')) pin = chosen && { id, kind: 'photo', height, ...chosen }
     else if (now) pin = { ...now, height, ...('name' in now ? chosen : {}) }
+    if (pin?.kind === 'photo' && text) pin = { ...pin, text }
     if (pin) (hidden ? off : on).push(pin) // a goal or photo that is gone leaves no hole
   }
   return { on: [...fresh.values(), ...on], off }
@@ -92,7 +99,7 @@ export function arrangedPins(saved: SavedPin[], goals: Goal[], lines: string[], 
 
 /** What to remember of an arranged board. */
 export const toSaved = (on: Pin[], off: Pin[]): SavedPin[] => {
-  const one = (pin: Pin): SavedPin => ({ id: pin.id, height: pin.height, ...('name' in pin && pin.name ? { photo: pin.name } : {}) })
+  const one = (pin: Pin): SavedPin => ({ id: pin.id, height: pin.height, ...('name' in pin && pin.name ? { photo: pin.name } : {}), ...(pin.kind === 'photo' && pin.text ? { text: pin.text } : {}) })
   return [...on.map(one), ...off.map((pin) => ({ ...one(pin), off: true }))]
 }
 

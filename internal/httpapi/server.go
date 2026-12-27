@@ -59,7 +59,7 @@ type Deps struct {
 
 const (
 	sessionCookie = "__Host-session"
-	maxJSON       = 16 << 10
+	maxJSON       = 64 << 10 // a full board with words on every photo
 )
 
 // Everything comes from this site, and nothing may embed it. Photos picked on
