@@ -5,7 +5,7 @@ import type { Shape } from './poster'
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
 // Raise the number when Goal, Todo or Me changes, so an old shape is never read.
-const KEY = 'dimmer-board-4'
+const KEY = 'dimmer-board-5'
 
 export const today = () => new Date().toDateString()
 
@@ -14,7 +14,7 @@ interface Kept { me: Me; goals: Goal[]; todos: Todo[]; board: Arranged }
 /** The same goals on a new day: nothing is done yet. */
 export const nextDay = <T extends Kept>(kept: T): T => ({
   ...kept,
-  goals: kept.goals.map((g) => ({ ...g, doneToday: false, doneStep: '' })),
+  goals: kept.goals.map((g) => ({ ...g, doneToday: false, doneStep: '', yesterday: null })),
   todos: kept.todos.filter((t) => !t.done),
 })
 
@@ -42,7 +42,8 @@ export function forgetBoard(): void {
   try {
     localStorage.removeItem(KEY)
     localStorage.removeItem(LOOK)
-    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
+    localStorage.removeItem(NOT_YET)
+    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-board-4', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }
@@ -78,4 +79,29 @@ export function saveLook(look: Look): void {
 export function renameInLook(from: string, to: string): void {
   const look = savedLook()
   if (look.hidden.includes(from)) saveLook({ ...look, hidden: look.hidden.map((id) => (id === from ? to : id)) })
+}
+
+const NOT_YET = 'dimmer-not-yet'
+
+/** A goal and where it ends. A new target or new pieces ask again. */
+export const finishOf = (goal: Goal) => `${goal.id}|${goal.target ?? ''}|${goal.pieces.length}`
+
+/** Goals that are all done, but that someone goes on with. */
+export function notYetGoals(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(NOT_YET) ?? '[]')
+    return Array.isArray(kept) ? kept.filter((k) => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function keepNotYet(finish: string): string[] {
+  const next = [...notYetGoals(), finish].slice(-40)
+  try {
+    localStorage.setItem(NOT_YET, JSON.stringify(next))
+  } catch {
+    // It asks again next time.
+  }
+  return next
 }

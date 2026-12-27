@@ -248,7 +248,7 @@ func TestDoneEndsTheLowPeriod(t *testing.T) {
 		t.Fatalf("still silent: %q, want the low step", m.Title)
 	}
 	// Done inside the app counts as well, not only from the notification.
-	w.must(w.goals.MarkDone(ctx, u, g, "low", ""))
+	w.must(w.goals.MarkDone(ctx, u, g, "", "low", ""))
 	if m := w.nextDay(); m.Title != "Solve one" {
 		t.Fatalf("after Done: %q, want the medium step", m.Title)
 	}
@@ -414,9 +414,9 @@ func TestSundayWithoutAStepIsARecap(t *testing.T) {
 	u, g := w.person("Asia/Jakarta", "phone")
 	_, err := w.pool.Exec(ctx, "UPDATE users SET language = 'id' WHERE id = $1", u)
 	w.must(err)
-	w.must(w.goals.MarkDone(ctx, u, g, "low", "")) // Tuesday
-	w.now = w.now.Add(5 * 24 * time.Hour)          // Sunday, before the reminder is sent
-	w.must(w.goals.MarkDone(ctx, u, g, "low", ""))
+	w.must(w.goals.MarkDone(ctx, u, g, "", "low", "")) // Tuesday
+	w.now = w.now.Add(5 * 24 * time.Hour)              // Sunday, before the reminder is sent
+	w.must(w.goals.MarkDone(ctx, u, g, "", "low", ""))
 	w.tick()
 	w.now = w.now.Add(time.Minute)
 	w.tick()
@@ -451,5 +451,119 @@ func TestAReminderNearMidnightIsTriedAgain(t *testing.T) {
 	w.must(w.pool.QueryRow(ctx, "SELECT local_date::text FROM done_steps WHERE goal_id = $1", g).Scan(&date))
 	if date != "2027-01-05" {
 		t.Fatalf("saved on %s, want the day of the reminder", date)
+	}
+}
+
+func TestDoneGoesOnWithTheNextGoal(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, _ := w.person("Asia/Jakarta", "phone")
+	_, err := w.goals.Create(ctx, u, goals.Input{Title: "Read", StepLow: "One page", StepMedium: "Ten pages", StepFull: "A chapter", PerWeek: 7})
+	w.must(err)
+	w.tick()
+	m := w.push.sent[0].message
+	if m.Body != "Get the job. Also today: Read." {
+		t.Fatalf("body %q", m.Body)
+	}
+	next, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done")
+	w.must(err)
+	if next == nil || next.Title != "Ten pages" || next.Body != "Read" || next.ReminderID == m.ReminderID {
+		t.Fatalf("next %+v", next)
+	}
+	again, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done") // the answer was lost on its way
+	w.must(err)
+	if again == nil || again.ReminderID != next.ReminderID {
+		t.Fatalf("again %+v, want the same step", again)
+	}
+	list, err := w.goals.List(ctx, u)
+	w.must(err)
+	if !list[0].DoneToday || list[1].DoneToday {
+		t.Fatal("tapping twice finished the next goal")
+	}
+	last, err := w.svc.Answer(ctx, u, "en", next.ReminderID, "done")
+	w.must(err)
+	if last != nil {
+		t.Fatalf("after everything is done: %+v", last)
+	}
+	if again, err = w.svc.Answer(ctx, u, "en", m.ReminderID, "done"); err != nil || again != nil {
+		t.Fatalf("an old tap: %+v, %v", again, err)
+	}
+	w.now = w.now.Add(time.Minute)
+	w.tick()
+	if len(w.push.sent) != 1 {
+		t.Fatalf("sent %d, want 1", len(w.push.sent))
+	}
+	_, err = w.pool.Exec(ctx, "DELETE FROM done_steps")
+	w.must(err)
+	w.now = w.now.Add(12 * time.Hour)
+	if next, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done"); err != nil || next != nil {
+		t.Fatalf("the next morning: %+v, %v", next, err)
+	}
+}
+
+func TestNextGoalKeepsTheEnergy(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, _ := w.person("Asia/Jakarta", "phone")
+	_, err := w.goals.Create(ctx, u, goals.Input{Title: "Read", StepLow: "One page", StepMedium: "Ten pages", StepFull: "A chapter", PerWeek: 7})
+	w.must(err)
+	w.tick()
+	id := w.push.sent[0].message.ReminderID
+	_, err = w.svc.Answer(ctx, u, "en", id, "low")
+	w.must(err)
+	next, err := w.svc.Answer(ctx, u, "en", id, "done")
+	w.must(err)
+	if next == nil || next.Title != "One page" || !slices.Equal(next.Actions, []string{"done", "later"}) {
+		t.Fatalf("next %+v, want the low step", next)
+	}
+}
+
+func TestTheSecondGoalIsRemindedWhenTheFirstIsDone(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, first := w.person("Asia/Jakarta", "phone")
+	_, err := w.goals.Create(ctx, u, goals.Input{Title: "Read", StepLow: "One page", StepMedium: "Ten pages", StepFull: "A chapter", PerWeek: 7})
+	w.must(err)
+	w.must(w.goals.MarkDone(ctx, u, first, "", "medium", ""))
+	w.tick()
+	if len(w.push.sent) != 1 || w.push.sent[0].message.Title != "Ten pages" {
+		t.Fatalf("sent %+v", w.push.sent)
+	}
+}
+
+func TestNoRemindersDuringABreak(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, _ := w.person("Asia/Jakarta", "phone")
+	w.must(w.goals.StartBreak(ctx, u, "2027-01-10")) // until Sunday, which has no recap either
+	for range 6 {
+		w.tick()
+		w.now = w.now.Add(24 * time.Hour)
+	}
+	if len(w.push.sent) != 0 {
+		t.Fatalf("sent %+v", w.push.sent)
+	}
+	w.tick()
+	if len(w.push.sent) != 1 {
+		t.Fatalf("sent %d after the break, want 1", len(w.push.sent))
+	}
+}
+
+func TestTheSameTapAlwaysOffersTheSameStep(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, _ := w.person("UTC", "phone")
+	_, err := w.goals.Create(ctx, u, goals.Input{Title: "Read", StepLow: "One page", StepMedium: "Ten pages", StepFull: "A chapter", PerWeek: 7})
+	w.must(err)
+	w.now = time.Date(2027, 1, 5, 19, 30, 0, 0, time.UTC)
+	for day := range 3 { // the second goal is never answered
+		m := w.nextDay()
+		first, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done")
+		w.must(err)
+		again, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done")
+		w.must(err)
+		if first == nil || again == nil || first.Title != again.Title || first.ReminderID != again.ReminderID {
+			t.Fatalf("day %d: %+v, then %+v", day, first, again)
+		}
 	}
 }

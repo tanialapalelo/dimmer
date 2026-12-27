@@ -50,7 +50,7 @@ function Face({ pin, width }: { pin: Pin; width: string }) {
       <>
         <b>{goal.title}</b>
         {progressOf(goal) === undefined ? <span>{wayOf(goal)}</span> : <Way goal={goal} />}
-        <span>{t('Next: {step}', { step: stepFor(goal, 'medium') })}</span>
+        {!goal.reached && <span>{t('Next: {step}', { step: stepFor(goal, 'medium') })}</span>}
       </>
     )
   }

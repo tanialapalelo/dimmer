@@ -82,6 +82,17 @@ type Goal struct {
 	Pieces       []Piece  `json:"pieces"`
 	Next         *Piece   `json:"next"` // the first small piece that isn't done
 	Week         []Day    `json:"week"` // finished and planned days, this week only
+	// Yesterday is set when yesterday had a step for this goal, so one that was
+	// done but not ticked can still be.
+	Yesterday *Yesterday `json:"yesterday"`
+	Reached   *string    `json:"reached"` // the day the person said it is reached; it gets no days from then on
+	days      int        // how many days a week it really gets, next to the other goals
+}
+
+// Yesterday is a goal's step of the day before.
+type Yesterday struct {
+	Done bool   `json:"done"`
+	Step string `json:"step"` // what was done, empty before that
 }
 
 // Step returns the step for "low", "medium" or "full". On a day with enough
@@ -134,31 +145,44 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 	if err != nil {
 		return nil, err
 	}
-	var weeks []week
+	off, err := s.breaks(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	yesterday := today.AddDate(0, 0, -1)
+	var weeks, before []week // this week, and the week of yesterday as it was then
+	var steps []string       // what was done yesterday
 	rows, err := s.pool.Query(ctx, `SELECT g.id, g.title, g.why, g.line, g.step_low, g.step_medium, g.step_full, g.per_week,
 			to_char(g.deadline, 'YYYY-MM-DD'), g.start_value, g.target_value, g.unit, g.topic,
 			(SELECT count(*) FROM done_steps d WHERE d.goal_id = g.id),
-			COALESCE((SELECT COALESCE(p.title, CASE d.level WHEN 'low' THEN g.step_low WHEN 'full' THEN g.step_full ELSE g.step_medium END)
-				FROM done_steps d LEFT JOIN pieces p ON p.id = d.piece_id WHERE d.goal_id = g.id AND d.local_date = $2), ''),
+			`+stepOn+"$2), ''), "+stepOn+`$2::date - 1), ''),
 			COALESCE((extract(epoch FROM g.photo_updated_at) * 1000)::bigint, 0),
 			(g.created_at AT TIME ZONE $4)::date,
 			(SELECT value FROM checkins c WHERE c.goal_id = g.id AND c.value IS NOT NULL ORDER BY c.local_date DESC LIMIT 1),
 			(SELECT to_char(max(local_date), 'YYYY-MM-DD') FROM checkins c WHERE c.goal_id = g.id),
-			ARRAY(SELECT local_date FROM done_steps d WHERE d.goal_id = g.id AND d.local_date >= $3::date AND d.local_date < $3::date + 7),
-			ARRAY(SELECT local_date FROM skips k WHERE k.goal_id = g.id AND k.local_date >= $3::date AND k.local_date < $3::date + 7)
-		FROM goals g WHERE g.user_id = $1 ORDER BY g.position, g.created_at`, userID, today, Monday(today), tz)
+			ARRAY(SELECT local_date FROM done_steps d WHERE d.goal_id = g.id AND d.local_date >= $3::date AND d.local_date < $5::date),
+			ARRAY(SELECT local_date FROM skips k WHERE k.goal_id = g.id AND k.local_date >= $3::date AND k.local_date < $5::date),
+			g.reached_on
+		FROM goals g WHERE g.user_id = $1 ORDER BY g.position, g.created_at`, userID, today, Monday(yesterday), tz, Monday(today).AddDate(0, 0, 7))
 	if err != nil {
 		return nil, fmt.Errorf("goals: list: %w", err)
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Goal, error) {
 		var g Goal
 		var w week
+		var did string
+		var reached *time.Time
 		err := row.Scan(&g.ID, &g.Title, &g.Why, &g.Line, &g.StepLow, &g.StepMedium, &g.StepFull, &g.PerWeek,
 			&g.Deadline, &g.Start, &g.Target, &g.Unit, &g.Topic,
-			&g.Steps, &g.DoneStep, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped)
+			&g.Steps, &g.DoneStep, &did, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped, &reached)
 		w.perWeek = g.PerWeek
 		g.DoneToday = g.DoneStep != ""
-		weeks = append(weeks, w)
+		if reached != nil {
+			g.Reached = new(reached.Format(time.DateOnly))
+		}
+		weeks = append(weeks, w.between(Monday(today), Monday(today).AddDate(0, 0, 6), reached))
+		before = append(before, w.between(Monday(yesterday), yesterday, reached))
+		steps = append(steps, did)
 		g.Started = w.started.Format(time.DateOnly)
 		g.Pieces = append([]Piece{}, pieces[g.ID]...) // [] instead of null
 		g.Next = next(g.Pieces)
@@ -167,10 +191,34 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 	if err != nil {
 		return nil, fmt.Errorf("goals: list: %w", err)
 	}
-	for i, days := range plan(weeks, today) {
+	for i, days := range plan(weeks, today, off) {
 		list[i].Week = days
 	}
+	for i, days := range allot(weeks) {
+		list[i].days = days
+	}
+	for i, days := range plan(before, yesterday, off) {
+		if slices.ContainsFunc(days, func(d Day) bool { return d.Date == yesterday.Format(time.DateOnly) }) {
+			list[i].Yesterday = &Yesterday{Done: steps[i] != "", Step: steps[i]}
+		}
+	}
 	return list, nil
+}
+
+// stepOn reads what was done for goal g on the day that follows it.
+const stepOn = `COALESCE((SELECT COALESCE(p.title, CASE d.level WHEN 'low' THEN g.step_low WHEN 'full' THEN g.step_full ELSE g.step_medium END)
+	FROM done_steps d LEFT JOIN pieces p ON p.id = d.piece_id WHERE d.goal_id = g.id AND d.local_date = `
+
+// between is the week with only what happened from first to last. A goal that
+// was reached by then asks for nothing more.
+func (w week) between(first, last time.Time, reached *time.Time) week {
+	other := func(day time.Time) bool { return day.Before(first) || day.After(last) }
+	w.done = slices.DeleteFunc(slices.Clone(w.done), other)
+	w.skipped = slices.DeleteFunc(slices.Clone(w.skipped), other)
+	if reached != nil && !reached.After(last) {
+		w.perWeek = 0
+	}
+	return w
 }
 
 // DoneStep is one finished step on the person's own calendar.
@@ -331,9 +379,39 @@ func (s *Service) Photo(ctx context.Context, userID, goalID string) ([]byte, err
 	return data, wrap("photo", err)
 }
 
-// MarkDone records today's step, and finishes the piece it was about, if any.
-// A second one the same day changes nothing.
-func (s *Service) MarkDone(ctx context.Context, userID, goalID, level, pieceID string) error {
+// SetReached says that a goal is reached, or that it isn't after all.
+func (s *Service) SetReached(ctx context.Context, userID, goalID string, reached bool) error {
+	today, _, err := s.today(ctx, userID)
+	if err != nil {
+		return err
+	}
+	return wrap("set reached", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE goals SET reached_on = CASE WHEN $2 THEN COALESCE(reached_on, $3::date) END WHERE id = $1", goalID, reached, today); err != nil {
+			return err
+		}
+		return weighWeek(ctx, tx, userID, today, false)
+	}))
+}
+
+// recent reads a day that may still be changed: today, which is also what empty
+// means, or one of the days just before it.
+func recent(day string, today time.Time, back int) (time.Time, error) {
+	if day == "" {
+		return today, nil
+	}
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil || d.After(today) || d.Before(today.AddDate(0, 0, -back)) {
+		return d, &InvalidError{"day", "That day can't be changed any more."}
+	}
+	return d, nil
+}
+
+// MarkDone records the step of today or yesterday, and finishes the piece it
+// was about, if any. A second one for the same day changes nothing.
+func (s *Service) MarkDone(ctx context.Context, userID, goalID, day, level, pieceID string) error {
 	if !ValidLevel(level) {
 		return &InvalidError{Field: "level", Message: "must be low, medium or full"}
 	}
@@ -341,11 +419,15 @@ func (s *Service) MarkDone(ctx context.Context, userID, goalID, level, pieceID s
 	if err != nil {
 		return err
 	}
+	date, err := recent(day, today, 1)
+	if err != nil {
+		return err
+	}
 	return wrap("mark done", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
-		return Finish(ctx, tx, goalID, today, level, pieceID)
+		return Finish(ctx, tx, goalID, date, level, pieceID)
 	}))
 }
 
@@ -369,9 +451,13 @@ func Finish(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, level
 	return err
 }
 
-// UndoDone removes today's step, if there is one, and opens its piece again.
-func (s *Service) UndoDone(ctx context.Context, userID, goalID string) error {
+// UndoDone removes the step of today or yesterday, if there is one, and opens its piece again.
+func (s *Service) UndoDone(ctx context.Context, userID, goalID, day string) error {
 	today, _, err := s.today(ctx, userID)
+	if err != nil {
+		return err
+	}
+	date, err := recent(day, today, 1)
 	if err != nil {
 		return err
 	}
@@ -382,11 +468,11 @@ func (s *Service) UndoDone(ctx context.Context, userID, goalID string) error {
 		var gone int
 		err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id = $1 AND local_date = $2 RETURNING piece_id),
 			reopened AS (UPDATE pieces SET done_on = NULL FROM gone WHERE pieces.id = gone.piece_id)
-			SELECT count(*) FROM gone`, goalID, today).Scan(&gone)
+			SELECT count(*) FROM gone`, goalID, date).Scan(&gone)
 		if err != nil || gone == 0 {
 			return err
 		}
-		return keepWeek(ctx, tx, goalID, today, true)
+		return keepWeek(ctx, tx, goalID, date, true)
 	}))
 }
 
@@ -403,6 +489,12 @@ func (s *Service) NotToday(ctx context.Context, userID, goalID string) error {
 // ValidLevel reports whether level is one of the three energy levels.
 func ValidLevel(level string) bool {
 	return level == "low" || level == "medium" || level == "full"
+}
+
+// Today returns the date on the user's own calendar.
+func (s *Service) Today(ctx context.Context, userID string) (time.Time, error) {
+	date, _, err := s.today(ctx, userID)
+	return date, err
 }
 
 // today is the date on the user's own calendar, and the time zone it comes from.

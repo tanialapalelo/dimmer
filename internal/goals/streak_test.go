@@ -16,7 +16,7 @@ func TestStreakCountsWeeksAndForgivesOne(t *testing.T) {
 	in := input("Run")
 	in.PerWeek = 4
 	run := b.add(in)
-	streak := func(weeks, toGo int, past ...bool) {
+	streak := func(weeks, toGo int, past ...string) {
 		t.Helper()
 		s, err := b.s.Streak(ctx, b.u)
 		b.must(err)
@@ -24,36 +24,36 @@ func TestStreakCountsWeeksAndForgivesOne(t *testing.T) {
 			t.Fatalf("got %+v, want %d weeks, %d to go, past %v", s, weeks, toGo, past)
 		}
 	}
-	done := func(day int) { t.Helper(); b.on(1, day); b.must(b.s.MarkDone(ctx, b.u, run, "low", "")) }
+	done := func(day int) { t.Helper(); b.on(1, day); b.must(b.s.MarkDone(ctx, b.u, run, "", "low", "")) }
 
 	streak(0, 2)
 	done(4)
 	streak(0, 1)
 	done(6)
 	streak(1, 0)
-	b.must(b.s.UndoDone(ctx, b.u, run)) // half is not reached any more
+	b.must(b.s.UndoDone(ctx, b.u, run, "")) // half is not reached any more
 	streak(0, 1)
 	done(6)
 
 	b.on(1, 11)
-	streak(1, 2, true)
+	streak(1, 2, "kept")
 	b.on(1, 18) // one quiet week is forgiven
-	streak(1, 2, true, false)
+	streak(1, 2, "kept", "quiet")
 	done(18)
 	done(19)
-	streak(2, 0, true, false)
+	streak(2, 0, "kept", "quiet")
 
 	in.PerWeek = 7 // a bigger plan or another goal never breaks an old week
 	_, err := b.s.Update(ctx, b.u, run, in)
 	b.must(err)
 	read := b.add(input("Read"))
-	streak(2, 0, true, false)
-	b.must(b.s.MarkDone(ctx, b.u, read, "low", ""))
-	b.must(b.s.UndoDone(ctx, b.u, read)) // a slip doesn't cost the week
-	b.must(b.s.UndoDone(ctx, b.u, read))
-	streak(2, 0, true, false)
+	streak(2, 0, "kept", "quiet")
+	b.must(b.s.MarkDone(ctx, b.u, read, "", "low", ""))
+	b.must(b.s.UndoDone(ctx, b.u, read, "")) // a slip doesn't cost the week
+	b.must(b.s.UndoDone(ctx, b.u, read, ""))
+	streak(2, 0, "kept", "quiet")
 	b.on(1, 25)
-	streak(2, 5, true, false, true) // half of 7 and 2 a week
+	streak(2, 5, "kept", "quiet", "kept") // half of 7 and 2 a week
 
 	b.must(b.s.Delete(ctx, b.u, run))
 	if s, err := b.s.Streak(ctx, b.u); err != nil || s.Weeks != 2 {
@@ -96,7 +96,7 @@ func TestStreakSeesGoalsFinishedTogether(t *testing.T) {
 	var group sync.WaitGroup
 	for _, id := range ids {
 		group.Go(func() {
-			if err := b.s.MarkDone(ctx, b.u, id, "medium", ""); err != nil {
+			if err := b.s.MarkDone(ctx, b.u, id, "", "medium", ""); err != nil {
 				t.Error(err)
 			}
 		})
@@ -113,10 +113,10 @@ func TestHistoryOfAYear(t *testing.T) {
 	run := b.add(input("Run"))
 	for _, day := range []int{1, 31} {
 		b.on(1, day)
-		b.must(b.s.MarkDone(ctx, b.u, run, "medium", ""))
+		b.must(b.s.MarkDone(ctx, b.u, run, "", "medium", ""))
 	}
 	b.on(12, 31)
-	b.must(b.s.MarkDone(ctx, b.u, run, "medium", ""))
+	b.must(b.s.MarkDone(ctx, b.u, run, "", "medium", ""))
 	h, err := b.s.History(ctx, b.u, "2027")
 	b.must(err)
 	if len(h.Steps) != 3 || h.Steps[2] != (goals.DoneStep{GoalID: run, Date: "2027-12-31"}) || h.Earlier {

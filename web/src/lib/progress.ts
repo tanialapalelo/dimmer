@@ -72,7 +72,15 @@ export function dueDates(goal: Goal): string[] {
 }
 
 /** Goals that need a word from the person: a number, or how it feels. Pieces speak for themselves. */
-export const asksCheckIn = (goal: Goal) => goal.target !== null || goal.pieces.length === 0
+export const asksCheckIn = (goal: Goal) => !goal.reached && (goal.target !== null || goal.pieces.length === 0)
+
+/** Everything is done, but the person hasn't said that the goal is reached. */
+export const looksReached = (goal: Goal) => !goal.reached && (progressOf(goal) ?? 0) >= 1
+
+/** On Monday and Tuesday, the Sunday before: last week can still be looked back on. */
+export function lastSunday(now = new Date()): string | undefined {
+  return now.getDay() === 1 || now.getDay() === 2 ? dateOf(plus(now, -now.getDay())) : undefined
+}
 
 /** Whether a goal has waited a week for a check-in. */
 export function checkInDue(goals: Goal[], now = new Date()): boolean {
@@ -84,9 +92,10 @@ export function checkInDue(goals: Goal[], now = new Date()): boolean {
 export const boardYear = (now = new Date()) => now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)
 
 /** How much of the way is done, 0 to 100. */
-export const percentOf = (goal: Goal) => Math.round(Math.min(1, Math.max(0, progressOf(goal) ?? 0)) * 100)
+export const percentOf = (goal: Goal) => goal.reached ? 100 : Math.round(Math.min(1, Math.max(0, progressOf(goal) ?? 0)) * 100)
 /** How far along the goal is, in words. */
 export const wayOf = (goal: Goal) =>
-  progressOf(goal) === undefined ? t('{steps} so far', { steps: stepCount(goal.steps) })
+  goal.reached ? t('Reached on {date}', { date: shortDate(goal.reached) })
+    : progressOf(goal) === undefined ? t('{steps} so far', { steps: stepCount(goal.steps) })
     : goal.target !== null ? t('{now} of {target}', { now: amount(goal.value ?? goal.start ?? 0, goal.unit), target: amount(goal.target, goal.unit) })
     : t('{percent}% of the pieces done', { percent: percentOf(goal) })

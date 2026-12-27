@@ -75,7 +75,7 @@ function Opened({ goal, pictures, tapped, onGoal }: { goal: Goal; pictures: stri
         <h2>{goal.title}</h2>
         {goal.why && <p className="why">{goal.why}</p>}
         <Way goal={goal} />
-        <p>{t('Next: {step}', { step: stepFor(goal, 'medium') })}</p>
+        {!goal.reached && <p>{t('Next: {step}', { step: stepFor(goal, 'medium') })}</p>}
         <button className="primary" onClick={onGoal}>{t('Open this goal')}</button>
         <div className="more-photos">{pictures.filter((src) => src !== first).map((src) => <Photo key={src} src={src} width="25vw" loading="lazy" />)}</div>
       </div>

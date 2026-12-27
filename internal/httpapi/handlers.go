@@ -135,7 +135,12 @@ func (d Deps) removeSubscription(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil, "language": user(r).Language})
+	breakUntil, err := d.Goals.BreakUntil(r.Context(), user(r).ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"breakUntil": breakUntil, "timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil, "language": user(r).Language})
 }
 
 func (d Deps) setPreferences(w http.ResponseWriter, r *http.Request) {
@@ -273,12 +278,29 @@ func (d Deps) arrangeBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) markDone(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Level, PieceID string }
+	var in struct{ Day, Level, PieceID string }
 	if err := readJSON(w, r, &in); err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	d.done(w, r, d.Goals.MarkDone(r.Context(), user(r).ID, pathID(r), in.Level, in.PieceID))
+	d.done(w, r, d.Goals.MarkDone(r.Context(), user(r).ID, pathID(r), in.Day, in.Level, in.PieceID))
+}
+
+func (d Deps) setReached(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Goals.SetReached(r.Context(), user(r).ID, pathID(r), r.Method == http.MethodPost))
+}
+
+func (d Deps) startBreak(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Until string }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.StartBreak(r.Context(), user(r).ID, in.Until))
+}
+
+func (d Deps) endBreak(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Goals.EndBreak(r.Context(), user(r).ID))
 }
 
 func (d Deps) notToday(w http.ResponseWriter, r *http.Request) {
@@ -367,12 +389,15 @@ func (d Deps) tickTodo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) checkIn(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Items []goals.CheckIn }
+	var in struct {
+		Day   string
+		Items []goals.CheckIn
+	}
 	if err := readJSON(w, r, &in); err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	d.done(w, r, d.Goals.CheckIn(r.Context(), user(r).ID, in.Items))
+	d.done(w, r, d.Goals.CheckIn(r.Context(), user(r).ID, in.Day, in.Items))
 }
 
 func (d Deps) review(w http.ResponseWriter, r *http.Request) {
@@ -386,7 +411,7 @@ func (d Deps) review(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d Deps) undoDone(w http.ResponseWriter, r *http.Request) {
-	d.done(w, r, d.Goals.UndoDone(r.Context(), user(r).ID, pathID(r)))
+	d.done(w, r, d.Goals.UndoDone(r.Context(), user(r).ID, pathID(r), r.URL.Query().Get("day")))
 }
 
 func (d Deps) streak(w http.ResponseWriter, r *http.Request) {

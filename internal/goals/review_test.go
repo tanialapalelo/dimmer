@@ -57,7 +57,7 @@ func (b *book) add(in goals.Input) string {
 
 func (b *book) value(id string, v float64) {
 	b.t.Helper()
-	b.must(b.s.CheckIn(context.Background(), b.u, []goals.CheckIn{{GoalID: id, Value: &v}}))
+	b.must(b.s.CheckIn(context.Background(), b.u, "", []goals.CheckIn{{GoalID: id, Value: &v}}))
 }
 
 func (b *book) list() []goals.Goal {
@@ -112,8 +112,8 @@ func TestReviewOfPiecesAndFeelings(t *testing.T) {
 	b.must(b.s.SetPieces(ctx, b.u, pieces, []goals.PieceInput{{Title: "A", Pieces: []string{"A1", "A2"}}, {Title: "B"}, {Title: "C"}}))
 	b.on(1, 5)
 	first := b.list()[0].Next
-	b.must(b.s.MarkDone(ctx, b.u, pieces, "medium", first.ID))
-	b.must(b.s.CheckIn(ctx, b.u, []goals.CheckIn{{GoalID: feeling, Feeling: new(-1)}}))
+	b.must(b.s.MarkDone(ctx, b.u, pieces, "", "medium", first.ID))
+	b.must(b.s.CheckIn(ctx, b.u, "", []goals.CheckIn{{GoalID: feeling, Feeling: new(-1)}}))
 	r := b.review("week", "")
 	if g := r.Goals[0]; g.Verdict != "closer" || *g.Before != 0 || *g.After != 0.25 || g.Done != 1 || g.Planned != 2 || g.Pace != "" {
 		t.Errorf("pieces: %+v", g)
@@ -121,7 +121,7 @@ func TestReviewOfPiecesAndFeelings(t *testing.T) {
 	if g := r.Goals[1]; g.Verdict != "further" || g.After != nil {
 		t.Errorf("feeling: %+v", g)
 	}
-	b.on(1, 12)
+	b.on(1, 17)
 	r = b.review("week", "")
 	if r.Goals[0].Verdict != "still" || r.Goals[1].Verdict != "unknown" {
 		t.Errorf("a quiet week: %+v", r.Goals)
@@ -139,7 +139,7 @@ func TestAdviceProtectsPriorities(t *testing.T) {
 	ctx := context.Background()
 	first, second := b.add(input("First")), b.add(input("Second"))
 	b.on(1, 5)
-	b.must(b.s.MarkDone(ctx, b.u, second, "low", ""))
+	b.must(b.s.MarkDone(ctx, b.u, second, "", "low", ""))
 	b.on(1, 7)
 	if a := b.review("week", "").Advice; a != nil {
 		t.Fatalf("got %+v while every step still has a day", a)
@@ -150,7 +150,7 @@ func TestAdviceProtectsPriorities(t *testing.T) {
 	}
 	for _, day := range []int{9, 10} {
 		b.on(1, day)
-		b.must(b.s.MarkDone(ctx, b.u, first, "low", ""))
+		b.must(b.s.MarkDone(ctx, b.u, first, "", "low", ""))
 	}
 	if a := b.review("week", "").Advice; a != nil {
 		t.Fatalf("got %+v, want none", a)
@@ -285,16 +285,16 @@ func TestUndoOpensThePieceAgain(t *testing.T) {
 	id := b.add(input("Run"))
 	b.must(b.s.SetPieces(ctx, b.u, id, []goals.PieceInput{{Title: "One"}, {Title: "Two"}}))
 	one := b.list()[0].Next.ID
-	b.must(b.s.MarkDone(ctx, b.u, id, "low", one))
+	b.must(b.s.MarkDone(ctx, b.u, id, "", "low", one))
 	if b.list()[0].Pieces[0].Done {
 		t.Fatal("a low step finished the piece")
 	}
-	b.must(b.s.UndoDone(ctx, b.u, id))
-	b.must(b.s.MarkDone(ctx, b.u, id, "full", one))
+	b.must(b.s.UndoDone(ctx, b.u, id, ""))
+	b.must(b.s.MarkDone(ctx, b.u, id, "", "full", one))
 	if g := b.list()[0]; !g.Pieces[0].Done || g.Next.Title != "Two" {
 		t.Fatalf("done: %+v", g)
 	}
-	b.must(b.s.UndoDone(ctx, b.u, id))
+	b.must(b.s.UndoDone(ctx, b.u, id, ""))
 	if g := b.list()[0]; g.Pieces[0].Done || g.DoneToday {
 		t.Fatalf("undone: %+v", g)
 	}

@@ -95,12 +95,12 @@ func TestTodayKeepsTheNameOfTheFinishedStep(t *testing.T) {
 	ctx := context.Background()
 	id := b.add(input("Run"))
 	b.must(b.s.SetPieces(ctx, b.u, id, []goals.PieceInput{{Title: "One"}, {Title: "Two"}}))
-	b.must(b.s.MarkDone(ctx, b.u, id, "medium", b.list()[0].Next.ID))
+	b.must(b.s.MarkDone(ctx, b.u, id, "", "medium", b.list()[0].Next.ID))
 	if g := b.list()[0]; g.DoneStep != "One" || g.Next.Title != "Two" {
 		t.Fatalf("got %q", g.DoneStep)
 	}
-	b.must(b.s.UndoDone(ctx, b.u, id))
-	b.must(b.s.MarkDone(ctx, b.u, id, "low", ""))
+	b.must(b.s.UndoDone(ctx, b.u, id, ""))
+	b.must(b.s.MarkDone(ctx, b.u, id, "", "low", ""))
 	if g := b.list()[0]; g.DoneStep != g.StepLow {
 		t.Fatalf("got %q", g.DoneStep)
 	}

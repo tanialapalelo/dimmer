@@ -12,7 +12,7 @@ func jan(day int) time.Time { return time.Date(2027, 1, day, 0, 0, 0, 0, time.UT
 func planOf(t *testing.T, today int, list ...week) [][]int {
 	t.Helper()
 	var out [][]int
-	for _, days := range plan(list, jan(today)) {
+	for _, days := range plan(list, jan(today), nil) {
 		row := []int{}
 		for _, d := range days {
 			date, err := time.Parse(time.DateOnly, d.Date)
@@ -70,5 +70,69 @@ func TestPlanNeverChangesTheDaysAheadByItself(t *testing.T) {
 		if slices.Contains(want, day) {
 			done = append(done, jan(day))
 		}
+	}
+}
+
+func TestPlanNeverFillsADayTooFull(t *testing.T) {
+	friday := make([]week, 10) // everything of Monday to Thursday was missed
+	for i := range friday {
+		friday[i] = week{3, jan(1), nil, nil}
+	}
+	load := func(list [][]int) map[int]int {
+		days := map[int]int{}
+		for _, row := range list {
+			for _, d := range row {
+				days[d]++
+			}
+		}
+		return days
+	}
+	for today := 4; today <= 10; today++ {
+		days := load(planOf(t, today, friday...))
+		for d := today; d <= 10; d++ {
+			if days[d] != MaxADay {
+				t.Errorf("on the %dth: %d steps on the %dth, want %d", today, days[d], d, MaxADay)
+			}
+		}
+	}
+	// A day that is finished stays finished.
+	got := planOf(t, 8, friday...)
+	for i, row := range got {
+		if slices.Contains(row, 8) {
+			friday[i].done = []time.Time{jan(8)}
+		}
+	}
+	if days := load(planOf(t, 8, friday...)); days[8] != 0 {
+		t.Errorf("%d new steps came after today's were done", days[8])
+	}
+}
+
+func TestPlanLeavesDaysOffAlone(t *testing.T) {
+	off := breaks{{jan(4), jan(7)}}
+	for i, days := range plan([]week{{3, jan(1), nil, nil}, {7, jan(1), nil, nil}}, jan(4), off) {
+		if len(days) == 0 {
+			t.Errorf("goal %d got nothing after the break", i)
+		}
+		for _, d := range days {
+			if d.Date < "2027-01-08" {
+				t.Errorf("goal %d has a step on %s", i, d.Date)
+			}
+		}
+	}
+}
+
+func TestEveryGoalKeepsADay(t *testing.T) {
+	list := make([]week, 20)
+	for i := range list {
+		list[i] = week{7, jan(1), nil, nil}
+	}
+	list[5].perWeek = 0
+	for i, days := range planOf(t, 4, list...) {
+		if rests := i == 5; rests != (len(days) == 0) {
+			t.Errorf("goal %d of 20 got %v", i+1, days)
+		}
+	}
+	if got, want := allot([]week{{perWeek: 7}, {perWeek: 7}, {perWeek: 7}, {perWeek: 7}, {perWeek: 2}}), []int{7, 7, 5, 1, 1}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }

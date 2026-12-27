@@ -3,7 +3,7 @@ import { Banner } from './Banner'
 
 const PARTS: [Text, Text[]][] = [
   ['What Dimmer saves', [
-    'Your goals, steps, to-dos, check-ins, sentences and photos, and your time zone, language and reminder time. No name, email or phone number.',
+    'Your goals, steps, to-dos, check-ins, breaks, sentences and photos, and your time zone, language and reminder time. No name, email or phone number.',
     'With reminders on: the address your browser gave for them, and which reminders were sent and answered.',
     'Photos are made smaller on your phone first. The place where they were taken is removed before they are sent.',
     'One cookie keeps you signed in. There are no ads and no trackers.',

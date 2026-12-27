@@ -4,7 +4,7 @@ import { t } from '../lib/words'
 
 /** How far along the goal is, as a line. */
 export function Way({ goal }: { goal: Goal }) {
-  if (progressOf(goal) === undefined) return null
+  if (progressOf(goal) === undefined && !goal.reached) return null
   const percent = percentOf(goal)
   return (
     <div className="way">

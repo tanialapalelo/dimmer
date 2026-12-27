@@ -25,6 +25,6 @@ export function goal(id: string, title: string, more: Partial<Goal> = {}): Goal 
   return {
     id, title, why: `why ${title}`, line: `${title} line`, stepLow: `${title} low`, stepMedium: `${title} medium`, stepFull: `${title} full`,
     perWeek: 3, deadline: null, start: null, target: null, unit: '', topic: '', steps: 0, doneToday: false, doneStep: '', photoVersion: 0,
-    started: dateOf(new Date()), value: null, checkedIn: null, pieces: [], next: null, week: [{ date: dateOf(new Date()), done: false }], ...more,
+    started: dateOf(new Date()), value: null, checkedIn: null, pieces: [], next: null, week: [{ date: dateOf(new Date()), done: false }], yesterday: null, reached: null, ...more,
   }
 }

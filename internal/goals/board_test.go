@@ -124,7 +124,8 @@ func TestBoardLimits(t *testing.T) {
 func TestAGoalThatRests(t *testing.T) {
 	pool := testdb.New(t)
 	ctx := context.Background()
-	s := goals.New(pool, time.Now)
+	monday := time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)
+	s := goals.New(pool, func() time.Time { return monday })
 	u := user(t, pool, "UTC")
 	for i, perWeek := range []int{0, 7, 7, 7, 7} {
 		in := input(fmt.Sprint(i))

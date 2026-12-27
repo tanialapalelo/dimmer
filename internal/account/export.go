@@ -16,13 +16,14 @@ import (
 const everything = `SELECT jsonb_pretty(jsonb_build_object(
 	'account', (SELECT to_jsonb(u) - 'restore_hash' FROM users u WHERE u.id = $1),
 	'goals', (SELECT COALESCE(jsonb_agg(to_jsonb(g) - 'photo' - 'user_id' ORDER BY g.position), '[]') FROM (SELECT id, title, why, line, step_low, step_medium, step_full,
-		per_week, deadline, start_value, target_value, unit, topic, position, created_at, photo IS NOT NULL AS has_photo FROM goals WHERE user_id = $1) g),
+		per_week, deadline, start_value, target_value, unit, topic, position, created_at, reached_on, photo IS NOT NULL AS has_photo FROM goals WHERE user_id = $1) g),
 	'pieces', (SELECT COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.goal_id, p.position), '[]') FROM pieces p JOIN goals g ON g.id = p.goal_id WHERE g.user_id = $1),
 	'finished_steps', (SELECT COALESCE(jsonb_agg(to_jsonb(d) ORDER BY d.local_date), '[]') FROM done_steps d JOIN goals g ON g.id = d.goal_id WHERE g.user_id = $1),
 	'not_today', (SELECT COALESCE(jsonb_agg(to_jsonb(k) ORDER BY k.local_date), '[]') FROM skips k JOIN goals g ON g.id = k.goal_id WHERE g.user_id = $1),
 	'check_ins', (SELECT COALESCE(jsonb_agg(to_jsonb(c) ORDER BY c.local_date), '[]') FROM checkins c JOIN goals g ON g.id = c.goal_id WHERE g.user_id = $1),
 	'todos', (SELECT COALESCE(jsonb_agg(to_jsonb(t) - 'user_id' ORDER BY t.created_at), '[]') FROM todos t WHERE t.user_id = $1),
 	'kept_weeks', (SELECT COALESCE(jsonb_agg(w.monday ORDER BY w.monday), '[]') FROM kept_weeks w WHERE w.user_id = $1),
+	'breaks', (SELECT COALESCE(jsonb_agg(to_jsonb(b) - 'user_id' ORDER BY b.first_day), '[]') FROM breaks b WHERE b.user_id = $1),
 	'reminders', (SELECT COALESCE(jsonb_agg(to_jsonb(r) - 'user_id' ORDER BY r.local_date), '[]') FROM reminders r WHERE r.user_id = $1),
 	'ai_plans_asked_at', (SELECT COALESCE(jsonb_agg(a.asked_at ORDER BY a.asked_at), '[]') FROM plans a WHERE a.user_id = $1),
 	'phones_with_reminders', (SELECT count(*) FROM push_subscriptions s WHERE s.user_id = $1)

@@ -30,7 +30,8 @@ type Review struct {
 // GoalReview is one goal in a review.
 type GoalReview struct {
 	GoalID string `json:"goalId"`
-	// Verdict is "closer", "still", "further" or, without anything to go by, "unknown".
+	// Verdict is "reached", "closer", "going" (steps, but no piece finished yet),
+	// "still", "further" or, without anything to go by, "unknown".
 	Verdict string `json:"verdict"`
 	// Before and After are 0 to 1 of the way, nil for a goal that can't be measured.
 	Before *float64 `json:"before"`
@@ -69,12 +70,20 @@ func Period(name string, day time.Time) (from, to time.Time, err error) {
 	return from, to, &InvalidError{"period", "must be week, month, quarter or year"}
 }
 
-// CheckIn saves where goals stand today; a second one the same day replaces the first.
-func (s *Service) CheckIn(ctx context.Context, userID string, items []CheckIn) error {
+// stillLastWeek is how many days a look back on last week can wait: until Tuesday.
+const stillLastWeek = 2
+
+// CheckIn saves where goals stand on day, which is today when it is empty; a
+// second one for the same day replaces the first.
+func (s *Service) CheckIn(ctx context.Context, userID, day string, items []CheckIn) error {
 	if len(items) == 0 || len(items) > MaxGoals {
 		return &InvalidError{"items", "Fill in at least one goal."}
 	}
 	today, _, err := s.today(ctx, userID)
+	if err != nil {
+		return err
+	}
+	date, err := recent(day, today, stillLastWeek)
 	if err != nil {
 		return err
 	}
@@ -92,7 +101,7 @@ func (s *Service) CheckIn(ctx context.Context, userID string, items []CheckIn) e
 				return &InvalidError{"feeling", "Pick closer, the same or further."}
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO checkins (goal_id, local_date, value, feeling) VALUES ($1::text::uuid, $2, $3, $4)
-				ON CONFLICT (goal_id, local_date) DO UPDATE SET value = excluded.value, feeling = excluded.feeling`, c.GoalID, today, c.Value, c.Feeling); err != nil {
+				ON CONFLICT (goal_id, local_date) DO UPDATE SET value = excluded.value, feeling = excluded.feeling`, c.GoalID, date, c.Value, c.Feeling); err != nil {
 				return err
 			}
 		}
@@ -158,6 +167,11 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 		return Review{}, err
 	}
 
+	off, err := s.breaks(ctx, userID)
+	if err != nil {
+		return Review{}, err
+	}
+
 	r := Review{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Later: to.Before(today), Goals: []GoalReview{}}
 	share := map[string]float64{} // how much of what was due got done, for goals with days
 	for _, g := range list {
@@ -168,6 +182,15 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 		r.Earlier = r.Earlier || started.Before(from)
 		if started.After(until) {
 			continue
+		}
+		var reached time.Time // the zero time is before every period
+		if g.Reached != nil {
+			if reached, err = time.Parse(time.DateOnly, *g.Reached); err != nil {
+				return Review{}, wrap("review", err)
+			}
+			if reached.Before(from) {
+				continue // it was finished before
+			}
 		}
 		gr := measure(g, started, from, until, checks, pieces)
 		for _, d := range steps {
@@ -180,9 +203,18 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 		if period == "week" {
 			end = to
 		}
-		days := end.Sub(later(from, started)).Hours()/24 + 1
-		if g.PerWeek > 0 {
-			gr.Planned = max(1, int(math.Round(float64(g.PerWeek)*days/7)))
+		over := g.Reached != nil && !reached.After(until)
+		if over {
+			gr.Verdict, gr.Pace, gr.Expected, gr.Before, gr.After = "reached", "", nil, nil, nil
+			end = reached
+		}
+		days := off.workdays(later(from, started), end)
+		perWeek := g.days
+		if g.Reached != nil {
+			perWeek = g.PerWeek // it has no days any more, but it had them then
+		}
+		if perWeek > 0 && days > 0 {
+			gr.Planned = max(1, int(math.Round(float64(perWeek*days)/7)))
 			// Steps that are planned for later this week are not late.
 			due := gr.Planned
 			if period == "week" && !to.Before(today) {
@@ -193,9 +225,15 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 				}
 			}
 			share[g.ID] = 1
-			if due > 0 {
+			if due > 0 && !over {
 				share[g.ID] = min(1, float64(gr.Done)/float64(due))
 			}
+			if gr.Verdict == "still" && len(g.Pieces) > 0 && g.Target == nil && due <= 0 {
+				gr.Verdict = "unknown" // the week has only just begun
+			}
+		}
+		if gr.Verdict != "reached" && gr.Done > 0 && len(g.Pieces) > 0 && g.Target == nil && gr.After != nil && *gr.After == *gr.Before {
+			gr.Verdict = "going"
 		}
 		r.Goals = append(r.Goals, gr)
 	}
@@ -209,14 +247,17 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 // measure tells how far a goal came between the day before from and until.
 func measure(g Goal, started, from, until time.Time, checks []checkRow, pieces []pieceDone) GoalReview {
 	gr := GoalReview{GoalID: g.ID, Verdict: "unknown"}
+	known := true // whether the way so far is up to date
 	switch {
 	case g.Target != nil:
 		before, after, fresh := *g.Start, *g.Start, false
+		known = false
 		for _, c := range checks {
 			if c.GoalID != g.ID || c.Value == nil {
 				continue
 			}
 			after = *c.Value
+			known = until.Sub(c.Date) <= 14*24*time.Hour // an older number can't tell the pace
 			if c.Date.Before(from) {
 				before = *c.Value
 			} else {
@@ -249,13 +290,15 @@ func measure(g Goal, started, from, until time.Time, checks []checkRow, pieces [
 		gr.Before, gr.After = new(float64(before)/float64(total)), new(float64(after)/float64(total))
 		gr.Verdict = verdict(float64(after - before))
 	default:
+		all := 0
 		for _, c := range checks {
 			if c.GoalID == g.ID && c.Feeling != nil && !c.Date.Before(from) {
-				gr.Verdict = verdict(float64(*c.Feeling))
+				all += *c.Feeling
+				gr.Verdict = verdict(float64(all))
 			}
 		}
 	}
-	if g.Deadline == nil || gr.After == nil {
+	if g.Deadline == nil || gr.After == nil || !known {
 		return gr
 	}
 	deadline, err := time.Parse(time.DateOnly, *g.Deadline)

@@ -655,7 +655,7 @@ describe('today', () => {
   })
 
   it('counts weeks in a row, and says what still keeps this one', async () => {
-    let streak = { weeks: 6, kept: false, toGo: 1, past: [true, false, true] }
+    let streak = { weeks: 6, kept: false, toGo: 1, past: ['kept', 'quiet', 'kept'] }
     let done = false
     fakeServer({
       'GET /api/me': me, 'GET /api/streak': () => ({ body: streak }), 'GET /api/goals': () => ({ body: [goal('a', 'A', { doneToday: done })] }),
@@ -679,13 +679,13 @@ describe('today', () => {
   })
 
   it('starts again without calling it the first week', async () => {
-    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 0, kept: false, toGo: 1, past: [true, false, false] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 0, kept: false, toGo: 1, past: ['kept', 'quiet', 'quiet'] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
     render(<App />)
     expect(await screen.findByRole('heading', { name: 'A new start' })).toBeVisible()
   })
 
   it('does not ask for more steps than the week has room for', async () => {
-    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 2, kept: false, toGo: 9, past: [true, true] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 2, kept: false, toGo: 9, past: ['kept', 'kept'] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
     render(<App />)
     expect(await screen.findByText(/This one can be a quiet week/)).toBeVisible()
   })
@@ -715,6 +715,86 @@ describe('today', () => {
     await waitFor(() => expect(screen.queryByText('A medium')).toBeNull())
     expect(calls.some((c) => c.route === 'POST /api/goals/a/not-today')).toBe(true)
     expect(screen.getByText('B medium')).toBeVisible()
+  })
+
+  it('ticks a step for yesterday, and takes it back', async () => {
+    const now = new Date()
+    const yesterday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+    let done = false
+    const calls = fakeServer({
+      'GET /api/me': me,
+      'GET /api/goals': () => ({ body: [goal('a', 'A', { yesterday: { done, step: done ? 'First' : '' }, next: { id: 'p', title: 'First', done: false, pieces: [] } }), goal('b', 'B')] }),
+      'POST /api/goals/a/done': () => { done = true; return {} },
+      [`DELETE /api/goals/a/done?day=${yesterday}`]: () => { done = false; return {} },
+    })
+    render(<App />)
+    const late = within(await screen.findByRole('region', { name: 'Yesterday' }))
+    expect(late.getAllByRole('checkbox')).toHaveLength(1)
+    await user.click(late.getByRole('checkbox', { name: 'Yesterday: First, A' }))
+    await waitFor(() => expect(late.getByRole('checkbox')).toBeChecked())
+    expect(calls).toContainEqual({ route: 'POST /api/goals/a/done', body: { level: 'medium', pieceId: 'p', day: yesterday } })
+    await waitFor(() => expect(late.getByRole('checkbox')).toHaveAttribute('aria-disabled', 'false'))
+    await user.click(late.getByRole('checkbox'))
+    await waitFor(() => expect(late.getByRole('checkbox')).not.toBeChecked())
+  })
+
+  it('goes on with a goal that is all done, without asking again', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A', { start: 0, target: 10, value: 10 })] } })
+    const view = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Not yet' }))
+    expect(screen.queryByRole('button', { name: 'I reached this goal' })).toBeNull()
+    view.unmount()
+    render(<App />)
+    await screen.findByRole('list', { name: 'To do today' })
+    expect(screen.queryByRole('button', { name: 'I reached this goal' })).toBeNull()
+  })
+
+  it('says nothing about yesterday when it was all done', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A', { yesterday: { done: true, step: 'x' } })] } })
+    render(<App />)
+    await screen.findByRole('list', { name: 'To do today' })
+    expect(screen.queryByRole('region', { name: 'Yesterday' })).toBeNull()
+  })
+
+  it('takes a break, and comes back from it', async () => {
+    const now = new Date()
+    const last = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6))
+    let until = ''
+    const calls = fakeServer({
+      'GET /api/me': () => ({ body: { ...me.body, breakUntil: until } }),
+      'GET /api/goals': () => ({ body: [goal('a', 'A', { started: '2026-01-01', ...(until ? { week: [] } : {}) })] }),
+      'PUT /api/break': (body) => { until = (body as { until: string }).until; return {} },
+      'DELETE /api/break': () => { until = ''; return {} },
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Take a break' }))
+    await user.click(screen.getByRole('button', { name: 'Start my break' }))
+    expect(await screen.findByText(/You are on a break until/)).toBeVisible()
+    expect(calls).toContainEqual({ route: 'PUT /api/break', body: { until: last } })
+    expect(screen.getByText('It waits until your break is over.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Look back, one minute' })).toBeNull()
+    expect(screen.queryByText(/No goal is planned today/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: "I'm back" }))
+    expect(await screen.findByRole('button', { name: 'Take a break' })).toBeVisible()
+  })
+
+  it('offers to finish a goal that is all done, and can put it back', async () => {
+    let reached: string | null = null
+    const calls = fakeServer({
+      'GET /api/me': me,
+      'GET /api/goals': () => ({ body: [goal('a', 'A', { start: 0, target: 10, value: 10, reached, week: [] }), goal('b', 'B')] }),
+      'POST /api/goals/a/reached': () => { reached = '2027-03-01'; return {} },
+      'DELETE /api/goals/a/reached': () => { reached = null; return {} },
+    })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'I reached this goal' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'I reached this goal' })).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Do something extra' })).toBeNull() // it asks for nothing more
+    await user.click(screen.getByRole('button', { name: 'Goals' }))
+    expect(screen.getByText(/^Reached on /)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Put A back in my plan' }))
+    expect(await screen.findByRole('button', { name: 'I reached A' })).toBeVisible()
+    expect(calls.some((c) => c.route === 'DELETE /api/goals/a/reached')).toBe(true)
   })
 
   it('invites to look back once a week', async () => {
@@ -1160,6 +1240,23 @@ describe('review', () => {
     expect(screen.getByRole('button', { name: 'Add a goal' })).toBeVisible()
   })
 
+  it('saves a look back on Monday for the week that just ended', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 11, 9) })
+    try {
+      const older = goals.map((g) => ({ ...g, started: '2027-01-01' }))
+      const calls = await openReview({ 'GET /api/goals': { body: [...older, goal('c', 'New', { started: '2027-01-11' })] }, 'POST /api/checkins': {} })
+      const form = within(screen.getByRole('form', { name: 'Check in' }))
+      expect(form.getByRole('button', { name: 'Last week' })).toHaveAttribute('aria-pressed', 'true')
+      expect(form.queryByText('New')).toBeNull() // it didn't exist yet
+      await user.click(form.getByRole('button', { name: 'Closer' }))
+      await user.click(form.getByRole('button', { name: 'Save check-in' }))
+      await waitFor(() => expect(calls).toContainEqual({ route: 'GET /api/review?period=week&at=2027-01-10', body: undefined }))
+      expect(calls).toContainEqual({ route: 'POST /api/checkins', body: { items: [{ goalId: 'b', feeling: 1 }], day: '2027-01-10' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('checks in with a number and a feeling, and skips what is left empty', async () => {
     const calls = await openReview({ 'POST /api/checkins': {} })
     await user.click(screen.getByRole('button', { name: 'Check in' }))
@@ -1308,7 +1405,7 @@ describe('settings', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, sign out' }))
     expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
     expect(off).toHaveBeenCalled()
-    expect(localStorage.getItem('dimmer-board-4')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-5')).toBeNull()
   })
 
   it('stays signed out when the old board arrives late', async () => {
@@ -1330,7 +1427,7 @@ describe('settings', () => {
     answer!()
     await new Promise((done) => setTimeout(done, 50))
     expect(screen.getByLabelText('Invite code or restore link')).toBeVisible()
-    expect(localStorage.getItem('dimmer-board-4')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-5')).toBeNull()
   })
 
   it('keeps the account when deleting fails', async () => {
@@ -1382,7 +1479,7 @@ describe('without a connection', () => {
   })
 
   it("does not carry yesterday's Done into today", async () => {
-    localStorage.setItem('dimmer-board-4', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job', { doneToday: true })] }))
+    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job', { doneToday: true })] }))
     fakeServer({})
     render(<App />)
     expect(await screen.findByText('Job medium')).toBeVisible()
@@ -1391,7 +1488,7 @@ describe('without a connection', () => {
   it('notices by itself that the server is back', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     try {
-      localStorage.setItem('dimmer-board-4', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+      localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
       fakeServer({})
       render(<App />)
       await screen.findByText(/No connection/)
@@ -1405,7 +1502,7 @@ describe('without a connection', () => {
   })
 
   it('waits for the server before Done can be tapped', async () => {
-    localStorage.setItem('dimmer-board-4', JSON.stringify({ date: new Date().toDateString(), me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: new Date().toDateString(), me: me.body, todos: [], goals: [goal('a', 'Job')] }))
     vi.stubGlobal('fetch', () => new Promise(() => {}))
     render(<App />)
     expect(await screen.findByText('Job medium')).toBeVisible()
@@ -1430,7 +1527,7 @@ describe('without a connection', () => {
   })
 
   it("says that last week's plan is over, instead of telling to rest", async () => {
-    localStorage.setItem('dimmer-board-4', JSON.stringify({ date: '2020-01-05', me: me.body, todos: [], goals: [goal('a', 'Job', { week: [{ date: '2020-01-05', done: true }] })] }))
+    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-05', me: me.body, todos: [], goals: [goal('a', 'Job', { week: [{ date: '2020-01-05', done: true }] })] }))
     fakeServer({})
     render(<App />)
     expect(await screen.findByText(/Your plan for this week/)).toHaveTextContent('comes when you are online.')
@@ -1458,7 +1555,7 @@ describe('without a connection', () => {
   it('lets a slow answer finish before trying again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     try {
-      localStorage.setItem('dimmer-board-4', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+      localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
       fakeServer({})
       render(<App />)
       await screen.findByText(/No connection/)
@@ -1475,24 +1572,24 @@ describe('without a connection', () => {
     fakeServer(online)
     render(<App />)
     await screen.findByText(/, 3 steps so far$/)
-    await waitFor(() => expect(localStorage.getItem('dimmer-board-4')).not.toBeNull()) // the online one was saved
-    localStorage.setItem('dimmer-board-4', 'untouched')
+    await waitFor(() => expect(localStorage.getItem('dimmer-board-5')).not.toBeNull()) // the online one was saved
+    localStorage.setItem('dimmer-board-5', 'untouched')
     fakeServer({})
     window.dispatchEvent(new Event('online'))
     await screen.findByText(/No connection/)
-    expect(localStorage.getItem('dimmer-board-4')).toBe('untouched')
+    expect(localStorage.getItem('dimmer-board-5')).toBe('untouched')
   })
 
   it('forgets the board once this phone is signed out', async () => {
-    localStorage.setItem('dimmer-board-4', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
     fakeServer({ 'GET /api/me': { status: 401, body: {} } })
     render(<App />)
     expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
-    expect(localStorage.getItem('dimmer-board-4')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-5')).toBeNull()
   })
 
   it('ignores a damaged saved board', async () => {
-    localStorage.setItem('dimmer-board-4', '{"goals":')
+    localStorage.setItem('dimmer-board-5', '{"goals":')
     fakeServer({})
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent("Dimmer can't be reached")

@@ -9,11 +9,12 @@ var indonesian = map[string]string{
 	"Done works":          "Selesai berfungsi",
 	"You're all set.":     "Semuanya sudah siap.",
 	"Your week is ready to look back on in Dimmer.": "Minggumu siap dilihat lagi di Dimmer.",
-	"A quiet week is fine":                          "Minggu yang tenang juga tidak apa-apa",
-	"A new one starts tomorrow.":                    "Minggu baru mulai besok.",
-	"Your week: 1 step":                             "Minggumu: 1 langkah",
-	"Your week: %d steps":                           "Minggumu: %d langkah",
-	"Look back: are you closer?":                    "Lihat lagi: apakah kamu makin dekat?",
+	"Also today: %s.":            "Hari ini juga: %s.",
+	"A quiet week is fine":       "Minggu yang tenang juga tidak apa-apa",
+	"A new one starts tomorrow.": "Minggu baru mulai besok.",
+	"Your week: 1 step":          "Minggumu: 1 langkah",
+	"Your week: %d steps":        "Minggumu: %d langkah",
+	"Look back: are you closer?": "Lihat lagi: apakah kamu makin dekat?",
 }
 
 // say returns the text in the person's language.
