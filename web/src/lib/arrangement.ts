@@ -80,6 +80,7 @@ export function useArrangement({ goals, me, board, mixed, onChange, onError, sho
   }
   // What an earlier screen couldn't save is tried again here, so it is never stuck without a word.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- only after the server has answered
     if (waiting) void report(send())
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when it opens
   }, [])
