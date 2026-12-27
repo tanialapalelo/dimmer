@@ -1,6 +1,5 @@
 import { stepFor } from './api'
-import { sayingOf } from './ideas'
-import { YEAR_ON_BOARD, inColumns, type Pin } from './pins'
+import { YEAR_ON_BOARD, inColumns, sayOf, type Pin } from './pins'
 import { percentOf, progressOf, wayOf } from './progress'
 import { fromServer, t } from './words'
 
@@ -169,13 +168,14 @@ function paint(ctx: CanvasRenderingContext2D, { pin, x, y, width, height }: Tile
     ctx.font = `${small}px "EB Garamond Variable", serif`
     lines.forEach((text, i) => ctx.fillText(text, left, at + small * (0.9 + i * 1.35), room))
   }
-  if (pin.kind === 'say' && pin.goal) {
+  const say = sayOf(pin)
+  if (say) {
     const shade = ctx.createLinearGradient(0, y + height * 0.3, 0, y + height)
     shade.addColorStop(0, 'rgb(20 7 12 / 0)')
     shade.addColorStop(1, 'rgb(20 7 12 / 0.88)')
     ctx.fillStyle = shade
     ctx.fillRect(x, y, width, height)
-    const { lines, size } = fit(ctx, sayingOf(pin.goal), width - 56, height - 60, Math.min(width * 0.115, 60))
+    const { lines, size } = fit(ctx, say, width - 56, height - 60, Math.min(width * 0.115, 60))
     ctx.fillStyle = '#f7ece4'
     ctx.textAlign = 'left'
     lines.forEach((line, i) => ctx.fillText(line, x + 28, y + height - 34 - (lines.length - 1 - i) * size * 1.1, width - 56))

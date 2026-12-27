@@ -44,7 +44,9 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Arrange' }).click()
   const arranging = page.getByRole('region', { name: 'Arrange your board' })
   await page.getByLabel('Your photos').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
-  await expect(arranging.getByRole('button', { name: 'A photo of yours' })).toBeVisible()
+  await page.getByLabel('Your words').fill('Me, at the finish') // one new photo can get words right away
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(arranging.getByRole('button', { name: 'Me, at the finish' })).toBeVisible()
   await expect(page.getByText('Tap one to change')).toBeVisible()
   const size = page.viewportSize()!
   await page.setViewportSize({ width: size.width, height: 4000 }) // everything in view, so nothing scrolls while dragging

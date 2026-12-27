@@ -3,7 +3,7 @@ import { stepFor, type Arranged, type Goal, type Me } from '../lib/api'
 import { sayingOf } from '../lib/ideas'
 import { move } from '../lib/motion'
 import { picturesOf } from '../lib/photos'
-import { arrangedPins, pinsFor, type Pin } from '../lib/pins'
+import { arrangedPins, pinsFor, titleOf, type Pin } from '../lib/pins'
 import type { Change } from '../lib/arrangement'
 import { Arrange } from './Arrange'
 import { Columns } from './Columns'
@@ -49,7 +49,7 @@ export function Board({ goals, me, board, opened, arranging, sharing, checking, 
       <Columns goals={goals} pins={pins}>
         {(pin, face) => {
           const goal = 'goal' in pin ? pin.goal : undefined
-          return goal ? <button aria-label={pin.kind === 'photo' ? t('{goal}, picture', { goal: goal.title }) : undefined} onClick={() => open(pin, goal.id)}>{face}</button> : face
+          return goal ? <button aria-label={pin.kind === 'photo' ? titleOf(pin) : undefined} onClick={() => open(pin, goal.id)}>{face}</button> : face
         }}
       </Columns>
       <div className="mix">

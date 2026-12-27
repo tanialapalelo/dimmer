@@ -79,6 +79,7 @@ export interface SavedPin {
   id: string
   height: number // as a part of its width
   photo?: string // the name of a ready-made photo
+  text?: string // words on a photo
   off?: boolean // taken off the board, and can be put back
 }
 

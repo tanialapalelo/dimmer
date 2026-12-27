@@ -140,7 +140,7 @@ nav button[aria-current] { background: var(--cream); color: var(--night); }
 .pin > button { display: block; position: relative; width: 100%; text-align: left; }
 .pin button:focus-visible { outline-offset: -5px; border-radius: 16px; }
 .pin img { height: auto; transition: scale 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
-.pin[data-say='true'] > button::after { content: ''; position: absolute; inset: 25% 0 0; background: linear-gradient(transparent, rgb(20 7 12 / 0.55) 45%, rgb(20 7 12 / 0.9)); }
+:is(.pin[data-say='true'] > button, .pin[data-say='true']:not(:has(> button)))::after { content: ''; position: absolute; inset: 25% 0 0; background: linear-gradient(transparent, rgb(20 7 12 / 0.55) 45%, rgb(20 7 12 / 0.9)); }
 .say { position: absolute; z-index: 1; inset: auto 14px 16px; font-style: italic; font-size: clamp(1.105rem, 6vw, 1.474rem); line-height: 1.08; text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 1px 3px rgb(14 6 4 / 0.8); }
 .pin .pen { display: block; width: 30px; height: 23px; margin-top: 8px; }
 .board[data-kept='true'] :is(.words, .about) { min-height: calc(var(--height) * 100cqi); }
