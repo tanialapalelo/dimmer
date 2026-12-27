@@ -1,6 +1,6 @@
-import type { Goal, Piece } from './api'
+import { stepCount, type Goal, type Piece } from './api'
 import { dateOf } from './month'
-import { locale } from './words'
+import { locale, t } from './words'
 
 const DAY = 86_400_000
 const day = (date: string) => new Date(`${date}T00:00:00`)
@@ -82,3 +82,11 @@ export function checkInDue(goals: Goal[], now = new Date()): boolean {
 
 /** The year on the board: from December on, the next one. */
 export const boardYear = (now = new Date()) => now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)
+
+/** How much of the way is done, 0 to 100. */
+export const percentOf = (goal: Goal) => Math.round(Math.min(1, Math.max(0, progressOf(goal) ?? 0)) * 100)
+/** How far along the goal is, in words. */
+export const wayOf = (goal: Goal) =>
+  progressOf(goal) === undefined ? t('{steps} so far', { steps: stepCount(goal.steps) })
+    : goal.target !== null ? t('{now} of {target}', { now: amount(goal.value ?? goal.start ?? 0, goal.unit), target: amount(goal.target, goal.unit) })
+    : t('{percent}% of the pieces done', { percent: percentOf(goal) })

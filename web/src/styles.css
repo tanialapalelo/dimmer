@@ -359,7 +359,7 @@ select.text { font: inherit; }
 .legend i { flex: none; width: 12px; height: 12px; border-radius: 3px; }
 
 @media (min-width: 800px) {
-  .share { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 40px 48px; max-width: 1240px; padding-inline: 32px; align-items: center; }
+  .share { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px 48px; max-width: 1240px; padding-inline: 32px; align-items: start; }
   .spare { grid-column: 1 / -1; }
   .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
   .plan { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 44px; }

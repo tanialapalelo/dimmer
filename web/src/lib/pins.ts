@@ -101,12 +101,17 @@ export const [LEAST_HEIGHT, MOST_HEIGHT, HEIGHT_STEP] = [0.7, 2.1, 0.2]
 export const resized = (pins: Pin[], id: string, by: number): Pin[] =>
   pins.map((p) => (p.id === id ? { ...p, height: Math.min(MOST_HEIGHT, Math.max(LEAST_HEIGHT, Math.round((p.height + by) * 100) / 100)) } : p))
 
+/** Puts a pin in the place of another, which moves on by one, or at the top. */
+export const placed = (pins: Pin[], pin: Pin, at?: string): Pin[] => pins.filter((p) => p.id !== pin.id).toSpliced(Math.max(0, pins.findIndex((p) => p.id === at)), 0, pin)
+
 /** Two pins trade places. Each takes the height of its new place, so nothing else moves. */
 export function trade(pins: Pin[], a: string, b: string): Pin[] {
   const [i, j] = [pins.findIndex((p) => p.id === a), pins.findIndex((p) => p.id === b)]
   if (i < 0 || j < 0 || i === j) return pins
   return pins.with(i, { ...pins[j]!, height: pins[i]!.height }).with(j, { ...pins[i]!, height: pins[j]!.height })
 }
+
+export const YEAR_ON_BOARD = 0.7 // how high the year is, as a part of the width of its column
 
 /** Puts each pin in the column that is shortest so far. */
 export function inColumns(pins: Pin[], count: number, start: number): Pin[][] {

@@ -4,7 +4,8 @@ import { sayingOf } from '../lib/ideas'
 import { move } from '../lib/motion'
 import { picturesOf } from '../lib/photos'
 import { arrangedPins, pinsFor, type Pin } from '../lib/pins'
-import { Arrange, type Shown } from './Arrange'
+import type { Change } from '../lib/arrangement'
+import { Arrange } from './Arrange'
 import { Columns } from './Columns'
 import { Mix, Move, Pencil, Up } from './Icons'
 import { Photo } from './Photo'
@@ -27,7 +28,7 @@ interface Props {
   onGoal: (goalId: string) => void
   onShare: () => void
   onArrange: (how: true | 'words') => void
-  onChange: (change: (old: Shown) => Partial<Shown>) => void
+  onChange: Change
   onDone: () => void
 }
 
@@ -40,8 +41,8 @@ export function Board({ goals, me, board, opened, arranging, sharing, checking, 
 
   const mixed = pinsFor(goals, me.boardLines, seed, board.photos)
   if (arranging && !checking) return <Arrange goals={goals} me={me} board={board} mixed={mixed} writing={arranging === 'words'} onChange={onChange} onDone={onDone} />
-  const { on: pins, off } = board.pins ? arrangedPins(board.pins, goals, me.boardLines, board.photos) : { on: mixed, off: [] }
-  if (sharing) return <Share goals={goals} lines={me.boardLines} photos={board.photos} on={pins} off={off} />
+  if (sharing) return <Share key={String(checking)} goals={goals} me={me} board={board} mixed={mixed} checking={checking} onChange={onChange} />
+  const pins = board.pins ? arrangedPins(board.pins, goals, me.boardLines, board.photos).on : mixed
   const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, goalId: id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
   return (
     <section className="board" data-kept={board.pins !== null} aria-label={t('Vision board')}>

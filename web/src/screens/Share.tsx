@@ -1,69 +1,60 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Goal } from '../lib/api'
+import type { Arranged, Goal, Me } from '../lib/api'
+import { useArrangement, type Change } from '../lib/arrangement'
+import { useColumns } from '../lib/columns'
 import { useDrag } from '../lib/drag'
-import { HEIGHT_STEP, LEAST_HEIGHT, MOST_HEIGHT, arrangedPins, resized, titleOf, toSaved, trade, type Pin } from '../lib/pins'
-import { SHAPES, drawPoster, firstPins, refit, tilesFor, type Frame, type Loaded, type Shape } from '../lib/poster'
+import { colorsOf } from '../lib/ideas'
+import { HEIGHT_STEP, LEAST_HEIGHT, MOST_HEIGHT, placed, resized, titleOf, trade, type Pin } from '../lib/pins'
+import { SHAPES, drawPoster, fitting, layOut, type Frame, type Loaded, type Shape } from '../lib/poster'
 import { boardYear } from '../lib/progress'
 import { saveFile } from '../lib/save'
 import { saveLook, savedLook, type Look } from '../lib/saved'
 import { t } from '../lib/words'
 import { Check } from './Icons'
 
-const NAMES = { phone: 'Phone', post: 'Post', square: 'Square', laptop: 'Laptop' } as const
-
-/** What is on the picture, what could be, and what was taken off by hand. */
-interface Pins { shown: Pin[]; spare: Pin[]; off: Pin[] }
-interface Edited extends Pins { at: string } // the shape and size it was made for
+const NAMES = { board: 'Whole board', phone: 'Phone', post: 'Post', square: 'Square', laptop: 'Laptop' } as const
 
 interface Props {
   goals: Goal[]
-  lines: string[]
-  photos: string[]
-  on: Pin[] // the board as it is now, to start from
-  off: Pin[]
+  me: Me
+  board: Arranged
+  mixed: Pin[] // how Dimmer has it now, to start from
+  checking: boolean // the board may still be an old copy, so nothing can be moved yet
+  onChange: Change
 }
 
-const frameOf = ({ shape, more, year }: Look): Frame => {
+const frameOf = ({ shape, more, year }: Look, onScreen: number): Frame => {
+  if (shape === 'board') return { shape, year, columns: onScreen }
   const { columns, least, most } = SHAPES[shape]
   return { shape, year, columns: Math.min(most, Math.max(least, columns + more)) }
 }
+/** Hiding a goal hides everything of it: its sentence, its photo and its progress. */
+const hiddenBy = (pin: Pin) => ('goal' in pin && pin.goal ? pin.goal.id : pin.id)
 
-const placeOf = ({ shape, columns }: Frame) => `${shape}-${columns}`
-
-/** The board as one picture, for friends or for the lock screen. Changing it leaves the board alone. */
-export function Share({ goals, lines, photos, on, off }: Props) {
+/** The board as one picture, for friends or for the lock screen. It has the same arrangement as the board. */
+export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
+  const [error, setError] = useState('')
+  const { pins, unsaved, save, retry } = useArrangement({ goals, me, board, mixed, onChange, onError: setError })
   const [look, setLook] = useState(savedLook)
-  const frame = useMemo(() => frameOf(look), [look])
-  const [edited, setEdited] = useState<Edited | undefined>(() => {
-    if (!look.pins) return
-    const all = arrangedPins(look.pins.all, goals, lines, photos)
-    const [known, shown] = [new Set(look.pins.all.map((p) => p.id)), new Set(look.pins.shown)]
-    const on = all.on.filter((p) => known.has(p.id))
-    // What is new since then counts as taken off, so nothing gets on the picture by itself.
-    const fresh = all.on.filter((p) => !known.has(p.id) && p.kind !== 'way')
-    return { at: look.pins.at, shown: on.filter((p) => shown.has(p.id)), spare: on.filter((p) => !shown.has(p.id)), off: [...fresh, ...all.off] }
-  })
-  const pins = useMemo<Pins>(() => {
-    if (edited) return { ...refit(edited, frame, edited.shown.length > 0 && edited.at === placeOf(frame)), off: edited.off }
-    const pictures = (pins: Pin[]) => pins.filter((p) => p.kind !== 'way') // how far someone is stays with them
-    return { ...firstPins(pictures(on), frame), off: pictures(off) }
-  }, [edited, frame, on, off])
   const [chosen, setChosen] = useState<string>()
   const [made, setMade] = useState<{ file: File; url: string; of: unknown }>()
-  const [error, setError] = useState('')
   const loaded = useRef<Loaded>(new Map())
-  const { width, height } = SHAPES[look.shape]
-  const picture = useMemo(() => ({ shown: pins.shown, frame }), [pins.shown, frame])
-  const ready = made?.of === picture // an older picture may still have something on it that was just taken off
-  const pin = pins.shown.find((p) => p.id === chosen)
+  const onScreen = useColumns()
+  const picture = useMemo(() => {
+    const frame = frameOf(look, onScreen)
+    const visible = pins.on.filter((p) => !look.hidden.includes(hiddenBy(p)))
+    const n = fitting(visible, frame)
+    return { frame, shown: visible.slice(0, n), rest: visible.slice(n), colors: colorsOf(goals), ...layOut(visible.slice(0, n), frame) }
+  }, [pins.on, look, onScreen, goals])
+  const { frame, shown, rest, tiles, width, height } = picture
+  const ready = made?.of === picture // an older picture may still have something on it that was just hidden
+  const pin = shown.find((p) => p.id === chosen)
 
   useEffect(() => {
     let current = true
     const year = boardYear()
-    drawPoster(picture.shown, picture.frame, year, loaded.current).then((blob) => {
-      if (!current) return
-      setMade({ file: new File([blob], `dimmer-${year}.jpg`, { type: 'image/jpeg' }), url: URL.createObjectURL(blob), of: picture })
-      setError('')
+    drawPoster(picture.shown, picture.frame, year, picture.colors, loaded.current).then((blob) => {
+      if (current) setMade({ file: new File([blob], `dimmer-${year}.jpg`, { type: 'image/jpeg' }), url: URL.createObjectURL(blob), of: picture })
     }, () => { if (current) setError(t("The picture couldn't be made. Try again.")) })
     return () => { current = false }
   }, [picture])
@@ -79,23 +70,15 @@ export function Share({ goals, lines, photos, on, off }: Props) {
     const kept = { ...look, ...next }
     setLook(kept)
     saveLook(kept)
-    setChosen((old) => (next.pins ? old : undefined))
+    setChosen(undefined)
   }
-  function save(next: Pins) {
-    const at = placeOf(frame)
-    setEdited({ ...next, at })
-    change({ pins: { at, shown: next.shown.map((p) => p.id), all: toSaved([...next.shown, ...next.spare], next.off) } })
-  }
-  const startOver = () => { setEdited(undefined); change({ pins: undefined }) }
-  const place = (a: string, b: string) => { save({ ...pins, shown: trade(pins.shown, a, b) }); setChosen(undefined) }
+  const place = (a: string, b: string) => { save({ ...pins, on: trade(pins.on, a, b) }); setChosen(undefined) }
   const tap = (id: string) => (chosen && chosen !== id ? place(chosen, id) : setChosen(chosen === id ? undefined : id))
   const drag = useDrag(setChosen, place)
-  const takeOff = (p: Pin) => { save({ ...pins, shown: pins.shown.filter((o) => o !== p), off: [p, ...pins.off] }); setChosen(undefined) }
-  /** In the place of the chosen one, or else as the first. */
+  const size = (by: number) => save({ ...pins, on: resized(pins.on, pin!.id, by) })
+  /** In the place of the chosen one, or else at the top. */
   function putOn(p: Pin) {
-    const rest = { spare: pins.spare.filter((o) => o !== p), off: pins.off.filter((o) => o !== p) }
-    if (pin) save({ shown: pins.shown.map((o) => (o === pin ? { ...p, height: pin.height } : o)), spare: rest.spare, off: [pin, ...rest.off] })
-    else save({ shown: [p, ...pins.shown], ...rest })
+    save({ on: placed(pins.on, p, pin?.id), off: pins.off.filter((o) => o !== p) })
     setChosen(undefined)
   }
 
@@ -107,45 +90,56 @@ export function Share({ goals, lines, photos, on, off }: Props) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(t("Sharing didn't work here. Save the picture instead."))
     }
   }
-  const { least, most } = SHAPES[look.shape]
-  const waiting = [...pins.off, ...pins.spare]
+  const hidden = [...pins.on, ...pins.off].filter((p, i, all) => look.hidden.includes(hiddenBy(p)) && all.findIndex((o) => hiddenBy(o) === hiddenBy(p)) === i)
+  const waiting = [...rest, ...pins.off.filter((p) => !look.hidden.includes(hiddenBy(p)))]
   const part = (n: number, of: number) => `${(n / of) * 100}%`
   return (
     <section className="share" data-chosen={pin !== undefined}>
-      <div className="poster" aria-busy={!ready && !error} style={{ aspectRatio: `${width} / ${height}`, width: `min(100%, ${look.shape === 'phone' ? 360 : 620}px, max(100dvh - 290px, 400px) * ${width / height})` }}>
-        {made && <img src={made.url} alt={t('Your board as a picture')} />}
-        <ul aria-label={t('On the picture')}>
-          {tilesFor(pins.shown, frame).map((tile) => (
-            <li key={tile.pin.id} {...drag(tile.pin.id)} style={{ left: part(tile.x, width), top: part(tile.y, height), width: part(tile.width, width), height: part(tile.height, height) }}>
-              <button aria-pressed={tile.pin.id === chosen} aria-label={titleOf(tile.pin)} onClick={() => tap(tile.pin.id)} />
-            </li>
-          ))}
-        </ul>
-      </div>
       <div className="stack">
         <h1>{t('Your board as a picture')}</h1>
-        <p>{t('Tap something on the picture to move, resize or replace it. Your board stays as it is.')}</p>
+        <p>{t('Tap something on the picture to move or resize it. Your board changes with it.')}</p>
         <div className="row" role="group" aria-label={t('Shape')}>
-          {(Object.keys(SHAPES) as Shape[]).map((shape) => <button key={shape} className="word" aria-pressed={look.shape === shape} onClick={() => change({ shape, more: 0 })}>{t(NAMES[shape])}</button>)}
+          {(Object.keys(NAMES) as Shape[]).map((shape) => <button key={shape} className="word" aria-pressed={look.shape === shape} onClick={() => change({ shape, more: 0 })}>{t(NAMES[shape])}</button>)}
         </div>
-        <div className="row">
-          <button className="word" disabled={frame.columns <= least} onClick={() => change({ more: look.more - 1 })}>{t('Bigger photos')}</button>
-          <button className="word" disabled={frame.columns >= most} onClick={() => change({ more: look.more + 1 })}>{t('More photos')}</button>
-        </div>
+        {look.shape !== 'board' && (
+          <div className="row">
+            <button className="word" disabled={frame.columns <= SHAPES[look.shape].least} onClick={() => change({ more: look.more - 1 })}>{t('Bigger photos')}</button>
+            <button className="word" disabled={frame.columns >= SHAPES[look.shape].most} onClick={() => change({ more: look.more + 1 })}>{t('More photos')}</button>
+          </div>
+        )}
         <button className="tick" role="checkbox" aria-checked={look.year} onClick={() => change({ year: !look.year })}><i>{look.year && <Check />}</i>{t('Show the year')}</button>
         {error && <p role="alert">{error}</p>}
         <div className="row">
           {canShare && <button className="primary" disabled={!ready} onClick={() => void share()}>{t('Share picture')}</button>}
           <button className={canShare ? 'secondary' : 'primary'} disabled={!ready} onClick={() => saveFile(made!.file, made!.file.name)}>{t('Save picture')}</button>
-          {look.pins && <button className="secondary" onClick={startOver}>{t('Same as my board again')}</button>}
+          {unsaved && <button className="secondary" onClick={retry}>{t('Try again')}</button>}
         </div>
       </div>
+      <div className="poster" aria-busy={!ready && !error} style={{ aspectRatio: `${width} / ${height}`, width: look.shape === 'board' ? 'min(100%, 620px)' : `min(100%, 620px, max(100dvh - 290px, 400px) * ${width / height})` }}>
+        {made && <img src={made.url} alt={t('Your board as a picture')} />}
+        <ul aria-label={t('On the picture')}>
+          {tiles.map((tile) => (
+            <li key={tile.pin.id} {...(checking ? {} : drag(tile.pin.id))} style={{ left: part(tile.x, width), top: part(tile.y, height), width: part(tile.width, width), height: part(tile.height, height) }}>
+              <button disabled={checking} aria-pressed={tile.pin.id === chosen} aria-label={titleOf(tile.pin)} onClick={() => tap(tile.pin.id)} />
+            </li>
+          ))}
+        </ul>
+      </div>
+      {hidden.length > 0 && (
+        <section className="stack spare">
+          <h2>{t('Hidden from the picture')}</h2>
+          <p>{t('Still on your board. Tap one to show it again.')}</p>
+          <ul className="tiles">
+            {hidden.map((p) => { const name = 'goal' in p && p.goal ? p.goal.title : titleOf(p); return <li key={p.id}><button onClick={() => change({ hidden: look.hidden.filter((id) => id !== hiddenBy(p)) })} aria-label={t('Show again: {name}', { name })}>{'src' in p && <img src={p.src} alt="" loading="lazy" />}<b>{name}</b></button></li> })}
+          </ul>
+        </section>
+      )}
       {waiting.length > 0 && (
         <section className="stack spare">
           <h2>{t('Not on the picture')}</h2>
-          <p>{pin ? t('Tap one to put it in the place you chose.') : t('Tap one to add it.')}</p>
+          <p>{pin ? t('Tap one to put it in the place you chose.') : t('Tap one to put it at the top.')}</p>
           <ul className="tiles">
-            {waiting.map((p) => <li key={p.id}><button onClick={() => putOn(p)} aria-label={t('Put on the picture: {name}', { name: titleOf(p) })}>{'src' in p && <img src={p.src} alt="" loading="lazy" />}{p.kind !== 'photo' && <b>{titleOf(p)}</b>}</button></li>)}
+            {waiting.map((p) => <li key={p.id}><button disabled={checking} onClick={() => putOn(p)} aria-label={t('Put on the picture: {name}', { name: titleOf(p) })}>{'src' in p && <img src={p.src} alt="" loading="lazy" />}{p.kind !== 'photo' && <b>{titleOf(p)}</b>}</button></li>)}
           </ul>
         </section>
       )}
@@ -153,9 +147,9 @@ export function Share({ goals, lines, photos, on, off }: Props) {
         <div className="tools" role="group" aria-label={t('Change the picture')}>
           <p aria-live="polite">{t('Tap another to trade places.')}</p>
           <div className="row">
-            <button className="secondary" disabled={pin.height <= LEAST_HEIGHT} onClick={() => save({ ...pins, shown: resized(pins.shown, pin.id, -HEIGHT_STEP) })}>{t('Shorter')}</button>
-            <button className="secondary" disabled={pin.height >= MOST_HEIGHT} onClick={() => save({ ...pins, shown: resized(pins.shown, pin.id, HEIGHT_STEP) })}>{t('Taller')}</button>
-            <button className="secondary" disabled={pins.shown.length === 1} onClick={() => takeOff(pin)}>{t('Take off')}</button>
+            <button className="secondary" disabled={pin.height <= LEAST_HEIGHT} onClick={() => size(-HEIGHT_STEP)}>{t('Shorter')}</button>
+            <button className="secondary" disabled={pin.height >= MOST_HEIGHT} onClick={() => size(HEIGHT_STEP)}>{t('Taller')}</button>
+            <button className="secondary" onClick={() => change({ hidden: [...look.hidden, hiddenBy(pin)] })}>{'goal' in pin && pin.goal ? t('Hide this goal') : t('Hide')}</button>
             <button className="primary" onClick={() => setChosen(undefined)}>{t('Done')}</button>
           </div>
         </div>
