@@ -27,11 +27,11 @@ const weekSteps = `WITH days AS (SELECT day::date FROM generate_series($2::date,
 	SELECT
 	(SELECT count(*) FROM done_steps d JOIN goals g ON g.id = d.goal_id
 		WHERE g.user_id = $1 AND d.local_date >= $2::date AND d.local_date < $2::date + 7)::int,
-	COALESCE((SELECT ceil(least(sum(greatest(1, round(t.per_week * t.days / 7.0))), $3::int * (SELECT count(*) FROM days)) / 2.0)
+	greatest(1, (SELECT ceil(least(COALESCE(sum(greatest(1, round(t.per_week * t.days / 7.0))), 0), $3::int * (SELECT count(*) FROM days)) / 2.0)
 		FROM (SELECT g.per_week, (SELECT count(*) FROM days WHERE day >= (g.created_at AT TIME ZONE u.timezone)::date) AS days
 			FROM goals g JOIN users u ON u.id = g.user_id
 			WHERE g.user_id = $1 AND g.per_week > 0 AND g.reached_on IS NULL) t
-		WHERE t.days > 0), 1)::int`
+		WHERE t.days > 0))::int`
 
 // keepWeek writes down that the week of date is kept, once enough is done.
 // With undone, one step was just taken back: that takes the week back too, but
@@ -41,6 +41,12 @@ func keepWeek(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, und
 	if err := tx.QueryRow(ctx, "SELECT user_id::text FROM goals WHERE id = $1", goalID).Scan(&userID); err != nil {
 		return err
 	}
+	return weighWeek(ctx, tx, userID, date, undone)
+}
+
+// weighWeek is keepWeek for changes that aren't about one step: a break or a
+// reached goal makes the plan smaller, and what was done may be enough by now.
+func weighWeek(ctx context.Context, tx pgx.Tx, userID string, date time.Time, undone bool) error {
 	// Two goals finished at the same moment each have to see the other one.
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", userID); err != nil {
 		return err

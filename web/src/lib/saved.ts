@@ -42,6 +42,7 @@ export function forgetBoard(): void {
   try {
     localStorage.removeItem(KEY)
     localStorage.removeItem(LOOK)
+    localStorage.removeItem(NOT_YET)
     for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-board-4', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
@@ -78,4 +79,29 @@ export function saveLook(look: Look): void {
 export function renameInLook(from: string, to: string): void {
   const look = savedLook()
   if (look.hidden.includes(from)) saveLook({ ...look, hidden: look.hidden.map((id) => (id === from ? to : id)) })
+}
+
+const NOT_YET = 'dimmer-not-yet'
+
+/** A goal and where it ends. A new target or new pieces ask again. */
+export const finishOf = (goal: Goal) => `${goal.id}|${goal.target ?? ''}|${goal.pieces.length}`
+
+/** Goals that are all done, but that someone goes on with. */
+export function notYetGoals(): string[] {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(NOT_YET) ?? '[]')
+    return Array.isArray(kept) ? kept.filter((k) => typeof k === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function keepNotYet(finish: string): string[] {
+  const next = [...notYetGoals(), finish].slice(-40)
+  try {
+    localStorage.setItem(NOT_YET, JSON.stringify(next))
+  } catch {
+    // It asks again next time.
+  }
+  return next
 }

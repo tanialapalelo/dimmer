@@ -124,7 +124,7 @@ func (s *Service) remind(ctx context.Context, p person, date time.Time) error {
 		return s.deliver(ctx, p, date, nil, "low", nil, func(id string) push.Message { return recap(id, list, p.Language) })
 	}
 	g := due[0]
-	answered, err := s.lastAnswered(ctx, g.ID)
+	answered, err := s.lastAnswered(ctx, g.ID, date)
 	if err != nil {
 		return err
 	}
@@ -232,13 +232,13 @@ func (s *Service) SendTest(ctx context.Context, userID, language string) (int, e
 // TestID marks the test message, whose answers are not saved.
 const TestID = "test"
 
-// lastAnswered tells, for the goal's last three reminders, whether each was
+// lastAnswered tells, for the goal's last three reminders before that day, whether each was
 // answered: with a button, or by finishing a step on that day or later. A
 // reminder that never arrived says nothing about the person, so it is left out.
-func (s *Service) lastAnswered(ctx context.Context, goalID string) ([]bool, error) {
+func (s *Service) lastAnswered(ctx context.Context, goalID string, before time.Time) ([]bool, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.answer IS NOT NULL OR EXISTS
 			(SELECT 1 FROM done_steps d WHERE d.goal_id = r.goal_id AND d.local_date >= r.local_date)
-		FROM reminders r WHERE r.goal_id = $1 AND (r.delivered_at IS NOT NULL OR r.answer IS NOT NULL) ORDER BY r.local_date DESC LIMIT $2`, goalID, silentLimit)
+		FROM reminders r WHERE r.goal_id = $1 AND r.local_date < $3 AND (r.delivered_at IS NOT NULL OR r.answer IS NOT NULL) ORDER BY r.local_date DESC LIMIT $2`, goalID, silentLimit, before)
 	if err != nil {
 		return nil, fmt.Errorf("reminder: read answers: %w", err)
 	}
@@ -324,7 +324,7 @@ func (s *Service) follow(ctx context.Context, userID, language, reminderID strin
 	}
 	g := due[0]
 	if level != "low" {
-		answered, err := s.lastAnswered(ctx, g.ID)
+		answered, err := s.lastAnswered(ctx, g.ID, date)
 		if err != nil {
 			return nil, err
 		}

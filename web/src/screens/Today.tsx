@@ -6,6 +6,7 @@ import { colorsOf, ideaFor } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
 import { checkInDue, looksReached } from '../lib/progress'
+import { finishOf, keepNotYet, notYetGoals } from '../lib/saved'
 import { Banner } from './Banner'
 import { OnBreak } from './Break'
 import { Check } from './Icons'
@@ -34,6 +35,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
   const [level, setLevel] = useState<Level>(energyToday)
   const [more, setMore] = useState(false)
   const [late, setLate] = useState(false) // ticked something for yesterday, so it stays in sight to take back
+  const [notYet, setNotYet] = useState(notYetGoals)
 
   const now = new Date()
   const today = dateOf(now)
@@ -100,7 +102,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
           <p className="soft" aria-live="polite">{t(LEVELS.find((l) => l.level === level)!.about)}</p>
         </div>
         {resting && <OnBreak until={breakUntil} disabled={checking} onChange={onBreak} />}
-        {goals.filter(looksReached).map((g) => <Reached key={g.id} goal={g} disabled={checking} reload={reload} />)}
+        {goals.filter((g) => looksReached(g) && !notYet.includes(finishOf(g))).map((g) => <Reached key={g.id} goal={g} disabled={checking} reload={reload} onNotYet={() => setNotYet(keepNotYet(finishOf(g)))} />)}
         {planned.length === 0 && !resting && (
           <p className="soft">{noPlan ? checking ? t('Your plan for this week is on its way.') : t('Your plan for this week comes when you are online.') : t('No goal is planned today. Rest, or add something small.')}</p>
         )}
@@ -138,7 +140,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
 }
 
 /** A goal at the end of its way: the person says whether that is it. */
-function Reached({ goal, disabled, reload }: { goal: Goal; disabled: boolean; reload: () => Promise<void> }) {
+function Reached({ goal, disabled, reload, onNotYet }: { goal: Goal; disabled: boolean; reload: () => Promise<void>; onNotYet: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function save() {
@@ -158,6 +160,7 @@ function Reached({ goal, disabled, reload }: { goal: Goal; disabled: boolean; re
       <p>{t('{goal}: you are there! It can stay on your board and make room for the others.', { goal: goal.title })}</p>
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={busy || disabled} onClick={() => void save()}>{t('I reached this goal')}</button>
+      <button className="secondary" disabled={busy} onClick={onNotYet}>{t('Not yet')}</button>
     </section>
   )
 }

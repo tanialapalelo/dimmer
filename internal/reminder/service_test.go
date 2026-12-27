@@ -548,3 +548,22 @@ func TestNoRemindersDuringABreak(t *testing.T) {
 		t.Fatalf("sent %d after the break, want 1", len(w.push.sent))
 	}
 }
+
+func TestTheSameTapAlwaysOffersTheSameStep(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, _ := w.person("UTC", "phone")
+	_, err := w.goals.Create(ctx, u, goals.Input{Title: "Read", StepLow: "One page", StepMedium: "Ten pages", StepFull: "A chapter", PerWeek: 7})
+	w.must(err)
+	w.now = time.Date(2027, 1, 5, 19, 30, 0, 0, time.UTC)
+	for day := range 3 { // the second goal is never answered
+		m := w.nextDay()
+		first, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done")
+		w.must(err)
+		again, err := w.svc.Answer(ctx, u, "en", m.ReminderID, "done")
+		w.must(err)
+		if first == nil || again == nil || first.Title != again.Title || first.ReminderID != again.ReminderID {
+			t.Fatalf("day %d: %+v, then %+v", day, first, again)
+		}
+	}
+}

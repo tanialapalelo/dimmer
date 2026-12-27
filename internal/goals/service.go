@@ -385,8 +385,15 @@ func (s *Service) SetReached(ctx context.Context, userID, goalID string, reached
 	if err != nil {
 		return err
 	}
-	return s.one(ctx, "set reached", "UPDATE goals SET reached_on = CASE WHEN $3 THEN COALESCE(reached_on, $4::date) END WHERE user_id = $1 AND id = $2",
-		userID, goalID, reached, today)
+	return wrap("set reached", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE goals SET reached_on = CASE WHEN $2 THEN COALESCE(reached_on, $3::date) END WHERE id = $1", goalID, reached, today); err != nil {
+			return err
+		}
+		return weighWeek(ctx, tx, userID, today, false)
+	}))
 }
 
 // recent reads a day that may still be changed: today, which is also what empty

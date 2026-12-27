@@ -58,11 +58,13 @@ func (s *Service) StartBreak(ctx context.Context, userID, until string) error {
 			return err
 		}
 		tag, err := tx.Exec(ctx, "UPDATE breaks SET last_day = $3 WHERE user_id = $1 AND $2 BETWEEN first_day AND last_day", userID, today, last)
-		if err != nil || tag.RowsAffected() > 0 {
+		if err == nil && tag.RowsAffected() == 0 {
+			_, err = tx.Exec(ctx, "INSERT INTO breaks (user_id, first_day, last_day) VALUES ($1, $2, $3)", userID, today, last)
+		}
+		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "INSERT INTO breaks (user_id, first_day, last_day) VALUES ($1, $2, $3)", userID, today, last)
-		return err
+		return weighWeek(ctx, tx, userID, today, false)
 	}))
 }
 

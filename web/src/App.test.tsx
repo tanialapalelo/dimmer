@@ -738,6 +738,17 @@ describe('today', () => {
     await waitFor(() => expect(late.getByRole('checkbox')).not.toBeChecked())
   })
 
+  it('goes on with a goal that is all done, without asking again', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A', { start: 0, target: 10, value: 10 })] } })
+    const view = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Not yet' }))
+    expect(screen.queryByRole('button', { name: 'I reached this goal' })).toBeNull()
+    view.unmount()
+    render(<App />)
+    await screen.findByRole('list', { name: 'To do today' })
+    expect(screen.queryByRole('button', { name: 'I reached this goal' })).toBeNull()
+  })
+
   it('says nothing about yesterday when it was all done', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A', { yesterday: { done: true, step: 'x' } })] } })
     render(<App />)

@@ -3,6 +3,7 @@ package goals_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/tanialapalelo/dimmer/internal/goals"
@@ -242,5 +243,99 @@ func TestLookingBackOnMondayCountsForLastWeek(t *testing.T) {
 	var invalid *goals.InvalidError
 	if err := b.s.CheckIn(ctx, b.u, "2027-01-10", items); !errors.As(err, &invalid) {
 		t.Fatalf("on Wednesday: %v", err)
+	}
+}
+
+func TestAnsweringAStepBringsNoOther(t *testing.T) {
+	for name, answer := range map[string]func(b *book, id string) error{
+		"done":  func(b *book, id string) error { return b.s.MarkDone(context.Background(), b.u, id, "", "low", "") },
+		"later": func(b *book, id string) error { return b.s.NotToday(context.Background(), b.u, id) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := newBook(t)
+			b.on(1, 4)
+			in := input("A")
+			in.PerWeek = 3
+			b.add(in)
+			in.Title = "B"
+			b.add(in)
+			b.on(1, 5) // Monday was missed
+			today := func(g goals.Goal) bool {
+				return slices.ContainsFunc(g.Week, func(d goals.Day) bool { return d.Date == "2027-01-05" })
+			}
+			list := b.list()
+			if today(list[0]) || !today(list[1]) {
+				t.Fatalf("only B should be planned: %v, %v", list[0].Week, list[1].Week)
+			}
+			b.must(answer(b, list[1].ID))
+			if a := b.list()[0]; today(a) {
+				t.Fatalf("A came up today: %v", a.Week)
+			}
+		})
+	}
+}
+
+func TestStreakWithoutAPlanNeedsOneStep(t *testing.T) {
+	b := newBook(t)
+	ctx := context.Background()
+	b.on(1, 4)
+	id := b.add(input("Run"))
+	b.must(b.s.SetReached(ctx, b.u, id, true))
+	s, err := b.s.Streak(ctx, b.u)
+	b.must(err)
+	if s.ToGo != 1 || s.Kept {
+		t.Fatalf("got %+v", s)
+	}
+}
+
+func TestAWeekOffIsNotKeptWithoutSteps(t *testing.T) {
+	b := newBook(t)
+	ctx := context.Background()
+	b.on(1, 4)
+	id := b.add(input("Run"))
+	b.must(b.s.StartBreak(ctx, b.u, "2027-01-10"))
+	b.must(b.s.MarkDone(ctx, b.u, id, "", "low", ""))
+	b.must(b.s.UndoDone(ctx, b.u, id, ""))
+	s, err := b.s.Streak(ctx, b.u)
+	b.must(err)
+	if s.Kept || s.Weeks != 0 {
+		t.Fatalf("got %+v", s)
+	}
+}
+
+func TestASmallerPlanCanKeepTheWeek(t *testing.T) {
+	b := newBook(t)
+	ctx := context.Background()
+	b.on(1, 4)
+	in := input("Run")
+	in.PerWeek = 7
+	id := b.add(in)
+	for day := 4; day <= 6; day++ {
+		b.on(1, day)
+		b.must(b.s.MarkDone(ctx, b.u, id, "", "low", ""))
+	}
+	b.on(1, 7)
+	b.must(b.s.StartBreak(ctx, b.u, "2027-01-10")) // three of four days
+	b.on(1, 11)
+	s, err := b.s.Streak(ctx, b.u)
+	b.must(err)
+	if s.Weeks != 1 || !slices.Equal(s.Past, []string{"kept"}) {
+		t.Fatalf("got %+v", s)
+	}
+}
+
+func TestReachingAGoalKeepsItsEarlierReviews(t *testing.T) {
+	b := newBook(t)
+	ctx := context.Background()
+	b.on(1, 4)
+	in := input("Run")
+	in.PerWeek = 3
+	id := b.add(in)
+	b.on(1, 12)
+	b.must(b.s.SetReached(ctx, b.u, id, true))
+	r, err := b.s.Review(ctx, b.u, "week", "2027-01-10")
+	b.must(err)
+	if len(r.Goals) != 1 || r.Goals[0].Planned != 3 || r.Goals[0].Verdict == "reached" {
+		t.Fatalf("got %+v", r.Goals)
 	}
 }

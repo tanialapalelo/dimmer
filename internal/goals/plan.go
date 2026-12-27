@@ -59,12 +59,17 @@ func plan(list []week, today time.Time, off breaks) [][]Day {
 	planned := make([][]time.Time, len(list))
 	missing := make([]int, len(list))
 	perWeek := allot(list)
-	usual, busy, finished := [7]int{}, [7]int{}, [7]int{}
+	usual, busy, spent := [7]int{}, [7]int{}, [7]int{}
 	index := func(day time.Time) int { return int(day.Sub(monday).Hours() / 24) }
 
 	for i, w := range list {
 		for _, day := range w.done {
-			finished[index(day)]++
+			spent[index(day)]++
+		}
+		for _, day := range w.skipped {
+			if !slices.ContainsFunc(w.done, day.Equal) {
+				spent[index(day)]++
+			}
 		}
 		if perWeek[i] == 0 {
 			continue
@@ -96,11 +101,12 @@ func plan(list []week, today time.Time, off breaks) [][]Day {
 			best := -1
 			for d := range busy {
 				day := monday.AddDate(0, 0, d)
-				// Finished steps count here, so a day that is done never fills up again.
-				if d < index(today) || off.on(day) || busy[d]+finished[d] >= MaxADay { //nolint:gosec // G602: d is a day of the week
+				// Steps that were finished or put off still take their place, so
+				// answering one never brings another into the same day.
+				if d < index(today) || off.on(day) || busy[d]+spent[d] >= MaxADay { //nolint:gosec // G602: d is a day of the week
 					continue
 				}
-				if w.free(day) && !slices.ContainsFunc(planned[i], day.Equal) && (best < 0 || busy[d] < busy[best]) { //nolint:gosec // G602: best is a day of the week by now
+				if w.free(day) && !slices.ContainsFunc(planned[i], day.Equal) && (best < 0 || busy[d]+spent[d] < busy[best]+spent[best]) { //nolint:gosec // G602: best is a day of the week by now
 					best = d
 				}
 			}

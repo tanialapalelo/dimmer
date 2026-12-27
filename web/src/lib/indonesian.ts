@@ -365,6 +365,7 @@ export const INDONESIAN = {
   'Install': 'Pasang',
   'Install Dimmer': 'Pasang Dimmer',
   'Not now': 'Nanti saja',
+  'Not yet': 'Belum',
   'Keep Dimmer on your home screen, like any other app.': 'Simpan Dimmer di layar utama, seperti aplikasi lain.',
   'Dimmer opens from your home screen, without the browser around it.': 'Dimmer terbuka dari layar utama, tanpa tampilan browser.',
   'Make a restore link below and copy it. Then tap Share (it may be under the … button), choose Add to Home Screen, open Dimmer from there and paste the link.': 'Buat link pemulihan di bawah dan salin. Lalu ketuk Bagikan (mungkin ada di tombol …), pilih Tambah ke Layar Utama, buka Dimmer dari sana, dan tempel linknya.',

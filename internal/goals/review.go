@@ -210,8 +210,8 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 		}
 		days := off.workdays(later(from, started), end)
 		perWeek := g.days
-		if over {
-			perWeek = g.PerWeek // it has no days any more
+		if g.Reached != nil {
+			perWeek = g.PerWeek // it has no days any more, but it had them then
 		}
 		if perWeek > 0 && days > 0 {
 			gr.Planned = max(1, int(math.Round(float64(perWeek*days)/7)))
