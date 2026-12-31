@@ -5,6 +5,7 @@ import { linkChanged } from '../lib/saved'
 import { saveFile } from '../lib/save'
 import { t } from '../lib/words'
 import { Banner } from './Banner'
+import { Hint } from './Hint'
 import { CalendarLink } from './CalendarLink'
 import { InstallSettings } from './InstallApp'
 import { Language } from './Language'
@@ -110,6 +111,7 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
   return (
     <>
     <Banner of="settings"><h1>{t('Settings')}</h1></Banner>
+    <Hint of="settings" />
     <div className="settings">
       <div className="told">
         <p role="status">{status}</p>

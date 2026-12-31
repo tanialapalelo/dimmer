@@ -1,12 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { api, messageOf, stepCount, type CheckIn, type Goal, type GoalReview, type Period, type Review as Data } from '../lib/api'
+import { useEffect, useState } from 'react'
+import { api, messageOf, stepCount, type Goal, type GoalReview, type Period, type Review as Data } from '../lib/api'
 import { dateOf } from '../lib/month'
 import { colorsOf } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
-import { amount, asksCheckIn, checkInDue, lastSunday, readNumber, shortDate } from '../lib/progress'
+import { amount, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
+import { Hint } from './Hint'
 import { Photo } from './Photo'
 import { Year } from './Year'
 import { Switch } from './Switch'
@@ -14,7 +15,7 @@ import { Back, Forward } from './Icons'
 import { t } from '../lib/words'
 
 const PERIODS = [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']] as const
-const VERDICTS = { reached: 'Reached', closer: 'Closer', going: 'Kept going', still: 'Standing still', further: 'Further away', unknown: 'Not checked yet' } as const
+const VERDICTS = { reached: 'Reached', closer: 'Closer', going: 'Kept going', still: 'Standing still', further: 'Further away', unknown: 'Just begun' } as const
 
 function nextTo(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -28,16 +29,15 @@ function yearOf(to?: string): string {
 }
 
 /** Looks back: is each goal closer or further, and did the important ones come first? */
-export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; reload: () => Promise<void>; onSwitch: (to: 'plan' | 'progress') => void; onEdit: (id: string) => void }) {
+export function Review({ goals, onSwitch, onEdit }: { goals: Goal[]; onSwitch: (to: 'plan' | 'progress') => void; onEdit: (id: string) => void }) {
   const [period, setPeriod] = useState<Period>('week')
   const [at, setAt] = useState('') // a day in an earlier period; empty is now
   const [loaded, setLoaded] = useState<{ key: string; data: Data }>()
   const [error, setError] = useState('')
   const [tries, setTries] = useState(0)
-  const [checking, setChecking] = useState(() => checkInDue(goals))
   const key = `${period} ${at}`
 
-  // New goals also mean a step or a check-in may have changed.
+  // New goals also mean a step or an amount may have changed.
   useEffect(() => {
     let current = true
     api.review(period, at).then(
@@ -48,14 +48,11 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
   }, [period, at, goals, tries])
 
   const data = loaded?.key === key ? loaded.data : undefined
-  // Going forward again also ends in the current period.
-  const isCurrent = at === '' || (data !== undefined && data.to >= dateOf(new Date()))
   const nameOf = (id: string) => goals.find((g) => g.id === id)?.title ?? ''
   const count = (verdict: GoalReview['verdict']) => data?.goals.filter((g) => g.verdict === verdict).length ?? 0
   const summary = ([[count('reached'), 'reached'], [count('closer'), 'closer'], [count('going'), 'kept going'], [count('still'), 'standing still'], [count('further'), 'further away']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${t(word)}`).join(', ')
   const pictures = picturesOf(goals)
   const colors = colorsOf(goals)
-  const asked = goals.filter(asksCheckIn)
 
   return (
     <>
@@ -65,6 +62,7 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
     </Banner>
     <div className="review" aria-busy={!data && !error}>
       <Switch on="progress" onChange={onSwitch} />
+      <Hint of="progress" />
       <div className="periods">
         <button className="arrow" aria-label={t(`Previous ${period}`)} aria-disabled={!data?.earlier} onClick={() => { if (data?.earlier) setAt(nextTo(data.from, -1)) }}><Back /></button>
         <div className="row" role="group" aria-label={t('Look back on')}>
@@ -73,10 +71,6 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
         <button className="arrow" aria-label={t(`Next ${period}`)} aria-disabled={!data?.later} onClick={() => { if (data?.later) setAt(nextTo(data.to, 1)) }}><Forward /></button>
       </div>
       {error && <div className="notice stack"><p role="alert">{error}</p><button className="secondary" onClick={() => setTries(tries + 1)}>{t('Try again')}</button></div>}
-
-      {asked.length > 0 && isCurrent && (checking
-        ? <CheckInForm goals={asked} onSaved={async (day) => { await reload(); setChecking(false); if (day && period === 'week') setAt(day) }} />
-        : <button className="secondary" onClick={() => setChecking(true)}>{t('Check in')}</button>)}
 
       {data?.advice && (
         <section className="notice stack" aria-label={t('Priorities')}>
@@ -141,72 +135,5 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
         {facts.map((f) => <p key={f}>{f}</p>)}
       </div>
     </li>
-  )
-}
-
-const FEELINGS = [{ value: 1, label: 'Closer' }, { value: 0, label: 'The same' }, { value: -1, label: 'Further' }] as const
-
-/** One number or one tap for each goal. */
-function CheckInForm({ goals: all, onSaved }: { goals: Goal[]; onSaved: (day?: string) => Promise<void> }) {
-  const sunday = lastSunday()
-  const older = sunday ? all.filter((g) => g.started <= sunday) : []
-  const [last, setLast] = useState(() => checkInDue(older)) // about last week, which is over
-  const day = last ? sunday : undefined
-  const goals = day ? older : all
-  const [numbers, setNumbers] = useState<Record<string, string>>({})
-  const [feelings, setFeelings] = useState<Record<string, -1 | 0 | 1>>({})
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function submit(event: FormEvent) {
-    event.preventDefault()
-    if (busy) return
-    const items: CheckIn[] = []
-    for (const g of goals) {
-      if (g.target === null) {
-        const feeling = feelings[g.id]
-        if (feeling !== undefined) items.push({ goalId: g.id, feeling })
-        continue
-      }
-      const text = numbers[g.id] ?? ''
-      if (text.trim() === '') continue // left out this time
-      const value = readNumber(text)
-      if (value === undefined) return setError(t('Fill in a number for {goal}.', { goal: g.title }))
-      items.push({ goalId: g.id, value })
-    }
-    if (items.length === 0) return setError(t('Fill in at least one goal.'))
-    setBusy(true)
-    setError('')
-    try {
-      await api.checkIn(items, day)
-      await onSaved(day)
-    } catch (e) {
-      setError(messageOf(e))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form className="notice stack" aria-label={t('Check in')} onSubmit={submit} noValidate>
-      <h2>{day ? t('How did last week end?') : t('Where are you now?')}</h2>
-      {older.length > 0 && (
-        <div className="row" role="group" aria-label={t('Which week is this about?')}>
-          <button type="button" className="word" aria-pressed={last} onClick={() => setLast(true)}>{t('Last week')}</button>
-          <button type="button" className="word" aria-pressed={!last} onClick={() => setLast(false)}>{t('This week')}</button>
-        </div>
-      )}
-      <p className="soft">{t("Leave out what you don't know.")}</p>
-      {goals.map((g) => (g.target !== null
-        ? <label key={g.id} className="field">{g.title}{g.unit && t(', in {unit}', { unit: g.unit })}<span className="soft">{t('Last time {amount}', { amount: amount(g.value ?? g.start ?? 0, g.unit) })}</span><input inputMode="decimal" value={numbers[g.id] ?? ''} onChange={(e) => setNumbers({ ...numbers, [g.id]: e.target.value })} /></label>
-        : (
-          <fieldset key={g.id}>
-            <legend>{g.title}</legend>
-            <div className="row">{FEELINGS.map((f) => <button key={f.value} type="button" className="word" aria-pressed={feelings[g.id] === f.value} onClick={() => setFeelings({ ...feelings, [g.id]: f.value })}>{t(f.label)}</button>)}</div>
-          </fieldset>
-        )))}
-      {error && <p role="alert">{error}</p>}
-      <button className="primary" disabled={busy}>{t('Save check-in')}</button>
-    </form>
   )
 }

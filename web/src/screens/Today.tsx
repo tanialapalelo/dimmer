@@ -5,18 +5,20 @@ import { dateOf } from '../lib/month'
 import { colorsOf, ideaFor } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
-import { amount, checkInDue, looksReached, shortDate, wayOf } from '../lib/progress'
+import { amount, looksReached, shortDate, wayOf } from '../lib/progress'
 import { finishOf, keepNotYet, notYetGoals } from '../lib/saved'
 import { clock, useSecondsLeft, useTimer } from '../lib/timer'
 import { Banner } from './Banner'
 import { OnBreak } from './Break'
 import { AddAmount } from './AddAmount'
+import { Hint } from './Hint'
 import { Check } from './Icons'
 import { InstallNotice } from './InstallApp'
 import { Move } from './Move'
 import { Note } from './Note'
 import { Photo } from './Photo'
 import { Reminders } from './Reminders'
+import { Week } from './Week'
 import { locale, t } from '../lib/words'
 
 interface Props {
@@ -38,8 +40,6 @@ interface Props {
 export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, onTodos, reload, onReview, breakUntil, onBreak }: Props) {
   const checking = link === 'checking'
   const [level, setLevel] = useState<Level>(energyToday)
-  const [more, setMore] = useState(false)
-  const [late, setLate] = useState(false) // ticked something for yesterday, so it stays in sight to take back
   const [again, setAgain] = useState<string>() // a goal to add another amount to
   const [moved, setMoved] = useState('') // where a step just went
   const [notYet, setNotYet] = useState(notYetGoals)
@@ -53,11 +53,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
   // A step whose day has passed waits here, without blame, until it gets another day.
   const isLate = (g: Goal) => !g.reached && !isPlanned(g) && !!g.next?.due && g.next.due < today
   const passed = goals.filter(isLate)
-  const others = goals.filter((g) => !isPlanned(g) && !g.reached && !isLate(g))
   const resting = breakUntil >= today // both like "2027-01-05"
-  const yesterday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
-  const before = goals.filter((g) => g.yesterday)
-  const missed = before.some((g) => !g.yesterday!.done)
   // A board saved last week doesn't know this week's days.
   const monday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)))
   const noPlan = link !== undefined && !goals.some((g) => g.doneToday || g.week.some((d) => d.date >= monday))
@@ -89,19 +85,6 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
       </Row>
     )
   }
-  const lateStep = (g: Goal) => {
-    const { done, step } = g.yesterday!
-    const title = done && step ? step : stepFor(g, 'medium')
-    if (g.kind === 'number' && !done) return <AddAmount key={g.id} goal={g} level="medium" day={yesterday} disabled={checking} picture={pictureOf(g, pictures)} color={colors.get(g.id)} onAdded={async () => { setLate(true); await reload() }} />
-    return (
-      <Row key={g.id} title={title} about={g.title} name={`${t('Yesterday')}: ${title}, ${g.title}`} done={done} disabled={checking} picture={pictureOf(g, pictures)} color={colors.get(g.id)}
-        save={async (on) => {
-          await (on ? api.markDone(g.id, 'medium', g.next?.id, yesterday) : api.undoDone(g.id, yesterday))
-          setLate(true)
-          await reload()
-        }} />
-    )
-  }
   const todo = (item: Todo) => {
     const goal = goals.find((g) => g.id === item.goalId)
     return (
@@ -121,10 +104,11 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
       <div className="day">
       <Energy level={level} onPick={(l) => { setLevel(l); setEnergy(l) }} />
       <div className="today">
+        <Hint of="today" />
         {resting && <OnBreak until={breakUntil} disabled={checking} onChange={onBreak} />}
         {goals.filter((g) => looksReached(g) && !notYet.includes(finishOf(g))).map((g) => <Reached key={g.id} goal={g} disabled={checking} reload={reload} onNotYet={() => setNotYet(keepNotYet(finishOf(g)))} />)}
         {planned.length === 0 && !resting && (
-          <p className="soft">{noPlan ? checking ? t('Your plan for this week is on its way.') : t('Your plan for this week comes when you are online.') : t('No goal is planned today. Rest, or add something small.')}</p>
+          <p className="soft">{noPlan ? checking ? t('Your plan for this week is on its way.') : t('Your plan for this week comes when you are online.') : t('No goal is planned today. Rest, or tap one in the week below.')}</p>
         )}
         {all > 0 && <ul className="todos" aria-label={t('To do today')}>{planned.map(step)}{todos.map(todo)}</ul>}
         <p role="status" className="moved">{moved}</p>
@@ -135,29 +119,13 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
           </section>
         )}
         <AddTodo goals={goals} disabled={checking} onAdded={(added) => onTodos((old) => [...old.filter((o) => o.id !== added.id), added])} />
-        {(missed || late) && (
-          <section className="late" aria-label={t('Yesterday')}>
-            <h2>{t('Did it yesterday, but forgot to tick?')}</h2>
-            <ul className="todos">{before.map(lateStep)}</ul>
-          </section>
-        )}
-        {others.length > 0 && (
-          <section>
-            <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>{t('Do something extra')}</button>
-            {more && <ul className="todos" aria-label={t('Not planned today')}>{others.map(step)}</ul>}
-          </section>
-        )}
+        {!noPlan && <Week goals={goals} now={now} level={level} colors={colors} disabled={checking} reload={reload} />}
+        <button className="more" onClick={onReview}>{t('Look back on earlier weeks')}</button>
       </div>
       {/* Room for it only where the list stands beside it */}
       {why && <figure className="reason" style={tinted(colors.get(why.id))}><Photo src={pictures.get(why.id)!.at(1) ?? pictureOf(why, pictures)} width="(min-width: 1000px) 400px, 1px" loading="lazy" /><figcaption>{why.line || why.title}</figcaption></figure>}
       <div className="notices">
         <Reminders pushKey={pushKey}><InstallNotice /></Reminders>
-        {!resting && checkInDue(goals) && (
-          <section className="notice stack" aria-label={t('Check-in')}>
-            <p>{t('It has been a week. Are you closer?')}</p>
-            <button className="secondary" onClick={onReview}>{t('Look back, one minute')}</button>
-          </section>
-        )}
       </div>
       </div>
     </>

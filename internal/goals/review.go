@@ -31,7 +31,7 @@ type Review struct {
 // GoalReview is one goal in a review.
 type GoalReview struct {
 	GoalID string `json:"goalId"`
-	// Verdict is "reached", "closer", "going" (steps, but no piece finished yet),
+	// Verdict is "reached", "closer", "going" (steps, but nothing to measure them by),
 	// "still", "further" or, without anything to go by, "unknown".
 	Verdict string `json:"verdict"`
 	// Before and After are 0 to 1 of the way, nil for a goal that can't be measured.
@@ -241,9 +241,16 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 			if due > 0 && !over {
 				share[g.ID] = min(1, float64(gr.Done)/float64(due))
 			}
+			// What was ticked or added speaks for itself: nobody has to say it again.
+			if gr.Verdict == "unknown" && g.Kind != Project && due > 0 && gr.Done == 0 && (period == "week" || days >= 7) {
+				gr.Verdict = "still"
+			}
 			if gr.Verdict == "still" && len(g.Pieces) > 0 && g.Target == nil && due <= 0 {
 				gr.Verdict = "unknown" // the week has only just begun
 			}
+		}
+		if gr.Verdict == "unknown" && g.Kind != Project && gr.Done > 0 {
+			gr.Verdict = "going"
 		}
 		if gr.Verdict != "reached" && gr.Done > 0 && len(g.Pieces) > 0 && g.Target == nil && gr.After != nil && *gr.After == *gr.Before {
 			gr.Verdict = "going"
@@ -302,7 +309,7 @@ func measure(g Goal, started, from, until time.Time, checks []checkRow, pieces [
 			gr.Verdict = verdict(*gr.After - *gr.Before)
 		}
 	case g.Kind == Project && len(g.Pieces) > 0:
-		total, before, after := 0, 0, 0
+		total, before, after, late := 0, 0, 0, 0
 		for _, p := range pieces {
 			if p.GoalID != g.ID {
 				continue
@@ -314,12 +321,23 @@ func measure(g Goal, started, from, until time.Time, checks []checkRow, pieces [
 			if p.On != nil && !p.On.After(until) {
 				after++
 			}
+			if p.On == nil && p.Due != nil && p.Due.Before(until) {
+				late++
+			}
 		}
 		if total == 0 {
 			return gr // the pieces were just removed
 		}
 		gr.Before, gr.After = new(float64(before)/float64(total)), new(float64(after)/float64(total))
 		gr.Verdict = verdict(float64(after - before))
+		// Every step has its own date, so the plan is behind only when one passed.
+		if g.Deadline != nil {
+			gr.Expected, gr.Pace = new(float64(after+late)/float64(total)), "on"
+			if late > 0 {
+				gr.Pace = "behind"
+			}
+		}
+		return gr
 	default:
 		all := 0
 		for _, c := range checks {
@@ -366,7 +384,7 @@ func verdict(change float64) string {
 func advise(list []GoalReview, share map[string]float64) *Advice {
 	for i, g := range list {
 		for _, below := range list[i+1:] {
-			if below.Planned > 0 && g.Planned > 1 && share[below.GoalID]-share[g.GoalID] >= 0.3 {
+			if below.Done > 0 && below.Planned > 0 && g.Planned > 1 && share[below.GoalID]-share[g.GoalID] >= 0.3 {
 				return &Advice{GoalID: g.GoalID, OtherID: below.GoalID}
 			}
 		}

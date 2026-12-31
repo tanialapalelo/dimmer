@@ -63,22 +63,8 @@ export function rungs(goal: Goal, now = new Date()): Rung[] {
   return result
 }
 
-/** Goals that need a word from the person: a number, or how it feels. Finished steps speak for themselves. */
-export const asksCheckIn = (goal: Goal) => !goal.reached && goal.kind !== 'project'
-
 /** Everything is done, but the person hasn't said that the goal is reached. */
 export const looksReached = (goal: Goal) => !goal.reached && (progressOf(goal) ?? 0) >= 1
-
-/** On Monday and Tuesday, the Sunday before: last week can still be looked back on. */
-export function lastSunday(now = new Date()): string | undefined {
-  return now.getDay() === 1 || now.getDay() === 2 ? dateOf(plus(now, -now.getDay())) : undefined
-}
-
-/** Whether a goal has waited a week for a check-in. */
-export function checkInDue(goals: Goal[], now = new Date()): boolean {
-  const today = day(dateOf(now))
-  return goals.some((g) => asksCheckIn(g) && daysBetween(day(g.checkedIn ?? g.started), today) >= 7)
-}
 
 const nice = (n: number) => {
   if (n < 10) return Math.max(1, Math.round(n))

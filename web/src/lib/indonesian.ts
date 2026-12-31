@@ -74,13 +74,7 @@ export const INDONESIAN = {
   'done': 'selesai',
   'Your plan for this week is on its way.': 'Rencana minggu ini sedang dimuat.',
   'Your plan for this week comes when you are online.': 'Rencana minggu ini muncul saat kamu online.',
-  'No goal is planned today. Rest, or add something small.': 'Tidak ada tujuan untuk hari ini. Istirahat, atau tambahkan sesuatu yang kecil.',
   'To do today': 'Yang dikerjakan hari ini',
-  'Do something extra': 'Kerjakan yang lain juga',
-  'Not planned today': 'Tidak direncanakan hari ini',
-  'Check-in': 'Cek kemajuan',
-  'It has been a week. Are you closer?': 'Sudah seminggu. Apakah kamu makin dekat?',
-  'Look back, one minute': 'Lihat lagi, satu menit saja',
   'Add a to-do': 'Tambah tugas',
   'For which goal?': 'Untuk tujuan yang mana?',
   'No goal': 'Tanpa tujuan',
@@ -89,7 +83,6 @@ export const INDONESIAN = {
   'Save': 'Simpan',
   'This week': 'Minggu ini',
   'free': 'kosong',
-  'Dimmer picks the days. A step you skip moves to a freer day, and a full week is never carried over.': 'Dimmer memilih harinya. Langkah yang kamu lewatkan pindah ke hari yang lebih longgar, dan sisa minggu ini tidak ditumpuk ke minggu depan.',
 
   // Streak and year
   'Streak': 'Streak',
@@ -113,7 +106,6 @@ export const INDONESIAN = {
   'You are on a break until {date}. No steps, no reminders, and your streak waits.': 'Kamu libur sampai {date}. Tidak ada langkah, tidak ada pengingat, dan streak kamu menunggu.',
   "I'm back": 'Aku kembali',
   'Yesterday': 'Kemarin',
-  'Did it yesterday, but forgot to tick?': 'Kemarin sudah, tapi lupa dicentang?',
   'The days of {year}': 'Hari-hari di {year}',
   '{year}, day by day': '{year}, hari demi hari',
   '1 day with a step': '1 hari dengan langkah',
@@ -261,6 +253,25 @@ export const INDONESIAN = {
   '{goal}. {date} has passed.': '{goal}. {date} sudah lewat.',
   '10 minutes on: {step}': '10 menit untuk: {step}',
 
+  // The week, to tick
+  '{done} of {all} done this week': '{done} dari {all} selesai minggu ini',
+  'Nothing is planned this week.': 'Tidak ada rencana minggu ini.',
+  'Did it yesterday, but forgot to tick? Tap it here.': 'Kemarin sudah, tapi lupa dicentang? Ketuk di sini.',
+  'planned': 'direncanakan',
+  'Take it back': 'Batalkan',
+  'Look back on earlier weeks': 'Lihat minggu-minggu sebelumnya',
+  'No goal is planned today. Rest, or tap one in the week below.': 'Tidak ada tujuan yang direncanakan hari ini. Istirahat saja, atau ketuk salah satu di minggu ini.',
+  'Just begun': 'Baru mulai',
+
+  // The first time on a screen
+  'Hint': 'Petunjuk',
+  'Got it': 'Oke',
+  'Tap a line when it is done. That is all you have to do here.': 'Ketuk satu baris kalau sudah selesai. Cukup itu saja di sini.',
+  'Tap a goal to see its days or steps. Everything in it can be changed.': 'Ketuk tujuan untuk melihat hari atau langkahnya. Semuanya bisa kamu ubah.',
+  'Tap a picture to open its goal.': 'Ketuk gambar untuk membuka tujuannya.',
+  'Here you only look back. You tick and fill in everything on Today.': 'Di sini kamu hanya melihat ke belakang. Mencentang dan mengisi semuanya di Hari ini.',
+  'Choose when your reminder comes. The rest can stay as it is.': 'Pilih kapan pengingatmu datang. Sisanya boleh dibiarkan.',
+
   // Adding to a number
   'Add an amount': 'Tambah jumlah',
   'Add {amount}': 'Tambah {amount}',
@@ -340,11 +351,7 @@ export const INDONESIAN = {
   'Kept going': 'Tetap jalan',
   'kept going': 'tetap jalan',
   'Standing still': 'Tetap di tempat',
-  'How did last week end?': 'Bagaimana akhir minggu lalu?',
-  'Which week is this about?': 'Ini tentang minggu yang mana?',
-  'Last week': 'Minggu lalu',
   'Further away': 'Makin jauh',
-  'Not checked yet': 'Belum dicek',
   'closer': 'makin dekat',
   'standing still': 'tetap di tempat',
   'further away': 'makin jauh',
@@ -377,15 +384,6 @@ export const INDONESIAN = {
   'On pace': 'Sesuai rencana',
   '{done} of {steps}': '{done} dari {steps}',
   '{steps}, and it rests': '{steps}, sedang istirahat',
-  'Check in': 'Cek kemajuan',
-  'Where are you now?': 'Kamu sekarang di mana?',
-  "Leave out what you don't know.": 'Lewati yang kamu tidak tahu.',
-  ', in {unit}': ', dalam {unit}',
-  'Last time {amount}': 'Terakhir {amount}',
-  'The same': 'Sama saja',
-  'Further': 'Makin jauh',
-  'Save check-in': 'Simpan',
-  'Fill in a number for {goal}.': 'Isi angka untuk {goal}.',
   'Fill in at least one goal.': 'Isi setidaknya satu tujuan.',
 
   // Settings

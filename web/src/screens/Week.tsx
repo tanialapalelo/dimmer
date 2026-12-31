@@ -1,39 +1,94 @@
-import type { Goal } from '../lib/api'
+import { useState } from 'react'
+import { api, messageOf, type Goal, type Level } from '../lib/api'
 import { dateOf } from '../lib/month'
-import { pictureOf } from '../lib/photos'
+import { daysAfter } from '../lib/spread'
+import { tinted } from '../lib/tinted'
+import { countWeek, markOf, weekDays } from '../lib/week'
 import { locale, t } from '../lib/words'
+import { AddAmount } from './AddAmount'
 import { Check } from './Icons'
-import { Photo } from './Photo'
 
-/** The seven days, as Dimmer planned them. */
-export function Week({ goals, today, pictures }: { goals: Goal[]; today: Date; pictures: Map<string, string[]> }) {
-  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7))
-  const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i))
-    // Days that passed without a step need no room.
-    .filter((day) => dateOf(day) >= dateOf(today) || goals.some((g) => g.week.some((d) => d.date === dateOf(day))))
+interface Props {
+  goals: Goal[]
+  now: Date
+  level: Level // of today
+  colors: Map<string, string>
+  disabled: boolean
+  reload: () => Promise<void>
+}
+
+/** A row for each goal and a column for each day. Today and yesterday can be ticked here. */
+export function Week({ goals: all, now, level, colors, disabled, reload }: Props) {
+  const [saving, setSaving] = useState<string>() // the goal and day that is being saved
+  const [adding, setAdding] = useState<{ id: string; date: string }>() // a number is typed, not ticked
+  const [error, setError] = useState('')
+  const today = dateOf(now)
+  const yesterday = daysAfter(now, -1)
+  const days = weekDays(now)
+  const goals = all.filter((g) => (!g.reached && g.perWeek > 0) || days.some((d) => markOf(g, d, now) !== 'none'))
+  if (goals.length === 0) return null
+  const { done, all: steps } = countWeek(goals, now)
+  const forgot = goals.some((g) => g.yesterday && !g.yesterday.done)
+
+  async function run(key: string, work: () => Promise<void>) {
+    if (saving || disabled) return
+    setSaving(key)
+    setError('')
+    try {
+      await work()
+      await reload()
+    } catch (e) {
+      setError(messageOf(e))
+    } finally {
+      setSaving(undefined)
+    }
+  }
+  const tick = (g: Goal, date: string, on: boolean) => run(g.id + date, () => {
+    const day = date === yesterday ? date : undefined
+    return on ? api.markDone(g.id, day ? 'medium' : level, g.next?.id, day) : api.undoDone(g.id, day)
+  })
+  const nameOf = (date: string, long = true) => new Date(`${date}T00:00:00`).toLocaleDateString(locale(), long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short' })
+
   return (
     <section className="week" aria-label={t('This week')}>
       <h2>{t('This week')}</h2>
-      <ol>
-        {days.map((day) => {
-          const date = dateOf(day)
-          const steps = goals.flatMap((goal) => goal.week.filter((d) => d.date === date).map((d) => ({ goal, done: d.done || (goal.doneToday && date === dateOf(today)) })))
-          return (
-            <li key={date} aria-current={date === dateOf(today) ? 'date' : undefined}>
-              <h3>{day.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' })}</h3>
-              {steps.length === 0 && <p className="soft">{t('free')}</p>}
-              {steps.map(({ goal, done }) => (
-                <div key={goal.id} data-done={done}>
-                  <Photo src={pictureOf(goal, pictures)} width="(min-width: 1000px) 200px, 40vw" loading="lazy" />
-                  <p>{goal.title}{done && <span className="sr-only">, {t('done')}</span>}</p>
-                  {done && <Check />}
-                </div>
-              ))}
+      <p>{steps > 0 ? t('{done} of {all} done this week', { done, all: steps }) : t('Nothing is planned this week.')}</p>
+      {forgot && <p className="soft">{t('Did it yesterday, but forgot to tick? Tap it here.')}</p>}
+      <div className="grid" data-days={days.length}>
+        <div className="heads" aria-hidden="true">{days.map((d) => <span key={d} data-today={d === today}>{nameOf(d, false)}<b>{Number(d.slice(8))}</b></span>)}</div>
+        <ul>
+          {goals.map((g) => (
+            <li key={g.id} style={tinted(colors.get(g.id))}>
+              <b>{g.title}</b>
+              <div className="cells">
+                {days.map((date) => {
+                  const mark = markOf(g, date, now)
+                  const on = saving === g.id + date && g.kind !== 'number' ? mark !== 'done' : mark === 'done'
+                  const name = `${g.title}, ${nameOf(date)}`
+                  const looks = { 'data-mark': on ? 'done' : mark === 'done' ? 'planned' : mark, 'data-today': date === today }
+                  const inside = on ? <Check /> : null
+                  const open = !g.reached && (date === today || (date === yesterday && (g.yesterday !== null || g.started <= yesterday)))
+                  if (!open) return <span key={date} {...looks}><span className="sr-only">{`${nameOf(date)}: ${mark === 'done' ? t('done') : mark === 'planned' ? t('planned') : t('free')}`}</span>{inside}</span>
+                  if (g.kind === 'number') {
+                    const shown = adding?.id === g.id && adding.date === date
+                    return <button key={date} type="button" {...looks} aria-label={`${name}: ${on ? t('done') : t('Add an amount')}`} aria-expanded={shown} disabled={disabled} onClick={() => setAdding(shown ? undefined : { id: g.id, date })}>{inside ?? <i aria-hidden="true">+</i>}</button>
+                  }
+                  return <button key={date} type="button" role="checkbox" {...looks} aria-label={name} aria-checked={on} aria-disabled={saving !== undefined} disabled={disabled} onClick={() => void tick(g, date, mark !== 'done')}>{inside}</button>
+                })}
+              </div>
+              {adding?.id === g.id && (
+                <ul className="todos">
+                  <AddAmount key={adding.date} goal={g} level={adding.date === today ? level : 'medium'} day={adding.date === yesterday ? yesterday : undefined} disabled={disabled} color={colors.get(g.id)} onAdded={async () => { await reload(); setAdding(undefined) }}>
+                    {markOf(g, adding.date, now) === 'done' && <button type="button" className="act" disabled={disabled || saving !== undefined} onClick={() => void tick(g, adding.date, false).then(() => setAdding(undefined))}>{t('Take it back')}</button>}
+                    <button type="button" className="act" onClick={() => setAdding(undefined)}>{t('Cancel')}</button>
+                  </AddAmount>
+                </ul>
+              )}
             </li>
-          )
-        })}
-      </ol>
-      <p className="soft">{t('Dimmer picks the days. A step you skip moves to a freer day, and a full week is never carried over.')}</p>
+          ))}
+        </ul>
+      </div>
+      {error && <p role="alert">{error}</p>}
     </section>
   )
 }
