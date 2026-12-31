@@ -8,6 +8,7 @@ import { Banner } from './Banner'
 import { CalendarLink } from './CalendarLink'
 import { InstallSettings } from './InstallApp'
 import { Language } from './Language'
+import { Panel } from './Panel'
 import { Reminders } from './Reminders'
 import { RestoreLink } from './RestoreLink'
 
@@ -114,8 +115,7 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
         <p role="status">{status}</p>
         {error && <p role="alert">{error}</p>}
       </div>
-      <section className="stack panel">
-        <h2>{t('Reminders')}</h2>
+      <Panel look="reminders" title={t('Reminders')}>
         <Reminders key={turns} pushKey={pushKey}>
           <p>{t('Reminders are on for this phone.')}</p>
           <button className="secondary" onClick={test}>{t('Send a test notification')}</button>
@@ -126,29 +126,25 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
           {TIMES.map(([value, name]) => <button key={value} className="word" aria-pressed={time === value} onClick={() => pickTime(value)}>{t(name)}, {value}</button>)}
         </div>
         <label className="field">{t('Another time')}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveTime() }} onBlur={saveTime} /></label>
-      </section>
-      <section className="stack panel">
-        <h2>{t('Language')}</h2>
+      </Panel>
+      <Panel look="language" title={t('Language')}>
         <Language onPick={(code) => run(async () => { await api.setLanguage(code); await reload(); return '' })} />
-      </section>
+      </Panel>
       <CalendarLink on={me.calendar || calendar !== ''} link={calendar} onMake={makeCalendar} onEnd={endCalendar} />
       <InstallSettings />
-      <section className="stack panel">
-        <h2>{t('Move to another phone')}</h2>
+      <Panel look="link" title={t('Move to another phone')}>
         <p>{t('A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one, but phones that already opened it stay signed in.')}</p>
         {link && <RestoreLink key={link} token={link} />}
         <button className="secondary" onClick={makeLink}>{link ? t('Make a new link') : t('Make a restore link')}</button>
         <p>{t('Lost a phone, or shared a link by mistake? This also turns off your calendar link. A phone without a connection keeps showing the last board until it goes online.')}</p>
         <button className="secondary" onClick={signOutOthers}>{t('Sign out other phones')}</button>
-      </section>
-      <section className="stack panel">
-        <h2>{t('Your data')}</h2>
+      </Panel>
+      <Panel look="data" title={t('Your data')}>
         <p>{t('Download your goals, steps, notes, check-ins and photos as one file.')}</p>
         <button className="secondary" onClick={download}>{t('Download everything')}</button>
         <a href="/privacy">{t('What Dimmer saves')}</a>
-      </section>
-      <section className="stack panel">
-        <h2>{t('Leave')}</h2>
+      </Panel>
+      <Panel look="leave" title={t('Leave')}>
         {asking !== 'out' && <button className="secondary" onClick={() => setAsking('out')}>{t('Sign out on this phone')}</button>}
         {asking === 'out' && (
           <div className="notice stack">
@@ -157,15 +153,15 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
             <button className="secondary" onClick={() => setAsking(undefined)}>{t('Cancel')}</button>
           </div>
         )}
-        {asking !== 'delete' && <button className="plain" onClick={() => setAsking('delete')}>{t('Delete my account')}</button>}
+        {asking !== 'delete' && <button className="plain danger" onClick={() => setAsking('delete')}>{t('Delete my account')}</button>}
         {asking === 'delete' && (
           <div className="notice stack">
             <p>{t('This deletes your goals, photos and steps for good, on every phone. Nobody can bring them back.')}</p>
-            <button className="primary" onClick={() => void leave(api.deleteAccount)}>{t('Yes, delete everything')}</button>
+            <button className="primary danger" onClick={() => void leave(api.deleteAccount)}>{t('Yes, delete everything')}</button>
             <button className="secondary" onClick={() => setAsking(undefined)}>{t('Cancel')}</button>
           </div>
         )}
-      </section>
+      </Panel>
     </div>
     </>
   )

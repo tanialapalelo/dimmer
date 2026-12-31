@@ -184,7 +184,7 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
           </form>
         ) : pin && asking === 'photo' ? (
           <div className="row">
-            <button className="primary" disabled={busy} onClick={() => void remove(pin)}>{t('Delete this photo for good')}</button>
+            <button className="primary danger" disabled={busy} onClick={() => void remove(pin)}>{t('Delete this photo for good')}</button>
             <button className="secondary" onClick={() => setAsking(undefined)}>{t('Cancel')}</button>
           </div>
         ) : pin ? (
@@ -193,8 +193,8 @@ export function Arrange({ goals, me, board, mixed, writing: startWriting, onChan
             <button className="secondary" disabled={pin.height <= LEAST_HEIGHT} onClick={() => size(-HEIGHT_STEP)}>{t('Shorter')}</button>
             <button className="secondary" disabled={pin.height >= MOST_HEIGHT} onClick={() => size(HEIGHT_STEP)}>{t('Taller')}</button>
             <button className="secondary" onClick={() => takeOff(pin)}>{t('Take off')}</button>
-            {pin.kind === 'words' && <button className="secondary" disabled={busy} onClick={() => void remove(pin)}>{t('Delete')}</button>}
-            {pin.id.startsWith('own-') && <button className="secondary" onClick={() => setAsking('photo')}>{t('Delete')}</button>}
+            {pin.kind === 'words' && <button className="secondary danger" disabled={busy} onClick={() => void remove(pin)}>{t('Delete')}</button>}
+            {pin.id.startsWith('own-') && <button className="secondary danger" onClick={() => setAsking('photo')}>{t('Delete')}</button>}
           </div>
         ) : (
           <div className="row">

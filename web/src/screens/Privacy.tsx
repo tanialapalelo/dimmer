@@ -1,6 +1,8 @@
 import { t, type Text } from '../lib/words'
 import { Banner } from './Banner'
+import { Panel } from './Panel'
 
+const LOOKS = ['data', 'link', 'away', 'leave'] as const
 const PARTS: [Text, Text[]][] = [
   ['What Dimmer saves', [
     'Your goals, steps, notes, to-dos, check-ins, breaks, sentences and photos, and your time zone, language and reminder time. No name, email or phone number.',
@@ -37,8 +39,8 @@ export function Privacy() {
     <main className="page">
       <Banner of="settings"><h1>{t('Privacy')}</h1></Banner>
       <div className="settings">
-        {PARTS.map(([title, texts]) => <section key={title} className="stack panel"><h2>{t(title)}</h2>{texts.map((text) => <p key={text}>{t(text)}</p>)}</section>)}
-        {link && <section className="stack panel"><h2>{t('Questions')}</h2><p><a href={link}>{t('Write to the person who runs this Dimmer')}</a></p></section>}
+        {PARTS.map(([title, texts], i) => <Panel key={title} look={LOOKS[i]!} title={t(title)}>{texts.map((text) => <p key={text}>{t(text)}</p>)}</Panel>)}
+        {link && <Panel look="reminders" title={t('Questions')}><p><a href={link}>{t('Write to the person who runs this Dimmer')}</a></p></Panel>}
         <a className="secondary" href="/">{t('Back to Dimmer')}</a>
       </div>
     </main>
