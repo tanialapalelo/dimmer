@@ -32,7 +32,8 @@ type Review struct {
 type GoalReview struct {
 	GoalID string `json:"goalId"`
 	// Verdict is "reached", "closer", "going" (steps, but nothing to measure them by),
-	// "still", "further" or, without anything to go by, "unknown".
+	// "still", "onplan" (no step had its date yet), "further" or, without
+	// anything to go by, "unknown".
 	Verdict string `json:"verdict"`
 	// Before and After are 0 to 1 of the way, nil for a goal that can't be measured.
 	Before *float64 `json:"before"`
@@ -224,6 +225,9 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 			var finished int
 			gr.Planned, finished = dated(g.ID, pieces, from, end, until)
 			gr.Done = max(gr.Done, finished) // more than one on a day
+			if gr.Verdict == "still" && gr.Planned == 0 && onPlan(g.ID, pieces, until) {
+				gr.Verdict = "onplan"
+			}
 		case perWeek > 0 && days > 0:
 			gr.Planned = max(1, int(math.Round(float64(perWeek*days)/7)))
 		}
@@ -280,6 +284,22 @@ func dated(goalID string, pieces []pieceDone, from, end, until time.Time) (plann
 		}
 	}
 	return planned, finished
+}
+
+// onPlan reports whether a goal waits for a step that has its date after until,
+// with none left behind.
+func onPlan(goalID string, pieces []pieceDone, until time.Time) bool {
+	waits := false
+	for _, p := range pieces {
+		if p.GoalID != goalID || p.On != nil || p.Due == nil {
+			continue
+		}
+		if !p.Due.After(until) {
+			return false
+		}
+		waits = true
+	}
+	return waits
 }
 
 // measure tells how far a goal came between the day before from and until.

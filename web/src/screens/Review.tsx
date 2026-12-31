@@ -15,7 +15,7 @@ import { Back, Forward } from './Icons'
 import { t } from '../lib/words'
 
 const PERIODS = [['week', 'Week'], ['month', 'Month'], ['quarter', 'Quarter'], ['year', 'Year']] as const
-const VERDICTS = { reached: 'Reached', closer: 'Closer', going: 'Kept going', still: 'Standing still', further: 'Further away', unknown: 'Just begun' } as const
+const VERDICTS = { reached: 'Reached', closer: 'Closer', going: 'Kept going', still: 'Standing still', onplan: 'On plan', further: 'Further away', unknown: 'Just begun' } as const
 
 function nextTo(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number)
@@ -50,7 +50,7 @@ export function Review({ goals, onSwitch, onEdit }: { goals: Goal[]; onSwitch: (
   const data = loaded?.key === key ? loaded.data : undefined
   const nameOf = (id: string) => goals.find((g) => g.id === id)?.title ?? ''
   const count = (verdict: GoalReview['verdict']) => data?.goals.filter((g) => g.verdict === verdict).length ?? 0
-  const summary = ([[count('reached'), 'reached'], [count('closer'), 'closer'], [count('going'), 'kept going'], [count('still'), 'standing still'], [count('further'), 'further away']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${t(word)}`).join(', ')
+  const summary = ([[count('reached'), 'reached'], [count('closer'), 'closer'], [count('going'), 'kept going'], [count('onplan'), 'on plan'], [count('still'), 'standing still'], [count('further'), 'further away']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${t(word)}`).join(', ')
   const pictures = picturesOf(goals)
   const colors = colorsOf(goals)
 
@@ -114,10 +114,11 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
   if (r.pace === 'behind' && r.expected !== null) {
     const even = goal.target !== null && goal.start !== null ? amount(goal.start + (goal.target - goal.start) * r.expected, goal.unit) : `${Math.round(r.expected * 100)}%`
     facts.push(t('Behind: an even pace would be at {even}', { even }))
-  } else if (r.pace) {
+  } else if (r.pace && r.verdict !== 'onplan') { // that says it already
     facts.push(r.pace === 'ahead' ? t('Ahead of an even pace') : t('On pace'))
   }
-  facts.push(r.planned ? t('{done} of {steps}', { done: r.done, steps: stepCount(r.planned) }) : t('{steps}, and it rests', { steps: stepCount(r.done) }))
+  if (goal.kind === 'project' && !r.planned && !r.done) facts.push(t('No new step planned'))
+  else facts.push(r.planned ? t('{done} of {steps}', { done: r.done, steps: stepCount(r.planned) }) : t('{steps}, and it rests', { steps: stepCount(r.done) }))
   return (
     <li data-verdict={r.verdict} style={tinted(color)}>
       <Photo src={picture} width="34vw" />

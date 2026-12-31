@@ -256,6 +256,7 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 	}
 	for i, days := range choices(weeks) {
 		list[i].Usual, list[i].days = days, len(days)
+		list[i].Days = append([]int{}, list[i].Days...) // [] instead of null
 	}
 	for i, days := range plan(before, yesterday, off) {
 		if slices.ContainsFunc(days, func(d Day) bool { return d.Date == yesterday.Format(time.DateOnly) }) {
