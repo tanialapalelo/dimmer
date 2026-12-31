@@ -25,11 +25,12 @@ interface Props {
   onAt: (at: Making) => void
   onBack: () => void
   onStart: () => void // saving starts
+  onFailed: (some: boolean) => void // it stopped halfway: whether some goals were saved
   onOwn: (title: string) => void
   onSaved: () => Promise<void>
 }
 
-export function Templates({ goals, breakUntil, at, onAt, onBack, onStart, onOwn, onSaved }: Props) {
+export function Templates({ goals, breakUntil, at, onAt, onBack, onStart, onFailed, onOwn, onSaved }: Props) {
   const [picked, setPicked] = useState<Choice[]>([])
   const [answers, setAnswers] = useState<Record<string, Answers>>({})
   const [plan, setPlan] = useState<{ from: string; drafts: Draft[] }>({ from: '', drafts: [] })
@@ -85,6 +86,7 @@ export function Templates({ goals, breakUntil, at, onAt, onBack, onStart, onOwn,
     } catch (e) {
       setError({ text: messageOf(e) })
       setBusy(false)
+      onFailed(made.current.size > 0)
     }
   }
 

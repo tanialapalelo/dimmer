@@ -4,12 +4,12 @@ import { t, type Text } from '../lib/words'
 import { Banner } from './Banner'
 import { Photo } from './Photo'
 
-/** Five points of one sentence. People have a right to know each of them, so none can go. */
+/** Five short points. People have a right to know each of them, so none can go. */
 const POINTS: [Text, Text, string, string][] = [
-  ['What is saved', 'Your goals, notes, photos and settings, a cookie that keeps you signed in, and for a short time your IP address in a technical log.', '#94405b', 'peony'],
-  ['Who can see it', 'Nobody else, unless you share a link, but the person who runs this server could technically read it.', '#1f4a3c', 'arch'],
-  ['What passes through others', 'Reminders, a calendar link and plans from AI go through other companies, and on some servers all traffic and backups do too.', '#2c4a78', 'wing'],
-  ['Take it along, or delete it', 'In Settings you can download or delete everything, and backups are gone after 30 days at most.', '#5b2a5e', 'page'],
+  ['What is saved', 'Your goals, notes, photos and settings, with a copy on this device, a cookie that keeps you signed in, and for a short time your IP address in a technical log.', '#94405b', 'peony'],
+  ['Who can see it', 'Only you, and anyone who has your restore link: they can open, change and delete your board. The person who runs this server could technically read it.', '#1f4a3c', 'arch'],
+  ['What passes through others', 'Reminders and a calendar link go through other companies, and on some servers all traffic and backups do too. A plan from AI goes to Anthropic, only when you ask for one.', '#2c4a78', 'wing'],
+  ['Take it along, or delete it', 'In Settings you can download or delete everything, and backups are gone after 30 days at most. If you lose both this device and your restore link, nobody can open or delete your board, and it stays saved.', '#5b2a5e', 'page'],
   ['Where to ask', 'Ask the person who runs this Dimmer.', '#0f5c6c', 'sun'],
 ]
 

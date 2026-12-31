@@ -906,6 +906,32 @@ describe('today', () => {
     expect(await screen.findByLabelText('Amount in IDR: Save')).toBeVisible()
   })
 
+  it('shows a saved amount, also when the goals cannot be loaded after it', async () => {
+    let away = false
+    const list = [goal('a', 'Save', { kind: 'number', start: 0, target: 1000, value: 0, unit: 'IDR' })]
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': () => (away ? { status: 503, body: { message: 'Away' } } : { body: list }), 'POST /api/goals/a/amounts': () => { away = true; return {} } })
+    render(<App />)
+    await user.type(await screen.findByLabelText('Amount in IDR: Save'), '50{Enter}')
+    expect(await screen.findByText('Added 50 IDR')).toBeVisible()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(calls.filter((c) => c.route === 'POST /api/goals/a/amounts')).toHaveLength(1)
+  })
+
+  it('lets someone leave when a plan could not be saved', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A')] }, 'POST /api/goals': { status: 422, body: { message: 'You have 20 goals. Remove one first.' } } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Add a goal' }))
+    await choose('Emergency fund')
+    await begin()
+    expect(await screen.findByRole('alert')).toHaveTextContent('You have 20 goals')
+    await user.click(screen.getByRole('button', { name: 'Back' })) // to the question
+    await user.click(await screen.findByRole('button', { name: 'Back' })) // to the ideas
+    await screen.findByRole('searchbox')
+    await user.click(await screen.findByRole('button', { name: 'Back' }))
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeVisible()
+  })
+
   it('ticks a step for yesterday, and takes it back', async () => {
     const now = new Date()
     const yesterday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
@@ -1635,12 +1661,12 @@ describe('settings', () => {
 })
 
 describe('privacy page', () => {
-  it('opens without an account and has five points of one sentence', () => {
+  it('opens without an account and has five short points', () => {
     window.history.replaceState(null, '', '/privacy')
     render(<App />)
     const points = screen.getAllByRole('listitem')
     expect(points.map((point) => within(point).getByRole('heading').textContent)).toEqual(['What is saved', 'Who can see it', 'What passes through others', 'Take it along, or delete it', 'Where to ask'])
-    for (const point of points) expect(point.querySelector('p')!.textContent!.match(/\./g)).toHaveLength(1)
+    for (const point of points) expect(point.querySelector('p')!.textContent!.match(/\./g)!.length).toBeLessThanOrEqual(2)
   })
 
   it('links to whoever runs the server', () => {

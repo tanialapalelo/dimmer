@@ -12,7 +12,7 @@ interface Props {
   disabled: boolean
   picture?: string
   color?: string
-  onAdded: () => Promise<void>
+  onAdded: (value: number) => void // after it was saved
   children?: ReactNode
 }
 
@@ -38,7 +38,7 @@ export function AddAmount({ goal, level, day, disabled, picture, color, onAdded,
       await api.addAmount(goal.id, key.current, value, day)
       key.current = crypto.randomUUID()
       setText('')
-      await onAdded()
+      onAdded(value)
     } catch (e) {
       setError(messageOf(e))
     } finally {

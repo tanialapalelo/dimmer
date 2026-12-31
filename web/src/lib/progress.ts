@@ -95,3 +95,11 @@ export const wayOf = (goal: Goal) =>
     : progressOf(goal) === undefined ? t('{steps} so far', { steps: stepCount(goal.steps) })
     : goal.target !== null ? t('{now} of {target}', { now: amount(goal.value ?? goal.start ?? 0, goal.unit), target: amount(goal.target, goal.unit) })
     : t('{done} of {steps} done', { done: stepsIn(goal).filter((p) => p.done).length, steps: stepCount(stepsIn(goal).length) })
+
+/** The goal after an amount was added to it, for yesterday or today, as the server will answer. */
+export function withAmount(goal: Goal, value: number, yesterday?: string): Goal {
+  const towards = (goal.target ?? 0) < (goal.start ?? 0) ? -value : value // a debt gets smaller
+  const next: Goal = { ...goal, value: (goal.value ?? goal.start ?? 0) + towards, lastAmount: value }
+  if (yesterday) return { ...next, yesterday: { step: goal.yesterday?.step ?? '', done: true } }
+  return { ...next, doneToday: true, doneLevel: goal.doneLevel || 'medium', added: goal.added + value, steps: goal.steps + (goal.doneToday ? 0 : 1) }
+}

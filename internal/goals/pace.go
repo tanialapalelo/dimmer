@@ -25,7 +25,8 @@ func (s *Service) AsksPace(ctx context.Context, userID string) (bool, error) {
 // renamed is the name of a goal with another number of days in it, so
 // "Exercise 3 times a week" stays true. Other names stay as they are.
 func renamed(days string) string {
-	return `replace(regexp_replace(replace(title, 'once a week', '1 times a week'), '\m' || per_week || '( times a week|x seminggu)', (` + days + `) || '\1'), ' 1 times a week', ' once a week')`
+	return `regexp_replace(regexp_replace(CASE WHEN per_week = 1 THEN replace(title, 'once a week', '1 times a week') ELSE title END,
+		'\m' || per_week || '( times a week|x seminggu)', (` + days + `) || '\1'), '\m1 times a week', 'once a week')`
 }
 
 // SetPace saves the answer and changes the plan by it: "less" takes one day a
