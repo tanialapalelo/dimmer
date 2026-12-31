@@ -3,6 +3,7 @@ import { api, messageOf } from '../lib/api'
 import { dateOf } from '../lib/month'
 import { shortDate } from '../lib/progress'
 import { t } from '../lib/words'
+import { DateInput } from './DatePick'
 
 const inDays = (days: number) => { const d = new Date(); return dateOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days)) }
 
@@ -43,10 +44,10 @@ export function TakeBreak({ disabled, onChange }: Props) {
   return (
     <form className="stack" aria-label={t('Take a break')} onSubmit={submit} noValidate>
       <p>{t('Holiday, sick, or just tired? No steps and no reminders until then, and your streak waits.')}</p>
-      <label className="field">{t('Last day of your break')}<input type="date" min={inDays(0)} max={inDays(91)} value={until} onChange={(e) => setUntil(e.target.value)} /></label>
+      <div className="own-date"><span>{t('Last day of your break')}</span><DateInput label={t('Last day of your break')} value={until} min={inDays(0)} max={inDays(91)} onPick={setUntil} /></div>
       {error && <p role="alert">{error}</p>}
       <div className="row">
-        <button className="primary" disabled={busy || disabled || !until}>{t('Start my break')}</button>
+        <button className="primary" disabled={busy || disabled}>{t('Start my break')}</button>
         <button type="button" className="secondary" onClick={() => setAsking(false)}>{t('Cancel')}</button>
       </div>
     </form>

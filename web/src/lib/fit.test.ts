@@ -1,5 +1,6 @@
 import { CHOICES, GROUPS, mix, search, titleOf, wordsOf } from './catalog'
-import { another, anotherStep, draftOf, inputFrom, lighten, missing, monthsUntil, optionsOf, type Ask } from './fit'
+import { setCurrency } from './currency'
+import { another, anotherStep, draftOf, inOther, inputFrom, otherMoney, lighten, missing, monthsUntil, optionsOf, type Ask } from './fit'
 import { ideaFor } from './ideas'
 import { readNumber } from './progress'
 import { goal } from '../test/server'
@@ -7,7 +8,7 @@ import { setLanguage } from './words'
 
 const now = new Date(2027, 0, 4)
 const choice = (id: string) => CHOICES.find((c) => c.id === id)!
-beforeEach(() => setLanguage('en'))
+beforeEach(() => { setLanguage('en'); setCurrency('IDR') })
 
 it('has about seventy goals in ten groups, each of them complete in two languages', () => {
   expect(GROUPS).toHaveLength(10)
@@ -116,4 +117,18 @@ it('saves what the server needs for each kind', () => {
   expect(input('exercise')).toMatchObject({ kind: 'habit', deadline: null, target: null, unit: '', stepMedium: 'Work out for 20 minutes' })
   expect(input('debt', { owe: '1000000' })).toMatchObject({ kind: 'number', start: 0, target: 1e6, unit: 'IDR', stepLow: '' })
   expect(input('passport')).toMatchObject({ kind: 'project', target: null, deadline: '2027-12-31' })
+})
+
+it('plans in the money of the person', () => {
+  const dollars = otherMoney({ monthly: '500000', when: '6' }, 'USD')
+  expect(dollars).toEqual({ monthly: '100', when: '6', currency: 'USD' })
+  const plan = draftOf(choice('emergency'), dollars, [], now)
+  expect(plan).toMatchObject({ target: '600', unit: 'USD' })
+  expect(draftOf(choice('emergency'), { currency: 'EUR' }, [], now)).toMatchObject({ target: '1,200', unit: 'EUR' })
+  expect(draftOf(choice('books'), { currency: 'EUR' }, [], now).unit).toBe('books')
+  expect(optionsOf('owe', choice('debt'), 'USD').map((o) => o.label)).toEqual(['500 USD', '1,000 USD', '2,500 USD', '5,000 USD'])
+  // In the plan the amount moves along, unless someone typed it.
+  expect(inOther(plan, 'IDR')).toMatchObject({ target: '3,000,000', unit: 'IDR' })
+  expect(inOther({ ...plan, target: '777', ownTarget: true }, 'IDR')).toMatchObject({ target: '777', unit: 'IDR' })
+  expect(another(plan, 'target').target).toBe('1,200')
 })

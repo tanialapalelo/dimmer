@@ -209,7 +209,7 @@ const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
     project('dream-trip', 'travel', 'wing',
       { title: 'Take a dream trip', line: 'I see more of the world.', steps: ['Pick the place', 'Pick the dates', 'Write a budget', 'Check my passport and visa', 'Book the tickets', 'Book a place to stay', 'Make a list of what I want to see', 'Pack'] },
       { title: 'Liburan impian', line: 'Aku melihat lebih banyak dunia.', steps: ['Pilih tempatnya', 'Pilih tanggalnya', 'Tulis anggaran', 'Cek paspor dan visa', 'Pesan tiket', 'Pesan penginapan', 'Tulis yang ingin kulihat', 'Berkemas'] }),
-    saving('trip-fund', 'travel', 'cove', { title: 'Save for a trip', line: 'Every bit brings me closer.' }, { title: 'Nabung liburan', line: 'Setiap rupiah membawaku lebih dekat.' }),
+    saving('trip-fund', 'travel', 'cove', { title: 'Save for a trip', line: 'Every bit brings me closer.' }, { title: 'Nabung liburan', line: 'Setiap tabungan membawaku lebih dekat.' }),
     count('new-places', 'travel', 'view', 1, [3, 5, 10],
       { title: 'Visit {n} new places', line: 'There is always somewhere new.', unit: 'places' },
       { title: 'Kunjungi {n} tempat baru', line: 'Selalu ada tempat baru.', unit: 'tempat' }, { amount: 3, asks: ['count'] }),
