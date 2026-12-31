@@ -145,6 +145,7 @@ All settings come from the environment.
 | `SITE_URL` | Public address, starting with `https://`, or `http://localhost:…` on your own computer |
 | `MAX_PEOPLE` | Default `500`. At `0` nobody new gets in |
 | `CONTACT` | Optional. A public `https://` or `mailto:` link for questions, shown under Privacy |
+| `UMAMI_WEBSITE_ID` | Optional. Counts visits in your own Umami, see [deploy/README.md](deploy/README.md#counting-visits) |
 | `ANTHROPIC_API_KEY` | Optional. Turns on AI plans |
 | `TRUST_PROXY` | `true` only when a reverse proxy is the only way in |
 | `PORT` | Default `8080` |

@@ -1,3 +1,4 @@
+import { count } from './count'
 import { fromServer, t, type Language } from './words'
 
 export type Level = 'low' | 'medium' | 'full'
@@ -190,37 +191,40 @@ async function call<T = void>(method: string, path: string, body?: unknown): Pro
   return data as T
 }
 
+/** Counts something once the server has saved it. */
+const counted = (tell: () => void) => <T>(saved: T): T => { tell(); return saved }
+
 export const api = {
   me: () => call<Me>('GET', '/api/me'),
-  join: (timezone: string, language: string) => call<{ restore: string }>('POST', '/api/join', { timezone, language }),
-  restore: (restore: string) => call('POST', '/api/restore', { restore }),
+  join: (timezone: string, language: string) => call<{ restore: string }>('POST', '/api/join', { timezone, language }).then(counted(() => count('board-started'))),
+  restore: (restore: string) => call('POST', '/api/restore', { restore }).then(counted(() => count('board-restored'))),
   newRestoreLink: () => call<{ restore: string }>('POST', '/api/restore-link'),
   signOutOthers: () => call<{ restore: string }>('POST', '/api/sign-out-others'),
   setTimezone: (timezone: string) => call('PUT', '/api/timezone', { timezone }),
   goals: () => call<Goal[]>('GET', '/api/goals'),
-  createGoal: (input: GoalInput & { key: string }) => call<Goal>('POST', '/api/goals', input),
+  createGoal: (input: GoalInput & { key: string }) => call<Goal>('POST', '/api/goals', input).then(counted(() => count('goal-added', { kind: input.kind }))),
   updateGoal: (id: string, input: GoalInput) => call<Goal>('PUT', `/api/goals/${id}`, input),
   deleteGoal: (id: string) => call('DELETE', `/api/goals/${id}`),
   reorder: (ids: string[]) => call('PUT', '/api/goals/order', { ids }),
   setPhoto: (id: string, photo: Blob) => call('PUT', `/api/goals/${id}/photo`, photo),
   /** day is only given for yesterday. */
-  markDone: (id: string, level: Level, pieceId?: string, day?: string) => call('POST', `/api/goals/${id}/done`, { level, pieceId, day }),
+  markDone: (id: string, level: Level, pieceId?: string, day?: string) => call('POST', `/api/goals/${id}/done`, { level, pieceId, day }).then(counted(() => count('step-done', { energy: level }))),
   /** day is the day it is about, today or yesterday. An empty note takes it away. */
   setNote: (id: string, day: string, note: string) => call('PUT', `/api/goals/${id}/note`, { day, note }),
-  newCalendarLink: () => call<{ calendar: string }>('POST', '/api/calendar-link'),
+  newCalendarLink: () => call<{ calendar: string }>('POST', '/api/calendar-link').then(counted(() => count('calendar-link-made'))),
   endCalendarLink: () => call('DELETE', '/api/calendar-link'),
-  notToday: (id: string) => call('POST', `/api/goals/${id}/not-today`),
+  notToday: (id: string) => call('POST', `/api/goals/${id}/not-today`).then(counted(() => count('step-put-off'))),
   setPieces: (id: string, pieces: PieceInput[]) => call('PUT', `/api/goals/${id}/pieces`, { pieces }),
   /** Puts today's step on another day. */
-  move: (id: string, to: string) => call('POST', `/api/goals/${id}/move`, { to }),
+  move: (id: string, to: string) => call('POST', `/api/goals/${id}/move`, { to }).then(counted(() => count('step-put-off'))),
   /** key is the same for every try to add this amount. day is only given for yesterday. */
-  addAmount: (id: string, key: string, amount: number, day?: string) => call('POST', `/api/goals/${id}/amounts`, { id: key, amount, day }),
+  addAmount: (id: string, key: string, amount: number, day?: string) => call('POST', `/api/goals/${id}/amounts`, { id: key, amount, day }).then(counted(() => count('amount-added'))),
   /** Without own, Dimmer chooses the date. */
   dateStep: (id: string, date: string | null, own: boolean) => call('PUT', `/api/pieces/${id}/date`, { date, own }),
   tickPiece: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/pieces/${id}/done`),
   plan: (goal: { title: string; deadline: string; perWeek: number }) => call<Plan>('POST', '/api/plan', goal),
   todos: () => call<Todo[]>('GET', '/api/todos'),
-  addTodo: (todo: Omit<Todo, 'done'>) => call('POST', '/api/todos', todo),
+  addTodo: (todo: Omit<Todo, 'done'>) => call('POST', '/api/todos', todo).then(counted(() => count('todo-added'))),
   tickTodo: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/todos/${id}/done`),
   deleteTodo: (id: string) => call('DELETE', `/api/todos/${id}`),
   checkIn: (items: CheckIn[], day?: string) => call('POST', '/api/checkins', { items, day }),
@@ -241,7 +245,7 @@ export const api = {
   unsubscribe: (endpoint: string) => call('DELETE', '/api/push-subscriptions', { endpoint }),
   setLanguage: (language: Language) => call('PUT', '/api/language', { language }),
   signOut: () => call('POST', '/api/sign-out'),
-  deleteAccount: () => call('DELETE', '/api/me'),
+  deleteAccount: () => call('DELETE', '/api/me').then(counted(() => count('board-deleted'))),
   testPush: () => call('POST', '/api/push-test'),
 }
 
