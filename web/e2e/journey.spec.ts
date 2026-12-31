@@ -135,6 +135,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByRole('list', { name: 'To do today' })).toBeVisible()
   const week = page.getByRole('region', { name: 'This week' })
+  await expect(week.getByRole('button', { name: /^Save money, / }).last()).toBeVisible() // the new goal has arrived
   const field = page.getByLabel('Amount in IDR: Save money')
   if (await field.isHidden()) await week.getByRole('button', { name: /^Save money, / }).last().click() // it may be planned for another day
   await field.fill('100')
