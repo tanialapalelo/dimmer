@@ -1,4 +1,5 @@
 import { stepFor, type Goal, type Level } from './api'
+import { tickOf } from './counts'
 import { dateOf } from './month'
 import { amount, shortDate, suggested } from './progress'
 import { daysAfter } from './spread'
@@ -42,7 +43,7 @@ export function nextLine(goal: Goal, now: Date, level: Level): string {
   const day = nextDay(goal, now)
   const today = day === dateOf(now)
   const of = today ? level : 'medium'
-  const sum = goal.kind === 'number' ? suggested(goal, of, now) : undefined
+  const sum = goal.kind === 'number' && !tickOf(goal) ? suggested(goal, of, now) : undefined
   const step = sum ? t('Add {amount}', { amount: amount(sum, goal.unit) }) : stepFor(goal, of)
   if (!day) return t('Next: {step}', { step })
   if (today) return t('Today: {step}', { step })

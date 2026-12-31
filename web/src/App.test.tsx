@@ -213,9 +213,9 @@ describe('first goals', () => {
     let list: unknown[] = []
     const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': () => ({ body: list }), 'POST /api/goals': (body) => { list = [goal('a', (body as { title: string }).title)]; return { status: 201, body: list[0] } } })
     render(<App />)
-    await user.click(await screen.findByRole('button', { name: 'Exercise 3 times a week' }))
+    await user.click(await screen.findByRole('button', { name: 'Exercise every week' }))
     await user.click(screen.getByRole('button', { name: 'Go on with 1 goal' }))
-    await user.click(await screen.findByRole('button', { name: 'Never' }))
+    await user.click(within(await screen.findByRole('group', { name: 'How many times a week?' })).getByRole('button', { name: '2' }))
     await user.click(screen.getByRole('button', { name: 'On weekdays' }))
     await user.click(screen.getByRole('button', { name: 'Show my plan' }))
     expect(await screen.findByRole('textbox', { name: 'Goal' })).toHaveValue('Exercise 2 times a week')
@@ -247,6 +247,19 @@ describe('first goals', () => {
     expect(screen.getByLabelText('What do you want?')).toHaveValue('Adopt a cat')
   })
 
+  it('ticks reading by the day, and counts a book when it is finished', async () => {
+    let value = 0
+    const books = () => goal('a', 'Read 12 books', { kind: 'number', unit: 'books', start: 0, target: 12, value, added: value, doneToday: value > 0, stepLow: 'Read 2 pages', stepMedium: 'Read 10 pages', stepFull: 'Read a chapter', week: [{ date: dateOf(new Date()), done: false }] })
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': () => ({ body: [books()] }), 'POST /api/goals/a/amounts': () => { value++; return {} } })
+    render(<App />)
+    expect(await screen.findByRole('checkbox', { name: 'Read 10 pages, Read 12 books' })).toBeVisible()
+    expect(screen.getByText('Read 12 books, 0 of 12 books')).toBeVisible()
+    expect(screen.queryByPlaceholderText(/How m/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'I finished a book: Read 12 books' }))
+    expect(await screen.findByText('Read 12 books, 1 of 12 books')).toBeVisible()
+    expect(calls.filter((c) => c.route.startsWith('POST')).map((c) => c.body)).toMatchObject([{ amount: 1 }])
+  })
+
   it('returns to the goals after writing one, not to the list of ideas', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Job')] }, 'POST /api/goals': { status: 201, body: goal('b', 'Swim') } })
     render(<App />)
@@ -263,7 +276,7 @@ describe('first goals', () => {
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Goals' }))
     await user.click(screen.getByRole('button', { name: 'Add a goal' }))
-    await choose('Read 12 books')
+    await choose('Read more books')
     await begin()
     expect(await screen.findByText('Read 12 books', { selector: 'b' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Add a goal' })).toBeVisible()

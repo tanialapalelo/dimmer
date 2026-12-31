@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { api, messageOf, type Goal, type Level } from '../lib/api'
+import { tickOf } from '../lib/counts'
 import { dateOf } from '../lib/month'
 import { daysAfter } from '../lib/spread'
 import { tinted } from '../lib/tinted'
@@ -17,6 +18,9 @@ interface Props {
   reload: () => Promise<void>
   onAmount: (id: string, value: number, day?: string) => void
 }
+
+/** Whether an amount is filled in, instead of a tick. */
+const fills = (g: Goal) => g.kind === 'number' && !tickOf(g)
 
 /** A row for each goal and a column for each day. Today and yesterday can be ticked here. */
 export function Week({ goals: all, now, level, colors, disabled, reload, onAmount }: Props) {
@@ -46,6 +50,7 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
   }
   const tick = (g: Goal, date: string, on: boolean) => run(g.id + date, () => {
     const day = date === yesterday ? date : undefined
+    if (on && tickOf(g) === 'day') return api.addAmount(g.id, crypto.randomUUID(), 1, day)
     return on ? api.markDone(g.id, day ? 'medium' : level, g.next?.id, day) : api.undoDone(g.id, day)
   })
   const nameOf = (date: string, long = true) => new Date(`${date}T00:00:00`).toLocaleDateString(locale(), long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short' })
@@ -65,13 +70,13 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
               <div className="cells">
                 {days.map((date) => {
                   const mark = markOf(g, date, now)
-                  const on = saving === g.id + date && g.kind !== 'number' ? mark !== 'done' : mark === 'done'
+                  const on = saving === g.id + date && !fills(g) ? mark !== 'done' : mark === 'done'
                   const name = `${g.title}, ${nameOf(date)}`
                   const looks = { 'data-mark': on ? 'done' : mark === 'done' ? 'planned' : mark, 'data-today': date === today }
                   const inside = on ? <Check /> : null
                   const open = !g.reached && (date === today || (date === yesterday && (g.yesterday !== null || g.started <= yesterday)))
                   if (!open) return <span key={date} {...looks}><span className="sr-only">{`${nameOf(date)}: ${mark === 'done' ? t('done') : mark === 'planned' ? t('planned') : t('free')}`}</span>{inside}</span>
-                  if (g.kind === 'number') {
+                  if (fills(g)) {
                     const shown = adding?.id === g.id && adding.date === date
                     return <button key={date} type="button" {...looks} aria-label={`${name}: ${on ? t('done') : t('Add an amount')}`} aria-expanded={shown} disabled={disabled} onClick={() => setAdding(shown ? undefined : { id: g.id, date })}>{inside ?? <i aria-hidden="true">+</i>}</button>
                   }
@@ -92,7 +97,7 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
       </div>
       <p className="soft key" aria-hidden="true">
         <span><i className="ring" />{t('planned')}</span><span><Check />{t('done')}</span>
-        {goals.some((g) => g.kind === 'number' && !g.reached) && <span><b>+</b>{t('Add an amount')}</span>}
+        {goals.some((g) => fills(g) && !g.reached) && <span><b>+</b>{t('Add an amount')}</span>}
       </p>
       {error && <p role="alert">{error}</p>}
     </section>

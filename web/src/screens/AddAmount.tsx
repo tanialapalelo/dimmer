@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, messageOf, type Goal, type Level } from '../lib/api'
+import { howMany } from '../lib/counts'
 import { amount, readNumber, suggested, wayOf } from '../lib/progress'
 import { tinted } from '../lib/tinted'
 import { t } from '../lib/words'
@@ -51,7 +52,7 @@ export function AddAmount({ goal, level, day, disabled, picture, color, onAdded,
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); void add(readNumber(text)) }} noValidate>
         <p><b>{goal.title}</b><small>{wayOf(goal)}</small></p>
         <div className="amount">
-          <input ref={field} className="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" maxLength={20} placeholder={t('How much?')} aria-label={label} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} />
+          <input ref={field} className="text" inputMode="decimal" enterKeyHint="done" autoComplete="off" maxLength={20} placeholder={howMany(goal.unit)} aria-label={label} value={text} disabled={disabled} onChange={(e) => setText(e.target.value)} />
           <button className="primary" disabled={busy || disabled}>{t('Add')}</button>
         </div>
       </form>

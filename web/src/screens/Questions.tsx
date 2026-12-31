@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { titleOf, type Choice } from '../lib/catalog'
+import { tileOf, wordsOf, type Choice } from '../lib/catalog'
+import { howMany } from '../lib/counts'
 import { setCurrency } from '../lib/currency'
 import { QUESTIONS, isMoney, moneyFor, optionsOf, otherMoney, takesDate, type Answers, type Ask } from '../lib/fit'
 import { ideaFor } from '../lib/ideas'
@@ -27,14 +28,14 @@ export function Questions({ choice, at, of, answers, onNext, onSkip, onBack }: P
   const any = choice.asks.some((ask) => given[ask])
   return (
     <div className="ask" style={tinted(ideaFor({ title: '', topic: choice.topic }).color)}>
-      <figure><Photo src={ready(choice.photo)} width="(min-width: 800px) 50vw, 100vw" /><figcaption><h1>{titleOf(choice)}</h1>{of > 1 && <p>{t('Goal {n} of {all}', { n: at + 1, all: of })}</p>}</figcaption></figure>
+      <figure><Photo src={ready(choice.photo)} width="(min-width: 800px) 50vw, 100vw" /><figcaption><h1>{tileOf(choice)}</h1>{of > 1 && <p>{t('Goal {n} of {all}', { n: at + 1, all: of })}</p>}</figcaption></figure>
       <div className="stack">
         {choice.asks.map((ask) => {
           const options = optionsOf(ask, choice, moneyFor(given))
           const own = given[ask] !== undefined && !options.some((o) => o.value === given[ask]) ? given[ask] : ''
           return (
             <fieldset key={ask} className="stack">
-              <legend>{t(QUESTIONS[ask])}</legend>
+              <legend>{ask === 'count' ? howMany(wordsOf(choice).unit ?? '') : t(QUESTIONS[ask])}</legend>
               <div className="answers">
                 {options.map((o) => <button key={o.value} type="button" className="word" aria-pressed={given[ask] === o.value} onClick={() => say(ask, o.value)}>{o.label}</button>)}
               </div>

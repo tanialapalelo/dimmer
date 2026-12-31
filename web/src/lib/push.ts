@@ -1,4 +1,5 @@
-import { api } from './api'
+import { ApiError, api } from './api'
+import { t } from './words'
 
 export type ReminderState = 'on' | 'off' | 'blocked' | 'unsupported'
 
@@ -50,7 +51,12 @@ async function subscribe(pushKey: string): Promise<void> {
     await subscription.unsubscribe() // made for an older server key, which can no longer send
     subscription = null
   }
-  subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+  try {
+    subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+  } catch {
+    // Allowed by the person, but the browser can't reach or doesn't use its push service. Brave has that off at first.
+    throw new ApiError(t('brave' in navigator ? 'You allowed it, but Brave keeps notifications off at first. Open brave://settings/privacy, turn on “Use Google services for push messaging”, restart Brave and try again.' : "You allowed it, but your browser couldn't reach its notification service. Check your connection, or try another browser."), 0)
+  }
   await api.subscribe(subscription.toJSON())
 }
 

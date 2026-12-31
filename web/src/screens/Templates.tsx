@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { api, messageOf, type Goal } from '../lib/api'
-import { GROUPS, has, mix, search, titleOf, type Choice, type Group } from '../lib/catalog'
+import { GROUPS, has, mix, search, tileOf, titleOf, type Choice, type Group } from '../lib/catalog'
 import { draftOf, inputFrom, lighten, missing, type Answers, type Draft } from '../lib/fit'
 import { ideaFor } from '../lib/ideas'
 import { ready } from '../lib/photos'
@@ -139,7 +139,7 @@ function Choose({ goals, picked, created, onToggle, onNext, onOwn }: { goals: Go
             return <li key={choice.id} style={tinted(ideaFor({ title: '', topic: choice.topic }).color)}>
               <button aria-pressed={picked.includes(choice)} disabled={mine || created.includes(choice.id)} onClick={() => onToggle(choice)}>
                 <Photo src={ready(choice.photo)} width="(min-width: 800px) 280px, 45vw" />
-                <b>{titleOf(choice)}</b>
+                <b>{tileOf(choice)}</b>
                 {mine ? <small>{t('On your board')}</small> : <i><Check /></i>}
               </button>
             </li>
@@ -149,7 +149,7 @@ function Choose({ goals, picked, created, onToggle, onNext, onOwn }: { goals: Go
       </div>
       {picked.length > 0 && (
         <div className="start">
-          <p className="chosen">{picked.map((c) => <button key={c.id} className="word" aria-label={t('Remove {name}', { name: titleOf(c) })} disabled={created.includes(c.id)} onClick={() => onToggle(c)}>{titleOf(c)} <span aria-hidden="true">×</span></button>)}</p>
+          <p className="chosen">{picked.map((c) => <button key={c.id} className="word" aria-label={t('Remove {name}', { name: tileOf(c) })} disabled={created.includes(c.id)} onClick={() => onToggle(c)}>{tileOf(c)} <span aria-hidden="true">×</span></button>)}</p>
           <button className="primary" onClick={onNext}>{picked.length === 1 ? t('Go on with 1 goal') : t('Go on with {n} goals', { n: picked.length })}</button>
         </div>
       )}

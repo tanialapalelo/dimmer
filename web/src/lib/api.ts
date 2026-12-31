@@ -1,3 +1,4 @@
+import { tickOf } from './counts'
 import { fromServer, t, type Language } from './words'
 
 export type Level = 'low' | 'medium' | 'full'
@@ -250,7 +251,12 @@ export const boardPhotoUrl = (id: string) => `/api/board/photos/${id}`
 /** What to do today, like in the notification. */
 export function stepFor(goal: Goal, level: Level): string {
   if (goal.kind === 'project' && goal.next) return stepOf(goal.next.title, level)
-  if (goal.kind === 'number') return goal.stepMedium || t('Add an amount')
+  if (goal.kind === 'number') {
+    const tick = tickOf(goal)
+    if (tick === 'day') return t('One more day')
+    if (tick === 'step') return { low: goal.stepLow, medium: '', full: goal.stepFull }[level] || goal.stepMedium
+    return goal.stepMedium || t('Add an amount')
+  }
   if (goal.kind === 'project' && !goal.stepMedium) return goal.title
   return { low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull }[level]
 }

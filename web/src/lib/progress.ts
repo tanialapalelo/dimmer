@@ -1,5 +1,6 @@
 import { stepCount, type Goal, type Level } from './api'
 import { dateOf } from './month'
+import { isCount, unitOf } from './counts'
 import { CURRENCIES, isCurrency } from './currency'
 import { locale, t } from './words'
 
@@ -23,7 +24,9 @@ export function readNumber(text: string): number | undefined {
 const CENTS = CURRENCIES.filter((c) => c !== 'IDR' && c !== 'JPY') as string[]
 /** Money keeps its cents, when there are any. */
 const exact = (n: number) => n.toLocaleString(locale(), { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })
-export const amount = (n: number, unit: string) => (unit ? `${CENTS.includes(unit) ? exact(n) : number(n)} ${unit}` : number(n))
+export const amount = (n: number, unit: string) => (unit ? `${CENTS.includes(unit) ? exact(n) : number(n)} ${unitOf(n, unit)}` : number(n))
+/** "3 of 12 books", and money in full on both sides. */
+export const outOf = (now: number, target: number, unit: string) => t('{now} of {target}', { now: amount(now, isCount(unit) ? '' : unit), target: amount(target, unit) })
 /** Without the year when it is this one. */
 export const shortDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: day(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 export const longDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
@@ -97,7 +100,7 @@ export const percentOf = (goal: Goal) => goal.reached ? 100 : Math.round(Math.mi
 export const wayOf = (goal: Goal) =>
   goal.reached ? t('Reached on {date}', { date: shortDate(goal.reached) })
     : progressOf(goal) === undefined ? t('{steps} so far', { steps: stepCount(goal.steps) })
-    : goal.target !== null ? t('{now} of {target}', { now: amount(goal.value ?? goal.start ?? 0, goal.unit), target: amount(goal.target, goal.unit) })
+    : goal.target !== null ? outOf(goal.value ?? goal.start ?? 0, goal.target, goal.unit)
     : t('{done} of {steps} done', { done: stepsIn(goal).filter((p) => p.done).length, steps: stepCount(stepsIn(goal).length) })
 
 /** The goal after an amount was added to it, for yesterday or today, as the server will answer. */
