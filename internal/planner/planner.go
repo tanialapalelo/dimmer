@@ -1,4 +1,4 @@
-// Package planner asks Claude to break a goal into pieces. It only suggests:
+// Package planner asks Claude to break a goal into steps. It only suggests:
 // nothing is saved until the person has seen the plan and saves the goal.
 package planner
 
@@ -42,6 +42,16 @@ type Plan struct {
 	Target     float64            `json:"target"`
 	Unit       string             `json:"unit"`
 	Pieces     []goals.PieceInput `json:"pieces"`
+}
+
+// answer is a plan as Claude writes it: big pieces with the steps in them,
+// because thinking in parts first gives better steps.
+type answer struct {
+	Plan
+	Pieces []struct {
+		Title  string   `json:"title"`
+		Pieces []string `json:"pieces"`
+	} `json:"pieces"`
 }
 
 // Planner makes plans.
@@ -99,7 +109,7 @@ func (p *Planner) Plan(ctx context.Context, in Request) (Plan, error) {
 	if err != nil {
 		return Plan{}, fmt.Errorf("%w: %w", ErrFailed, err)
 	}
-	answer, err := p.client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
+	reply, err := p.client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
 		Model:     model,
 		MaxTokens: 8000,
 		System:    []anthropic.BetaTextBlockParam{{Text: system}},
@@ -122,16 +132,16 @@ func (p *Planner) Plan(ctx context.Context, in Request) (Plan, error) {
 		}
 		return Plan{}, fmt.Errorf("%w: could not reach the API", ErrFailed)
 	}
-	if answer.StopReason != anthropic.BetaStopReasonEndTurn {
-		return Plan{}, fmt.Errorf("%w: stopped with %s", ErrFailed, answer.StopReason)
+	if reply.StopReason != anthropic.BetaStopReasonEndTurn {
+		return Plan{}, fmt.Errorf("%w: stopped with %s", ErrFailed, reply.StopReason)
 	}
 	var text strings.Builder
-	for _, block := range answer.Content {
+	for _, block := range reply.Content {
 		if t, ok := block.AsAny().(anthropic.BetaTextBlock); ok {
 			text.WriteString(t.Text)
 		}
 	}
-	var plan Plan
+	var plan answer
 	if json.Unmarshal([]byte(text.String()), &plan) != nil {
 		return Plan{}, fmt.Errorf("%w: the answer is not a plan", ErrFailed)
 	}
@@ -159,7 +169,7 @@ func Check(in Request) (Request, error) {
 }
 
 // tidy makes sure that what Claude wrote can be saved as it is.
-func tidy(p Plan) (Plan, error) {
+func tidy(p answer) (Plan, error) {
 	for text, longest := range map[*string]int{&p.Line: 60, &p.StepLow: 120, &p.StepMedium: 120, &p.StepFull: 120, &p.Unit: 12} {
 		*text = short(*text, longest)
 	}
@@ -168,28 +178,27 @@ func tidy(p Plan) (Plan, error) {
 	}
 	pieces := []goals.PieceInput{}
 	for _, big := range p.Pieces[:min(len(p.Pieces), 6)] {
-		kept := goals.PieceInput{Title: short(big.Title, 120), Pieces: []string{}}
+		found := len(pieces)
 		for _, small := range big.Pieces[:min(len(big.Pieces), 6)] {
 			if small = short(small, 120); small != "" {
-				kept.Pieces = append(kept.Pieces, small)
+				pieces = append(pieces, goals.PieceInput{Title: small})
 			}
 		}
-		if kept.Title != "" {
-			pieces = append(pieces, kept)
+		if title := short(big.Title, 120); len(pieces) == found && title != "" {
+			pieces = append(pieces, goals.PieceInput{Title: title})
 		}
 	}
 	if len(pieces) == 0 {
-		return Plan{}, fmt.Errorf("%w: no pieces", ErrFailed)
+		return Plan{}, fmt.Errorf("%w: no steps", ErrFailed)
 	}
-	p.Pieces = pieces
+	p.Plan.Pieces = pieces
 	if !p.HasNumber || p.Target == p.Start || math.Abs(p.Target) > 1e12 || math.Abs(p.Start) > 1e12 {
 		p.HasNumber, p.Start, p.Target, p.Unit = false, 0, 0, ""
 	}
-	return p, nil
+	return p.Plan, nil
 }
 
-// short puts text on one line and cuts it at a word. A leading dash would turn
-// a big piece into a small one in the form.
+// short puts text on one line and cuts it at a word.
 func short(text string, longest int) string {
 	text = strings.ToValidUTF8(text, "")
 	text = strings.Join(strings.FieldsFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")

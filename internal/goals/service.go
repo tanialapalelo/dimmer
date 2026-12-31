@@ -44,6 +44,14 @@ var Topics = []string{"", "money", "run", "food", "move", "read", "travel", "wor
 	"study", "language", "job", "business", "content", "code", "write", "debt", "home", "wedding",
 	"kids", "sleep", "weight", "faith", "phone", "tidy", "music", "art", "drive", "quit"}
 
+// The kinds of goals: something for every week, something with steps to finish,
+// and a number to reach.
+const (
+	Habit   = "habit"
+	Project = "project"
+	Number  = "number"
+)
+
 // InvalidError names the field that needs fixing.
 type InvalidError struct {
 	Field, Message string
@@ -53,13 +61,17 @@ func (e *InvalidError) Error() string { return "goals: " + e.Field + ": " + e.Me
 
 // Input is what a person fills in.
 type Input struct {
+	// Kind is Habit, Project or Number. Empty keeps what it was, days included,
+	// and makes a new goal a habit, or a number when it has a target.
+	Kind       string   `json:"kind"`
 	Title      string   `json:"title"`
-	Why        string   `json:"why"`  // may be empty
-	Line       string   `json:"line"` // the sentence on the vision board; may be empty
-	StepLow    string   `json:"stepLow"`
+	Why        string   `json:"why"`     // may be empty
+	Line       string   `json:"line"`    // the sentence on the vision board; may be empty
+	StepLow    string   `json:"stepLow"` // the steps are only needed for a habit
 	StepMedium string   `json:"stepMedium"`
 	StepFull   string   `json:"stepFull"`
 	PerWeek    int      `json:"perWeek"`  // 0 is a goal that rests: on the board, without days
+	Days       []int    `json:"days"`     // the days of the week someone chose, 1 = Monday; empty lets Dimmer choose
 	Deadline   *string  `json:"deadline"` // "2027-12-31"
 	Start      *float64 `json:"start"`    // where a goal with a number began
 	Target     *float64 `json:"target"`
@@ -76,14 +88,18 @@ type Goal struct {
 	Input
 	Steps        int      `json:"steps"`
 	DoneToday    bool     `json:"doneToday"`
-	DoneStep     string   `json:"doneStep"`     // what was done today, empty before that
+	DoneLevel    string   `json:"doneLevel"`    // on which energy, empty before that
+	DoneStep     string   `json:"doneStep"`     // what it was; for a low day of a goal with steps, the step it was about
+	Added        float64  `json:"added"`        // what was added to its number today
+	LastAmount   *float64 `json:"lastAmount"`   // the latest amount that was added
 	PhotoVersion int64    `json:"photoVersion"` // 0 without a photo; changes with every new one
 	Started      string   `json:"started"`      // the day the goal was made
 	Value        *float64 `json:"value"`        // the latest number, for a goal that has one
 	CheckedIn    *string  `json:"checkedIn"`    // the day of the latest check-in
 	Pieces       []Piece  `json:"pieces"`
-	Next         *Piece   `json:"next"` // the first small piece that isn't done
-	Week         []Day    `json:"week"` // finished and planned days, this week only
+	Next         *Piece   `json:"next"`  // the step to work on, for a goal with steps
+	Week         []Day    `json:"week"`  // finished and planned days, this week only
+	Usual        []int    `json:"usual"` // the days of the week it usually gets, 1 = Monday
 	// Yesterday is set when yesterday had a step for this goal, so one that was
 	// done but not ticked can still be.
 	Yesterday *Yesterday `json:"yesterday"`
@@ -98,19 +114,41 @@ type Yesterday struct {
 	Step string `json:"step"` // what was done, empty before that
 }
 
-// Step returns the step for "low", "medium" or "full". On a day with enough
-// energy the next piece comes first.
-func (g Goal) Step(level string) string {
+var indonesian = map[string]string{
+	"10 minutes on: %s": "10 menit untuk: %s",
+	"Add an amount":     "Tambah jumlah",
+}
+
+func say(language, english string) string {
+	if text, ok := indonesian[english]; ok && language == "id" {
+		return text
+	}
+	return english
+}
+
+// Step returns the step for "low", "medium" or "full".
+func (g Goal) Step(level, language string) string {
 	switch {
+	case g.Kind == Project && g.Next != nil:
+		return StepOf(g.Next.Title, level, language)
+	case g.Kind == Number && g.StepMedium == "":
+		return say(language, "Add an amount")
+	case g.Kind == Project && g.StepMedium == "":
+		return g.Title
 	case level == "low":
 		return g.StepLow
-	case g.Next != nil:
-		return g.Next.Title
 	case level == "full":
 		return g.StepFull
-	default:
-		return g.StepMedium
 	}
+	return g.StepMedium
+}
+
+// StepOf is one step of a goal on an energy level. A low day only starts on it.
+func StepOf(step, level, language string) string {
+	if level == "low" {
+		return fmt.Sprintf(say(language, "10 minutes on: %s"), step)
+	}
+	return step
 }
 
 // Service reads and writes goals. Every method takes the owner's ID, and a
@@ -153,12 +191,19 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 		return nil, err
 	}
 	yesterday := today.AddDate(0, 0, -1)
+	moves, err := s.moves(ctx, userID, Monday(yesterday), Monday(today).AddDate(0, 0, 6))
+	if err != nil {
+		return nil, err
+	}
 	var weeks, before []week // this week, and the week of yesterday as it was then
-	var steps []string       // what was done yesterday
-	rows, err := s.pool.Query(ctx, `SELECT g.id, g.title, g.why, g.line, g.step_low, g.step_medium, g.step_full, g.per_week,
+	var did []Yesterday
+	rows, err := s.pool.Query(ctx, `SELECT g.id, g.title, g.why, g.line, g.step_low, g.step_medium, g.step_full, g.per_week, g.kind, g.days,
 			to_char(g.deadline, 'YYYY-MM-DD'), g.start_value, g.target_value, g.unit, g.topic,
 			(SELECT count(*) FROM done_steps d WHERE d.goal_id = g.id),
-			`+stepOn+"$2), ''), "+stepOn+`$2::date - 1), ''),
+			COALESCE((SELECT level FROM done_steps d WHERE d.goal_id = g.id AND d.local_date = $2), ''),
+			`+stepOn+"$2), ''), EXISTS (SELECT 1 FROM done_steps d WHERE d.goal_id = g.id AND d.local_date = $2::date - 1), "+stepOn+`$2::date - 1), ''),
+			COALESCE((SELECT sum(amount) FROM amounts a WHERE a.goal_id = g.id AND a.local_date = $2), 0),
+			(SELECT amount FROM amounts a WHERE a.goal_id = g.id ORDER BY a.added_at DESC LIMIT 1),
 			COALESCE((extract(epoch FROM g.photo_updated_at) * 1000)::bigint, 0),
 			(g.created_at AT TIME ZONE $4)::date,
 			(SELECT value FROM checkins c WHERE c.goal_id = g.id AND c.value IS NOT NULL ORDER BY c.local_date DESC LIMIT 1),
@@ -174,22 +219,33 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Goal, error) {
 		var g Goal
 		var w week
-		var did string
+		var y Yesterday
 		var reached *time.Time
-		err := row.Scan(&g.ID, &g.Title, &g.Why, &g.Line, &g.StepLow, &g.StepMedium, &g.StepFull, &g.PerWeek,
+		err := row.Scan(&g.ID, &g.Title, &g.Why, &g.Line, &g.StepLow, &g.StepMedium, &g.StepFull, &g.PerWeek, &g.Kind, &g.Days,
 			&g.Deadline, &g.Start, &g.Target, &g.Unit, &g.Topic,
-			&g.Steps, &g.DoneStep, &did, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped, &reached, &g.Note)
-		w.perWeek = g.PerWeek
-		g.DoneToday = g.DoneStep != ""
+			&g.Steps, &g.DoneLevel, &g.DoneStep, &y.Done, &y.Step, &g.Added, &g.LastAmount, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped, &reached, &g.Note)
+		g.DoneToday = g.DoneLevel != ""
 		if reached != nil {
 			g.Reached = new(reached.Format(time.DateOnly))
 		}
-		weeks = append(weeks, w.between(Monday(today), Monday(today).AddDate(0, 0, 6), reached))
-		before = append(before, w.between(Monday(yesterday), yesterday, reached))
-		steps = append(steps, did)
 		g.Started = w.started.Format(time.DateOnly)
 		g.Pieces = append([]Piece{}, pieces[g.ID]...) // [] instead of null
-		g.Next = next(g.Pieces)
+		w.moves = moves[g.ID]
+		switch {
+		case g.PerWeek == 0:
+		case g.Kind == Project:
+			g.Next = next(g.Pieces, today)
+			w.steps = slices.DeleteFunc(slices.Clone(g.Pieces), func(p Piece) bool { return p.Heading || p.Done })
+		case g.Days != nil:
+			for _, d := range g.Days {
+				w.own = append(w.own, d-1)
+			}
+		default:
+			w.perWeek = g.PerWeek
+		}
+		weeks = append(weeks, w.between(Monday(today), Monday(today).AddDate(0, 0, 6), reached))
+		before = append(before, w.between(Monday(yesterday), yesterday, reached))
+		did = append(did, y)
 		return g, err
 	})
 	if err != nil {
@@ -198,12 +254,12 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 	for i, days := range plan(weeks, today, off) {
 		list[i].Week = days
 	}
-	for i, days := range allot(weeks) {
-		list[i].days = days
+	for i, days := range choices(weeks) {
+		list[i].Usual, list[i].days = days, len(days)
 	}
 	for i, days := range plan(before, yesterday, off) {
 		if slices.ContainsFunc(days, func(d Day) bool { return d.Date == yesterday.Format(time.DateOnly) }) {
-			list[i].Yesterday = &Yesterday{Done: steps[i] != "", Step: steps[i]}
+			list[i].Yesterday = &did[i]
 		}
 	}
 	return list, nil
@@ -219,10 +275,30 @@ func (w week) between(first, last time.Time, reached *time.Time) week {
 	other := func(day time.Time) bool { return day.Before(first) || day.After(last) }
 	w.done = slices.DeleteFunc(slices.Clone(w.done), other)
 	w.skipped = slices.DeleteFunc(slices.Clone(w.skipped), other)
+	w.moves = slices.DeleteFunc(slices.Clone(w.moves), func(m move) bool { return other(m.from) && other(m.to) })
 	if reached != nil && !reached.After(last) {
-		w.perWeek = 0
+		w.perWeek, w.own, w.steps, w.moves = 0, nil, nil, nil
 	}
 	return w
+}
+
+// moves returns, for each goal, the steps that were put on another day from or
+// to a day between first and last.
+func (s *Service) moves(ctx context.Context, userID string, first, last time.Time) (map[string][]move, error) {
+	type row struct {
+		GoalID   string
+		From, To time.Time
+	}
+	rows, err := collect[row](ctx, s, `SELECT k.goal_id::text, k.local_date, k.moved_to FROM skips k JOIN goals g ON g.id = k.goal_id
+		WHERE g.user_id = $1 AND k.moved_to IS NOT NULL AND k.local_date <= $3 AND k.moved_to >= $2 ORDER BY k.moved_to`, userID, first, last)
+	if err != nil {
+		return nil, err
+	}
+	result := map[string][]move{}
+	for _, r := range rows {
+		result[r.GoalID] = append(result[r.GoalID], move{r.From, r.To})
+	}
+	return result, nil
 }
 
 // DoneStep is one finished step on the person's own calendar.
@@ -267,6 +343,12 @@ func (s *Service) History(ctx context.Context, userID, period string) (History, 
 
 // Create adds a goal below the others.
 func (s *Service) Create(ctx context.Context, userID string, in Input) (Goal, error) {
+	if in.Kind == "" {
+		in.Kind, in.Days = Habit, nil
+		if in.Target != nil {
+			in.Kind = Number
+		}
+	}
 	in, err := clean(in)
 	if err != nil {
 		return Goal{}, err
@@ -293,23 +375,40 @@ func (s *Service) Create(ctx context.Context, userID string, in Input) (Goal, er
 		if count >= MaxGoals {
 			return ErrTooMany
 		}
-		return tx.QueryRow(ctx, `INSERT INTO goals (user_id, title, why, line, step_low, step_medium, step_full, per_week, deadline, start_value, target_value, unit, position, created_at, id, topic)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::date, $10, $11, $12, $13, $14, COALESCE($15, gen_random_uuid()), $16) RETURNING id`,
-			userID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, last+1, s.now(), key, in.Topic).Scan(&g.ID)
+		return tx.QueryRow(ctx, `INSERT INTO goals (user_id, title, why, line, step_low, step_medium, step_full, per_week, deadline, start_value, target_value, unit, position, created_at, id, topic, kind, days)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::date, $10, $11, $12, $13, $14, COALESCE($15, gen_random_uuid()), $16, $17, $18) RETURNING id`,
+			userID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, last+1, s.now(), key, in.Topic, in.Kind, in.Days).Scan(&g.ID)
 	})
 	return g, wrap("create", err)
 }
 
-// Update changes what a goal says and how often it gets a day.
+// Update changes what a goal says, what kind it is and when it gets a day.
 func (s *Service) Update(ctx context.Context, userID, goalID string, in Input) (Goal, error) {
-	in, err := clean(in)
+	today, _, err := s.today(ctx, userID)
 	if err != nil {
 		return Goal{}, err
 	}
-	err = s.one(ctx, "update", `UPDATE goals SET title = $3, why = $4, line = $5, step_low = $6, step_medium = $7, step_full = $8,
-			per_week = $9, deadline = $10::text::date, start_value = $11, target_value = $12, unit = $13, topic = $14
-		WHERE user_id = $1 AND id = $2`,
-		userID, goalID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, in.Topic)
+	err = wrap("update", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
+			return err
+		}
+		if in.Kind == "" {
+			if err := tx.QueryRow(ctx, "SELECT kind, days FROM goals WHERE id = $1", goalID).Scan(&in.Kind, &in.Days); err != nil {
+				return err
+			}
+		}
+		var err error
+		if in, err = clean(in); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE goals SET title = $2, why = $3, line = $4, step_low = $5, step_medium = $6, step_full = $7,
+				per_week = $8, deadline = $9::text::date, start_value = $10, target_value = $11, unit = $12, topic = $13, kind = $14, days = $15
+			WHERE id = $1`,
+			goalID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, in.Topic, in.Kind, in.Days); err != nil {
+			return err
+		}
+		return s.spread(ctx, tx, goalID, today)
+	}))
 	return Goal{ID: goalID, Input: in}, err
 }
 
@@ -396,6 +495,9 @@ func (s *Service) SetReached(ctx context.Context, userID, goalID string, reached
 		if _, err := tx.Exec(ctx, "UPDATE goals SET reached_on = CASE WHEN $2 THEN COALESCE(reached_on, $3::date) END WHERE id = $1", goalID, reached, today); err != nil {
 			return err
 		}
+		if err := s.spread(ctx, tx, goalID, today); err != nil {
+			return err
+		}
 		return weighWeek(ctx, tx, userID, today, false)
 	}))
 }
@@ -431,31 +533,35 @@ func (s *Service) MarkDone(ctx context.Context, userID, goalID, day, level, piec
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
-		return Finish(ctx, tx, goalID, date, level, pieceID)
+		return s.Finish(ctx, tx, goalID, date, level, pieceID)
 	}))
 }
 
 // Finish saves a step inside tx. The caller has checked whose goal it is. A low
-// step is a smaller thing than the piece, so it leaves the piece open.
-func Finish(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, level, pieceID string) error {
+// step only starts on a piece, so it leaves the piece open.
+func (s *Service) Finish(ctx context.Context, tx pgx.Tx, goalID string, date time.Time, level, pieceID string) error {
 	tag, err := tx.Exec(ctx, `INSERT INTO done_steps (goal_id, local_date, level) SELECT id, $2, $3 FROM goals WHERE id = $1
 		ON CONFLICT DO NOTHING`, goalID, date, level)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	if err := keepWeek(ctx, tx, goalID, date, false); err != nil {
+	if err := keepWeek(ctx, tx, goalID, date, false); err != nil || pieceID == "" {
 		return err
 	}
-	if level == "low" || pieceID == "" {
-		return nil
+	if level == "low" {
+		_, err = tx.Exec(ctx, `UPDATE done_steps d SET piece_id = p.id FROM pieces p, goals g
+			WHERE d.goal_id = $1 AND d.local_date = $2 AND p.id = $3 AND p.goal_id = d.goal_id AND g.id = p.goal_id AND g.kind = 'project'`, goalID, date, pieceID)
+		return err
 	}
-	_, err = tx.Exec(ctx, `WITH piece AS (UPDATE pieces p SET done_on = $2 WHERE p.id = $3 AND p.goal_id = $1 AND p.done_on IS NULL
-			AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id) RETURNING p.id)
-		UPDATE done_steps SET piece_id = piece.id FROM piece WHERE goal_id = $1 AND local_date = $2`, goalID, date, pieceID)
-	return err
+	if _, err = tx.Exec(ctx, `WITH piece AS (UPDATE pieces p SET done_on = $2 WHERE p.id = $3 AND p.goal_id = $1 AND p.done_on IS NULL AND NOT p.heading RETURNING p.id)
+		UPDATE done_steps SET piece_id = piece.id FROM piece WHERE goal_id = $1 AND local_date = $2`, goalID, date, pieceID); err != nil {
+		return err
+	}
+	return s.spread(ctx, tx, goalID, date)
 }
 
-// UndoDone removes the step of today or yesterday, if there is one, and opens its piece again.
+// UndoDone removes the step of today or yesterday, if there is one, with what
+// was added to a number, and opens its piece again.
 func (s *Service) UndoDone(ctx context.Context, userID, goalID, day string) error {
 	today, _, err := s.today(ctx, userID)
 	if err != nil {
@@ -469,25 +575,35 @@ func (s *Service) UndoDone(ctx context.Context, userID, goalID, day string) erro
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
+		if err := takeBack(ctx, tx, goalID, date); err != nil {
+			return err
+		}
 		var gone int
-		err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id = $1 AND local_date = $2 RETURNING piece_id),
-			reopened AS (UPDATE pieces SET done_on = NULL FROM gone WHERE pieces.id = gone.piece_id)
+		err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM done_steps WHERE goal_id = $1 AND local_date = $2 RETURNING piece_id, level),
+			reopened AS (UPDATE pieces SET done_on = NULL FROM gone WHERE pieces.id = gone.piece_id AND gone.level <> 'low')
 			SELECT count(*) FROM gone`, goalID, date).Scan(&gone)
 		if err != nil || gone == 0 {
+			return err
+		}
+		if err := s.spread(ctx, tx, goalID, today); err != nil {
 			return err
 		}
 		return keepWeek(ctx, tx, goalID, date, true)
 	}))
 }
 
-// NotToday moves today's step to another day of the week.
+// NotToday takes today's step off this day. Dimmer finds another one.
 func (s *Service) NotToday(ctx context.Context, userID, goalID string) error {
 	today, _, err := s.today(ctx, userID)
 	if err != nil {
 		return err
 	}
-	return s.one(ctx, "not today", `INSERT INTO skips (goal_id, local_date) SELECT id, $3 FROM goals WHERE user_id = $1 AND id = $2
-		ON CONFLICT (goal_id, local_date) DO UPDATE SET local_date = excluded.local_date`, userID, goalID, today)
+	return wrap("not today", pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
+			return err
+		}
+		return s.PutOff(ctx, tx, goalID, today)
+	}))
 }
 
 // ValidLevel reports whether level is one of the three energy levels.
@@ -562,6 +678,10 @@ func BadID(err error) bool {
 }
 
 func clean(in Input) (Input, error) {
+	if in.Kind != Habit && in.Kind != Project && in.Kind != Number {
+		return in, &InvalidError{"kind", "Pick what kind of goal it is."}
+	}
+	free := in.Kind != Habit // the other kinds say what to do in another way
 	for _, f := range []struct {
 		name     string
 		text     *string
@@ -569,7 +689,7 @@ func clean(in Input) (Input, error) {
 		optional bool
 	}{
 		{"title", &in.Title, 80, false}, {"why", &in.Why, 200, true}, {"line", &in.Line, 60, true}, {"unit", &in.Unit, 12, true},
-		{"stepLow", &in.StepLow, 120, false}, {"stepMedium", &in.StepMedium, 120, false}, {"stepFull", &in.StepFull, 120, false},
+		{"stepLow", &in.StepLow, 120, free}, {"stepMedium", &in.StepMedium, 120, free}, {"stepFull", &in.StepFull, 120, free},
 	} {
 		text, problem := cleanText(*f.text, f.max)
 		if problem != "" {
@@ -586,10 +706,25 @@ func clean(in Input) (Input, error) {
 	if in.PerWeek < 0 || in.PerWeek > 7 {
 		return in, &InvalidError{"perWeek", "Pick 0 to 7 times a week."}
 	}
-	if in.Deadline != nil {
-		if d, err := time.Parse(time.DateOnly, *in.Deadline); err != nil || d.Year() < 2000 || d.Year() > 2100 {
-			return in, &InvalidError{"deadline", "Pick a date."}
+	if len(in.Days) == 0 || in.Kind == Project || in.PerWeek == 0 {
+		in.Days = nil
+	} else {
+		in.Days = slices.Clone(in.Days)
+		slices.Sort(in.Days)
+		in.Days = slices.Compact(in.Days)
+		if in.Days[0] < 1 || in.Days[len(in.Days)-1] > 7 {
+			return in, &InvalidError{"days", "Pick days of the week."}
 		}
+		in.PerWeek = len(in.Days)
+	}
+	if in.Deadline != nil && !validDate(*in.Deadline) {
+		return in, &InvalidError{"deadline", "Pick a date."}
+	}
+	if in.Kind == Number && in.Target == nil {
+		return in, &InvalidError{"target", "Fill in the number you want to reach."}
+	}
+	if in.Kind != Number {
+		in.Target = nil
 	}
 	if in.Target == nil {
 		in.Start, in.Unit = nil, ""

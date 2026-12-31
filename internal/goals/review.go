@@ -123,8 +123,8 @@ type doneRow struct {
 }
 
 type pieceDone struct {
-	GoalID string
-	On     *time.Time
+	GoalID  string
+	On, Due *time.Time
 }
 
 // Review compares the start of a period with its end, or with today while it
@@ -157,8 +157,8 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 	if err != nil {
 		return Review{}, err
 	}
-	pieces, err := collect[pieceDone](ctx, s, `SELECT p.goal_id::text, p.done_on FROM pieces p JOIN goals g ON g.id = p.goal_id
-		WHERE g.user_id = $1 AND NOT EXISTS (SELECT 1 FROM pieces c WHERE c.parent_id = p.id)`, userID)
+	pieces, err := collect[pieceDone](ctx, s, `SELECT p.goal_id::text, p.done_on, p.due FROM pieces p JOIN goals g ON g.id = p.goal_id
+		WHERE g.user_id = $1 AND NOT p.heading`, userID)
 	if err != nil {
 		return Review{}, err
 	}
@@ -219,8 +219,15 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 		if g.Reached != nil {
 			perWeek = g.PerWeek // it has no days any more, but it had them then
 		}
-		if perWeek > 0 && days > 0 {
+		switch {
+		case g.Kind == Project && g.PerWeek > 0:
+			var finished int
+			gr.Planned, finished = dated(g.ID, pieces, from, end, until)
+			gr.Done = max(gr.Done, finished) // more than one on a day
+		case perWeek > 0 && days > 0:
 			gr.Planned = max(1, int(math.Round(float64(perWeek*days)/7)))
+		}
+		if gr.Planned > 0 {
 			// Steps that are planned for later this week are not late.
 			due := gr.Planned
 			if period == "week" && !to.Before(today) {
@@ -250,6 +257,24 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 	return r, nil
 }
 
+// dated counts the steps of a goal that finished between from and until, and
+// those that had their date until end. A late one counts where it was finished.
+func dated(goalID string, pieces []pieceDone, from, end, until time.Time) (planned, finished int) {
+	for _, p := range pieces {
+		if p.GoalID != goalID {
+			continue
+		}
+		done := p.On != nil && !p.On.Before(from) && !p.On.After(until)
+		if done {
+			finished++
+		}
+		if done || (p.On == nil && p.Due != nil && !p.Due.Before(from) && !p.Due.After(end)) {
+			planned++
+		}
+	}
+	return planned, finished
+}
+
 // measure tells how far a goal came between the day before from and until.
 func measure(g Goal, started, from, until time.Time, checks []checkRow, pieces []pieceDone) GoalReview {
 	gr := GoalReview{GoalID: g.ID, Verdict: "unknown"}
@@ -276,7 +301,7 @@ func measure(g Goal, started, from, until time.Time, checks []checkRow, pieces [
 			gr.Change = new(after - before)
 			gr.Verdict = verdict(*gr.After - *gr.Before)
 		}
-	case len(g.Pieces) > 0:
+	case g.Kind == Project && len(g.Pieces) > 0:
 		total, before, after := 0, 0, 0
 		for _, p := range pieces {
 			if p.GoalID != g.ID {

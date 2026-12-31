@@ -1,5 +1,4 @@
 import { ideaFor, known, TEMPLATES, type Topic } from './ideas'
-import { readOutline } from './outline'
 
 const about = (title: string) => {
   const idea = ideaFor({ title })
@@ -28,7 +27,6 @@ it('knows every idea to start from by its own name', () => {
 
 it('has steps for every topic', () => {
   for (const topic of ALL) {
-    const pieces = readOutline(ideaFor({ title: '', topic }).pieces)
-    expect(pieces.length, topic).toBeGreaterThan(1)
+    expect(ideaFor({ title: '', topic }).steps.length, topic).toBeGreaterThan(2)
   }
 })

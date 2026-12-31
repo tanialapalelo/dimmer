@@ -1,46 +1,51 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { ApiError, api, messageOf, photoUrl, stepCount, timesAWeek, type Goal, type GoalInput } from '../lib/api'
+import { ApiError, api, messageOf, photoUrl, stepCount, type Goal, type GoalInput, type Kind } from '../lib/api'
 import { Banner } from './Banner'
-import { Pieces } from './Pieces'
+import { Days } from './Days'
+import { Deadline } from './Deadline'
 import { Photo } from './Photo'
-import { TEMPLATES, ideaFor, known } from '../lib/ideas'
+import { Steps } from './Steps'
+import { TEMPLATES, ideaFor } from '../lib/ideas'
+import { guess } from '../lib/kinds'
 import { ready } from '../lib/photos'
 import { tinted } from '../lib/tinted'
-import { firstOpen, keepFinished, readOutline, writeOutline } from '../lib/outline'
 import { shrinkPhoto } from '../lib/photo'
 import { amount, boardYear, readNumber, written } from '../lib/progress'
+import { usualDays } from '../lib/spread'
+import { inputOf, keepFinished, stepsFrom, stepsOf, withDates, type Step } from '../lib/steps'
 import { t, type Text } from '../lib/words'
 
-const EMPTY: GoalInput = { title: '', why: '', line: '', stepLow: '', stepMedium: '', stepFull: '', perWeek: 3, deadline: null, start: null, target: null, unit: '', topic: '' }
-const REQUIRED: [keyof GoalInput, Text][] = [
-  ['title', 'Name your goal.'],
-  ['stepMedium', 'Add a step.'],
-  ['stepLow', 'Add a small step for low days.'],
+const EMPTY: GoalInput = { kind: 'habit', title: '', why: '', line: '', stepLow: '', stepMedium: '', stepFull: '', perWeek: 3, days: [], deadline: null, start: null, target: null, unit: '', topic: '' }
+
+/** The kinds of goals, each explained with an example. */
+const KINDS: [Kind, Text, Text][] = [
+  ['habit', 'Do it every week', 'Like: go for a run on Monday and Thursday'],
+  ['project', 'Finish it step by step', 'Like: get a passport. 1. Collect the documents, 2. Book an appointment, 3. Pick it up'],
+  ['number', 'Reach a number', 'Like: save 10 million, or read 12 books'],
 ]
 
 /** What Dimmer writes for you, until you write something yourself. */
-type Filled = 'line' | 'stepLow' | 'stepMedium' | 'stepFull'
+type Filled = 'line' | 'stepLow' | 'stepMedium' | 'stepFull' | 'unit'
 
 interface Props {
   heading: string
   ai: boolean // whether AI can plan it
   goal?: Goal
+  goals: Goal[] // all of them, because they share the week
+  breakUntil: string
   onSaved: () => Promise<void>
   onCancel?: () => void
 }
 
-export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
+export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCancel }: Props) {
   const [input, setInput] = useState<GoalInput>(() => {
-    if (!goal) return { ...EMPTY, deadline: `${boardYear()}-12-31` }
-    const { title, why, line, stepLow, stepMedium, stepFull, perWeek, deadline, start, target, unit, topic } = goal
-    return { title, why, line, stepLow, stepMedium, stepFull, perWeek, deadline, start, target, unit, topic }
+    if (!goal) return EMPTY
+    const { kind, title, why, line, stepLow, stepMedium, stepFull, perWeek, days, deadline, start, target, unit, topic } = goal
+    return { kind, title, why, line, stepLow, stepMedium, stepFull, perWeek, days, deadline, start, target, unit, topic }
   })
-  const [own, setOwn] = useState<Partial<Record<Filled, boolean>>>({}) // words the person wrote
-  const [counted, setCounted] = useState(goal ? goal.target !== null : false)
+  const [own, setOwn] = useState<Partial<Record<Filled | 'kind' | 'deadline' | 'steps' | 'target' | 'perWeek', boolean>>>({}) // what the person wrote or chose
   const [numbers, setNumbers] = useState({ start: written(goal?.start ?? null), target: written(goal?.target ?? null) })
-  const before = goal ? writeOutline(goal.pieces.map((p) => ({ title: p.title, pieces: p.pieces.map((s) => s.title) }))) : ''
-  const [outline, setOutline] = useState(before)
-  const [ownOutline, setOwnOutline] = useState(false)
+  const [steps, setSteps] = useState<Step[]>(() => stepsFrom(goal?.pieces ?? []))
   const [photo, setPhoto] = useState<Blob>()
   const [preview, setPreview] = useState<string>()
   const [error, setError] = useState('')
@@ -61,12 +66,29 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     setInput((old) => ({ ...old, [key]: value }))
   }
 
-  // A new goal gets a sentence and steps that fit its name; anything typed by hand stays.
+  // A new goal gets a kind, a sentence and steps that fit its name; anything typed or chosen by hand stays.
   function name(title: string) {
+    if (goal) return set('title', title)
     const idea = ideaFor({ title })
-    const fill = (key: Filled, text: string) => (goal || own[key] ? {} : { [key]: title.trim() ? text : '' })
-    setInput((old) => ({ ...old, title, topic: goal || planned ? old.topic : '', ...fill('line', idea.line), ...fill('stepLow', idea.low), ...fill('stepMedium', idea.medium), ...fill('stepFull', idea.full) }))
-    if (!goal && !ownOutline) setOutline(title.trim() && known({ title }) ? idea.pieces : '')
+    const found = guess(title)
+    const kind = own.kind ? input.kind : found.kind
+    const fill = (key: Filled, text: string) => (own[key] ? {} : { [key]: title.trim() ? text : '' })
+    setInput((old) => ({
+      ...old, title, kind, topic: planned ? old.topic : '',
+      ...fill('line', idea.line), ...fill('stepLow', idea.low), ...fill('stepMedium', idea.medium), ...fill('stepFull', idea.full), ...fill('unit', found.unit ?? idea.unit ?? ''),
+      ...(own.deadline ? {} : { deadline: deadlineFor(kind) }), ...(own.perWeek ? {} : { perWeek: found.perWeek ?? perWeekFor(kind) }),
+    }))
+    if (!own.target) setNumbers((old) => ({ ...old, target: written(found.amount ?? null) }))
+    if (!own.steps) setSteps(stepsOf(idea.steps))
+  }
+  function choose(kind: Kind) {
+    setOwn((old) => ({ ...old, kind: true }))
+    setInput((old) => ({ ...old, kind, deadline: own.deadline || goal?.deadline ? old.deadline : deadlineFor(kind), perWeek: own.perWeek || goal ? old.perWeek : guess(old.title).perWeek ?? perWeekFor(kind) }))
+    // A goal that becomes another kind gets a start for it, like a new one.
+    const idea = ideaFor(input)
+    if (!steps.some((s) => s.title)) setSteps(stepsOf(idea.steps))
+    if (kind === 'habit' && !input.stepMedium) setInput((old) => ({ ...old, stepLow: old.stepLow || idea.low, stepMedium: idea.medium, stepFull: old.stepFull || idea.full }))
+    if (kind === 'number' && !input.unit) set('unit', idea.unit ?? '')
   }
   // AI only fills in the form. Nothing is saved until the person saves the goal.
   async function plan() {
@@ -76,24 +98,16 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     setError('')
     try {
       const p = await api.plan({ title: input.title, deadline: input.deadline ?? '', perWeek: Math.max(1, input.perWeek) })
-      setInput((old) => ({ ...old, topic: p.topic, stepLow: p.stepLow, stepMedium: p.stepMedium, stepFull: p.stepFull, ...(goal ? {} : { line: p.line, unit: p.unit }) }))
-      setOwn({ line: true, stepLow: true, stepMedium: true, stepFull: true })
-      setOutline(writeOutline(keepFinished(goal?.pieces ?? [], p.pieces)))
-      setOwnOutline(true)
-      if (!goal) {
-        setCounted(p.hasNumber)
-        setNumbers(p.hasNumber ? { start: written(p.start), target: written(p.target) } : { start: '', target: '' })
-      }
+      setInput((old) => ({ ...old, topic: p.topic, stepLow: p.stepLow, stepMedium: p.stepMedium, stepFull: p.stepFull, ...(goal ? {} : { line: p.line, unit: p.unit }), ...(!goal && !own.kind && p.hasNumber && { kind: 'number' as const }) }))
+      setOwn((old) => ({ ...old, line: true, stepLow: true, stepMedium: true, stepFull: true, unit: true, steps: true, target: true }))
+      setSteps((old) => keepFinished(goal ? old : [], stepsOf(p.pieces.map((s) => s.title))))
+      if (!goal) setNumbers(p.hasNumber ? { start: written(p.start), target: written(p.target) } : { start: '', target: '' })
       setPlanned(true)
     } catch (e) {
       explain(messageOf(e), e instanceof ApiError ? e.field : undefined)
     } finally {
       setPlanning(false)
     }
-  }
-  function count(on: boolean) {
-    setCounted(on)
-    if (on && !input.unit) set('unit', ideaFor(input).unit ?? '')
   }
 
   function explain(message: string, field?: string) {
@@ -120,19 +134,39 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     }
   }
 
+  const { kind } = input
+  const rests = goal !== undefined && input.perWeek === 0
+  // The other goals already have their days; the ones that matter more come first.
+  const place = goal ? goals.findIndex((g) => g.id === goal.id) : goals.length
+  const chosen = usualDays(Math.max(1, input.perWeek), goals.slice(0, place).filter((g) => !g.reached).map((g) => g.usual))
+  // What the server chose for this goal is known; only another number of days changes it.
+  const usual = goal && !input.days.length && goal.usual.length === input.perWeek && !goal.days.length ? goal.usual : chosen
+  const days = input.days.length ? input.days : usual
+  const dated = withDates(steps, { goal, deadline: input.deadline, others: goals.filter((g) => g.id !== goal?.id), breakUntil })
+  const showSteps = kind === 'project' || (goal !== undefined && goal.pieces.length > 0)
+
+  function problem(): [Text, string] | undefined {
+    if (!input.title.trim()) return ['Name your goal.', 'title']
+    if (kind === 'habit' && !input.stepMedium.trim()) return ['Fill in what you do.', 'stepMedium']
+    if (kind === 'habit' && !input.stepLow.trim()) return ['Add a small step for low days.', 'stepLow']
+    if (kind === 'project' && inputOf(steps).every((s) => s.heading)) return ['Add a step.', 'pieces']
+    if (kind === 'number' && readNumber(numbers.target) === undefined) return ['Fill in the number you want to reach.', 'target']
+    if (kind === 'number' && readNumber(numbers.start || '0') === undefined) return [goal ? 'Fill in where you started.' : 'Fill in where you are now.', 'start']
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy || preparing || planning) return
-    const missing = REQUIRED.find(([key]) => !String(input[key]).trim())
-    if (missing) return explain(t(missing[1]), missing[0])
-    const [start, target] = [readNumber(numbers.start || '0'), readNumber(numbers.target)]
-    if (counted && target === undefined) return explain(t('Fill in the number you want to reach.'), 'target')
-    if (counted && start === undefined) return explain(goal ? t('Fill in where you started.') : t('Fill in where you are now.'), 'start')
-    const complete = { ...input, stepFull: input.stepFull.trim() || input.stepMedium, deadline: input.deadline || null, ...(counted ? { start: start!, target: target! } : { start: null, target: null, unit: '' }) }
+    const wrong = problem()
+    if (wrong) return explain(t(wrong[0]), wrong[1])
+    const number = kind === 'number' ? { start: readNumber(numbers.start || '0')!, target: readNumber(numbers.target)!, stepLow: goal ? input.stepLow : '', stepMedium: goal ? input.stepMedium : '', stepFull: goal ? input.stepFull : '' } : { start: null, target: null, unit: '' }
+    const complete = { ...input, stepFull: input.stepFull.trim() || input.stepMedium, ...number, days: kind === 'project' || rests ? [] : input.days }
+    const pieces = inputOf(steps)
+    const changed = JSON.stringify(pieces) !== JSON.stringify(inputOf(stepsFrom(goal?.pieces ?? [])))
     await run(async () => {
       if (savedId.current) await api.updateGoal(savedId.current, complete)
       else savedId.current = (await api.createGoal({ ...complete, key: key.current })).id
-      if (outline.trim() !== before) await api.setPieces(savedId.current, readOutline(outline))
+      if (showSteps && changed) await api.setPieces(savedId.current, pieces)
       if (photo) await api.setPhoto(savedId.current, photo)
       await onSaved()
     })
@@ -150,16 +184,14 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     }
   }
 
-  // A new goal only asks what Dimmer can't know. The rest is shown, and Edit changes it.
-  const full = goal !== undefined || planned
   const named = goal !== undefined || input.title.trim() !== ''
   const idea = ideaFor(input)
-  const nextStep = firstOpen(outline, goal?.pieces ?? [])
   const photoShown = preview ?? (goal?.photoVersion ? photoUrl(goal) : undefined)
-  const text = (key: 'why' | 'unit' | Filled, max: number, placeholder: string) => ({
+  const text = (key: 'why' | Filled, max: number, placeholder: string) => ({
     name: key, value: input[key], maxLength: max, placeholder,
     onChange: (e: ChangeEvent<HTMLInputElement>) => { set(key, e.target.value); setOwn((old) => ({ ...old, [key]: true })) },
   })
+  const [start, target] = [readNumber(numbers.start || '0'), readNumber(numbers.target)]
 
   return (
     <>
@@ -188,68 +220,67 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
           </label>
 
           <div className="plan">
-            <label className="field">{goal ? t('By when') : t('By when?')}<input type="date" name="deadline" value={input.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} /></label>
-            <fieldset>
-              <legend>{goal ? t('Times a week') : t('How many times a week?')}</legend>
-              <div className="seven">
-                {[0, 1, 2, 3, 4, 5, 6, 7].map((n) => <button key={n} type="button" className="word" aria-label={timesAWeek(n)} aria-pressed={input.perWeek === n} onClick={() => set('perWeek', n)}>{n}</button>)}
+            <fieldset className="wide">
+              <legend>{t('What kind of goal is it?')}</legend>
+              <div className="kinds">
+                {KINDS.map(([k, label, example]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => choose(k)}><b>{t(label)}</b><small>{t(example)}</small></button>)}
               </div>
-              {input.perWeek === 0 && <p className="soft">{t('It rests: it stays on your board, without days in your week.')}</p>}
             </fieldset>
 
+            {kind === 'habit' && (
+              <>
+                <div className="stack box">
+                  <label className="field">{t('What I do')}<input {...text('stepMedium', 120, t('Run 3 km'))} /></label>
+                  <label className="field">{t('On a low energy day')}<input {...text('stepLow', 120, t('Walk for 10 minutes'))} /></label>
+                  <label className="field">{t('On a high energy day')}<input {...text('stepFull', 120, t('Run 5 km'))} /></label>
+                </div>
+                <div className="stack box">
+                  {rests ? <p>{t('It rests: it stays on your board, without days in your week.')}</p> : <Days legend={t('On which days?')} days={days} own={input.days.length > 0} onChange={pickDays} />}
+                  {goal?.deadline && <Deadline value={input.deadline} onChange={(d) => set('deadline', d)} />}
+                </div>
+              </>
+            )}
+            {kind === 'number' && (
+              <>
+                <div className="stack box">
+                  <div className="three">
+                    <label className="field">{t('How much?')}<input inputMode="decimal" name="target" value={numbers.target} onChange={(e) => { setNumbers({ ...numbers, target: e.target.value }); setOwn((old) => ({ ...old, target: true })) }} /></label>
+                    <label className="field">{t('Unit')}<input {...text('unit', 12, t('IDR, km'))} /></label>
+                    <label className="field">{goal ? t('Started at') : t('I have now')}<input inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
+                  </div>
+                  {target !== undefined && start !== undefined && <p className="soft">{t('From {from} to {to}.', { from: amount(start, ''), to: amount(target, input.unit) })} {t('On Today you fill in what you added, and Dimmer counts.')}</p>}
+                  {goal && !rests && <Days legend={t('When do you want to add to it?')} days={days} own={input.days.length > 0} onChange={pickDays} />}
+                </div>
+                <div className="stack box"><Deadline value={input.deadline} onChange={pickDeadline} /></div>
+              </>
+            )}
+            {kind === 'project' && <div className="stack box wide"><Deadline value={input.deadline} onChange={pickDeadline} /></div>}
+            {showSteps && (
+              <section className="stack box wide">
+                <h2>{t('Steps')}</h2>
+                <p className="soft">{kind === 'project' ? t('Dimmer shows you one at a time. Tap a date to change it: a date you chose stays, and the others move along.') : t('These are from before this was a goal of this kind.')}</p>
+                <Steps steps={dated} dated={kind === 'project'} onChange={(change) => { setSteps(change); setOwn((old) => ({ ...old, steps: true })) }} />
+              </section>
+            )}
+
+            {goal && (
+              <div className="wide">
+                <button type="button" className="secondary" aria-pressed={rests} onClick={() => set('perWeek', rests ? goal.perWeek || perWeekFor(kind) : 0)}>{rests ? t('Take it up again') : t('Let it rest')}</button>
+                {rests && kind !== 'habit' && <p className="soft">{t('It rests: it stays on your board, without days in your week.')}</p>}
+              </div>
+            )}
             {ai && (
               <section className="stack wide">
                 <button type="button" className="secondary" disabled={planning || busy} onClick={() => void plan()}>{planning ? t('Making your plan…') : planned ? t('Make another plan') : t('Plan it with AI')}</button>
-                <p className="soft" role="status">{planning ? t('This can take half a minute.') : planned ? goal ? t("Here is a plan. Pieces you finished are kept. Change what doesn't fit, then save.") : t("Here is a plan. Change what doesn't fit, then save.") : t("It breaks your goal into small steps, and you check them first. The goal's name, date and times a week are sent to Claude, made by Anthropic.")}</p>
+                <p className="soft" role="status">{planning ? t('This can take half a minute.') : planned ? goal ? t("Here is a plan. Steps you finished are kept. Change what doesn't fit, then save.") : t("Here is a plan. Change what doesn't fit, then save.") : t("It breaks your goal into small steps, and you check them first. The goal's name, date and times a week are sent to Claude, made by Anthropic.")}</p>
               </section>
-            )}
-
-            {full ? (
-              <>
-              <section className="stack box">
-                <h2>{t('Small steps')}</h2>
-                <p className="soft">{t('Your goal, cut into things you can finish. Dimmer gives you one at a time, from top to bottom. Tick it off, and the next one comes.')}</p>
-                <p className="soft">{nextStep ? t('First up: {step}', { step: nextStep }) : t('Without small steps, Dimmer repeats your step for a normal day.')}</p>
-                <Pieces text={outline} onChange={(text) => { setOutline(text); setOwnOutline(true) }} />
-                {!outline.trim() && <button type="button" className="secondary" onClick={() => setOutline(idea.pieces)}>{t('Suggest steps')}</button>}
-              </section>
-
-              <div className="stack side">
-                <fieldset className="stack box">
-                  <legend><h2>{t('Sized to your energy')}</h2></legend>
-                  <p className="soft">{t('Normal days follow your small steps first.')}</p>
-                  <label className="field">{t('On a low energy day')}<input {...text('stepLow', 120, t('Walk for 10 minutes'))} /></label>
-                  <label className="field">{t('On a normal day')}<input {...text('stepMedium', 120, t('Run 3 km'))} /></label>
-                  <label className="field">{t('On a high energy day')}<input {...text('stepFull', 120, t('Run 5 km'))} /></label>
-                </fieldset>
-                <fieldset className="stack box">
-                  <legend><h2>{t('How will you see that you are closer?')}</h2></legend>
-                  <div className="row">
-                    <button type="button" className="word" aria-pressed={!counted} onClick={() => count(false)}>{t('By finished steps')}</button>
-                    <button type="button" className="word" aria-pressed={counted} onClick={() => count(true)}>{t('With a number')}</button>
-                  </div>
-                  {counted && (
-                    <div className="three">
-                      <label className="field">{goal ? t('Started at') : t('Now')}<input inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
-                      <label className="field">{t('Goal number')}<input inputMode="decimal" name="target" value={numbers.target} onChange={(e) => setNumbers({ ...numbers, target: e.target.value })} /></label>
-                      <label className="field">{t('Unit')}<input {...text('unit', 12, t('IDR, km'))} /></label>
-                    </div>
-                  )}
-                  {counted && <p className="soft">{readNumber(numbers.target) ? `${t('From {from} to {to}.', { from: amount(readNumber(numbers.start) ?? 0, ''), to: amount(readNumber(numbers.target)!, input.unit) })} ` : ''}{t('Dimmer splits it into quarters, months and weeks.')}</p>}
-                </fieldset>
-              </div>
-              </>
-            ) : (
-              <Preview input={input} outline={outline} />
             )}
           </div>
 
-          {full && (
-            <div className="stack box says">
-              <label className="field">{t('Sentence on your board')}<input {...text('line', 60, t('I finish what I start.'))} /></label>
-              <label className="field">{t('Why it matters, if you like')}<input {...text('why', 200, t('To feel strong again'))} /></label>
-            </div>
-          )}
+          <div className="stack box says">
+            <label className="field">{t('Sentence on your board')}<input {...text('line', 60, t('I finish what I start.'))} /></label>
+            <label className="field">{t('Why it matters, if you like')}<input {...text('why', 200, t('To feel strong again'))} /></label>
+          </div>
         </div>
       )}
       </fieldset>
@@ -268,21 +299,19 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     </form>
     </>
   )
+
+  function pickDays(next: number[]) {
+    // Without days Dimmer chooses as many as there were.
+    setInput((old) => ({ ...old, days: next, perWeek: next.length || old.perWeek }))
+    setOwn((old) => ({ ...old, perWeek: true }))
+  }
+  function pickDeadline(deadline: string | null) {
+    set('deadline', deadline)
+    setOwn((old) => ({ ...old, deadline: true }))
+  }
 }
 
-/** What Dimmer writes for a new goal, to read. */
-function Preview({ input, outline }: { input: GoalInput; outline: string }) {
-  const parts = readOutline(outline)
-  return (
-    <section className="preview box wide" aria-label={t('What Dimmer makes of it')}>
-      <h2>{t('What Dimmer makes of it')}</h2>
-      <dl className="rungs">
-        <div><dt>{t('On a low day')}</dt><dd>{input.stepLow}</dd></div>
-        <div><dt>{t('On a normal day')}</dt><dd>{input.stepMedium}</dd></div>
-        <div><dt>{t('On a high day')}</dt><dd>{input.stepFull}</dd></div>
-      </dl>
-      {parts.length > 0 && <ol className="parts-list">{parts.map((p, i) => <li key={i}><h3>{p.title}</h3>{p.pieces.length > 0 && <ul>{p.pieces.map((s, j) => <li key={j}>{s}</li>)}</ul>}</li>)}</ol>}
-      <p className="soft">{t('Once it is saved, you can change every word of this with Edit, and add a number to reach.')}</p>
-    </section>
-  )
-}
+/** Only a goal with an end asks for a date. */
+const deadlineFor = (kind: Kind) => (kind === 'habit' ? null : `${boardYear()}-12-31`)
+/** How often a new goal comes. An amount is something for once a week. */
+const perWeekFor = (kind: Kind) => (kind === 'number' ? 1 : 3)

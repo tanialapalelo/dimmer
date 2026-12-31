@@ -380,6 +380,8 @@ func TestDoneFinishesTheOfferedPiece(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
 	u, g := w.person("Asia/Jakarta", "phone")
+	_, err := w.goals.Update(ctx, u, g, goals.Input{Kind: goals.Project, Title: "Run", PerWeek: 3})
+	w.must(err)
 	w.must(w.goals.SetPieces(ctx, u, g, []goals.PieceInput{{Title: "First"}, {Title: "Second"}}))
 	w.tick()
 	m := w.push.sent[0].message

@@ -79,6 +79,9 @@ func TestGoalsArePrivate(t *testing.T) {
 		"pieces":    s.SetPieces(ctx, b, g.ID, []goals.PieceInput{{Title: "Stolen"}}),
 		"tick":      s.TickPiece(ctx, b, mine[0].Pieces[0].ID, true),
 		"untick":    s.TickPiece(ctx, b, mine[0].Pieces[0].ID, false),
+		"move":      s.Move(ctx, b, g.ID, time.Now().AddDate(0, 0, 2).Format(time.DateOnly)),
+		"amount":    s.AddAmount(ctx, b, g.ID, goals.Amount{ID: "00000000-0000-4000-8000-000000000001", Amount: 1}),
+		"date":      s.DateStep(ctx, b, mine[0].Pieces[0].ID, nil, true),
 		"check in":  s.CheckIn(ctx, b, "", []goals.CheckIn{{GoalID: g.ID, Feeling: new(1)}}),
 	} {
 		if !errors.Is(err, goals.ErrNotFound) {

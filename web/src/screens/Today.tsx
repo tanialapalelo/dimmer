@@ -1,17 +1,19 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { api, extraFor, messageOf, stepCount, stepFor, type Goal, type Level, type Todo } from '../lib/api'
+import { api, doneStepOf, extraFor, messageOf, stepCount, stepFor, type Goal, type Level, type Todo } from '../lib/api'
 import { LEVELS, energyToday, setEnergy } from '../lib/energy'
 import { dateOf } from '../lib/month'
 import { colorsOf, ideaFor } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
-import { checkInDue, looksReached } from '../lib/progress'
+import { amount, checkInDue, looksReached, shortDate, wayOf } from '../lib/progress'
 import { finishOf, keepNotYet, notYetGoals } from '../lib/saved'
 import { clock, useSecondsLeft, useTimer } from '../lib/timer'
 import { Banner } from './Banner'
 import { OnBreak } from './Break'
+import { AddAmount } from './AddAmount'
 import { Check } from './Icons'
 import { InstallNotice } from './InstallApp'
+import { Move } from './Move'
 import { Note } from './Note'
 import { Photo } from './Photo'
 import { Reminders } from './Reminders'
@@ -22,7 +24,7 @@ interface Props {
   todos: Todo[]
   link?: 'checking' | 'offline' // the goals may have changed since they were saved here
   pushKey: string
-  onStep: (id: string, done: boolean, step: string) => void // after a goal's step was saved
+  onStep: (id: string, done: boolean, step: string, level: Level) => void // after a goal's step was saved
   onNote: (id: string, note: string, day: string) => void // after a note was saved
   onFocus: (id: string) => void
   onTodos: (change: (old: Todo[]) => Todo[]) => void // after a to-do was saved
@@ -38,6 +40,8 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
   const [level, setLevel] = useState<Level>(energyToday)
   const [more, setMore] = useState(false)
   const [late, setLate] = useState(false) // ticked something for yesterday, so it stays in sight to take back
+  const [again, setAgain] = useState<string>() // a goal to add another amount to
+  const [moved, setMoved] = useState('') // where a step just went
   const [notYet, setNotYet] = useState(notYetGoals)
 
   const now = new Date()
@@ -46,7 +50,10 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
   const colors = colorsOf(goals)
   const isPlanned = (g: Goal) => g.doneToday || g.week.some((d) => d.date === today)
   const planned = goals.filter(isPlanned)
-  const others = goals.filter((g) => !isPlanned(g) && !g.reached)
+  // A step whose day has passed waits here, without blame, until it gets another day.
+  const isLate = (g: Goal) => !g.reached && !isPlanned(g) && !!g.next?.due && g.next.due < today
+  const passed = goals.filter(isLate)
+  const others = goals.filter((g) => !isPlanned(g) && !g.reached && !isLate(g))
   const resting = breakUntil >= today // both like "2027-01-05"
   const yesterday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
   const before = goals.filter((g) => g.yesterday)
@@ -59,22 +66,33 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
   const done = planned.filter((g) => g.doneToday).length + todos.filter((item) => item.done).length
 
   const step = (g: Goal) => {
-    const title = g.doneToday && g.doneStep ? g.doneStep : stepFor(g, level)
+    const looks = { disabled: checking, picture: pictureOf(g, pictures), color: colors.get(g.id) }
+    const move = !g.doneToday && (isPlanned(g) || isLate(g)) && <Move goal={g} now={now} late={isLate(g)} disabled={checking} onMoved={async (to) => { setMoved(`${g.title}: ${to}`); await reload() }} />
+    const undo = async () => { await api.undoDone(g.id); await reload() }
+    if (g.kind === 'number' && (!g.doneToday || again === g.id)) {
+      return <AddAmount key={g.id} goal={g} level={level} {...looks} onAdded={async () => { await reload(); setAgain(undefined) }}>{g.doneToday ? <button className="act" onClick={() => setAgain(undefined)}>{t('Cancel')}</button> : move}</AddAmount>
+    }
+    const title = !g.doneToday ? stepFor(g, level) : g.kind === 'number' && g.added > 0 ? t('Added {amount}', { amount: amount(g.added, g.unit) }) : doneStepOf(g) || stepFor(g, level)
+    const about = g.kind !== 'habit' ? `${g.title}, ${wayOf(g)}` : g.doneToday ? t('{goal}, {steps} so far', { goal: g.title, steps: stepCount(g.steps) }) : g.title
     return (
-      <Row key={g.id} title={title} extra={g.doneToday ? undefined : extraFor(g, level)} about={g.doneToday ? t('{goal}, {steps} so far', { goal: g.title, steps: stepCount(g.steps) }) : g.title} name={`${title}, ${g.title}`}
-        done={g.doneToday} disabled={checking} picture={pictureOf(g, pictures)} color={colors.get(g.id)}
+      <Row key={g.id} title={title} extra={g.doneToday ? undefined : extraFor(g, level)} name={`${title}, ${g.title}`} done={g.doneToday} {...looks}
+        about={isLate(g) ? t('{goal}. {date} has passed.', { goal: g.title, date: shortDate(g.next!.due!) }) : about}
         save={async (on) => {
-          await (on ? api.markDone(g.id, level, level === 'low' ? undefined : g.next?.id) : api.undoDone(g.id))
-          onStep(g.id, on, title)
-        }}
-        action={planned.includes(g) && !g.doneToday ? { label: t('Not today'), name: `${t('Not today')}: ${g.title}`, run: async () => { await api.notToday(g.id); await reload() } } : undefined}>
+          if (!on && g.kind === 'number') return undo()
+          await (on ? api.markDone(g.id, level, g.next?.id) : api.undoDone(g.id))
+          onStep(g.id, on, g.kind === 'project' && g.next ? g.next.title : title, level)
+          if (g.kind === 'project') await reload() // the next step takes its place, and dates move along
+        }}>
         {g.doneToday ? <Note goal={g} day={today} disabled={checking} onSaved={(note) => onNote(g.id, note, today)} /> : <TimerButton goal={g} onClick={() => onFocus(g.id)} />}
+        {g.doneToday && g.kind === 'number' && <button className="act" aria-label={`${t('Add more')}: ${g.title}`} disabled={checking} onClick={() => setAgain(g.id)}>{t('Add more')}</button>}
+        {move}
       </Row>
     )
   }
   const lateStep = (g: Goal) => {
     const { done, step } = g.yesterday!
-    const title = done ? step : stepFor(g, 'medium')
+    const title = done && step ? step : stepFor(g, 'medium')
+    if (g.kind === 'number' && !done) return <AddAmount key={g.id} goal={g} level="medium" day={yesterday} disabled={checking} picture={pictureOf(g, pictures)} color={colors.get(g.id)} onAdded={async () => { setLate(true); await reload() }} />
     return (
       <Row key={g.id} title={title} about={g.title} name={`${t('Yesterday')}: ${title}, ${g.title}`} done={done} disabled={checking} picture={pictureOf(g, pictures)} color={colors.get(g.id)}
         save={async (on) => {
@@ -109,6 +127,13 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
           <p className="soft">{noPlan ? checking ? t('Your plan for this week is on its way.') : t('Your plan for this week comes when you are online.') : t('No goal is planned today. Rest, or add something small.')}</p>
         )}
         {all > 0 && <ul className="todos" aria-label={t('To do today')}>{planned.map(step)}{todos.map(todo)}</ul>}
+        <p role="status" className="moved">{moved}</p>
+        {passed.length > 0 && !resting && (
+          <section className="late" aria-label={t('Waiting for a new day')}>
+            <h2>{t('Waiting for a new day')}</h2>
+            <ul className="todos">{passed.map(step)}</ul>
+          </section>
+        )}
         <AddTodo goals={goals} disabled={checking} onAdded={(added) => onTodos((old) => [...old.filter((o) => o.id !== added.id), added])} />
         {(missed || late) && (
           <section className="late" aria-label={t('Yesterday')}>

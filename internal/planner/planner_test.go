@@ -41,7 +41,7 @@ func claude(t *testing.T, status int, stop, text string) (*planner.Planner, *str
 }
 
 const good = `{"topic":"money","line":"I save.","stepLow":"a","stepMedium":"b\nb","stepFull":"c","hasNumber":true,"start":0,"target":24000000,"unit":"IDR",
-	"pieces":[{"title":"- Know my costs","pieces":["List them",""]},{"title":" ","pieces":["Lost"]}]}`
+	"pieces":[{"title":"- Know my costs","pieces":["List them",""]},{"title":"- Pay it","pieces":[]},{"title":" ","pieces":[" "]}]}`
 
 func TestPlan(t *testing.T) {
 	p, asked := claude(t, 200, "end_turn", good)
@@ -49,8 +49,8 @@ func TestPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Topic != "money" || plan.StepMedium != "b b" || plan.Target != 24000000 || len(plan.Pieces) != 1 ||
-		plan.Pieces[0].Title != "Know my costs" || len(plan.Pieces[0].Pieces) != 1 {
+	if plan.Topic != "money" || plan.StepMedium != "b b" || plan.Target != 24000000 || len(plan.Pieces) != 2 || plan.Pieces[1].Title != "Pay it" ||
+		plan.Pieces[0].Title != "List them" {
 		t.Fatalf("got %+v", plan)
 	}
 	for _, want := range []string{"Save 24 million", "2027-01-02", "2027-12-31", `"json_schema"`, `"fallbacks":"default"`} {

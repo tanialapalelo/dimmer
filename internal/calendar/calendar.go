@@ -82,7 +82,7 @@ func Write(weeks [][]goals.Goal, remindAt string, loc *time.Location, language s
 		}
 	}
 	taken := map[string]int{} // of those, the ones that have their time
-	for i, list := range weeks {
+	for _, list := range weeks {
 		for _, g := range list {
 			for _, d := range g.Week {
 				day, err := time.Parse(time.DateOnly, d.Date)
@@ -94,14 +94,16 @@ func Write(weeks [][]goals.Goal, remindAt string, loc *time.Location, language s
 				start := time.Date(day.Year(), day.Month(), day.Day(), 0, first, 0, 0, loc).Add(time.Duration(taken[d.Date]) * slot)
 				taken[d.Date]++
 				summary := g.Title
-				// Which piece comes next is only known for the days close by.
-				about := []string{say(language, "Low energy: %s", g.StepLow)}
+				about := []string{g.Step("medium", language)}
+				low := g.Step("low", language)
+				if d.Step != "" {
+					about[0], low = d.Step, goals.StepOf(d.Step, "low", language)
+				}
+				if low != about[0] {
+					about = append(about, say(language, "Low energy: %s", low))
+				}
 				if d.Done {
 					summary, about = say(language, "Done: %s", g.Title), nil
-				} else if i == 0 {
-					about = append([]string{g.Step("medium")}, about...)
-				} else {
-					about = append([]string{g.StepMedium}, about...)
 				}
 				event(g.ID+"-"+d.Date, summary, strings.Join(about, "\n"), func() {
 					line("DTSTART", start.UTC().Format("20060102T150405Z"))

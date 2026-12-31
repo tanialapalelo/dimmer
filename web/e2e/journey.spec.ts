@@ -25,7 +25,12 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
     return c.toDataURL('image/png').split(',')[1]!
   })
   await page.getByLabel('What do you want?').fill('Run a 10K')
-  await page.getByRole('button', { name: '7 times a week' }).click()
+  await page.getByRole('button', { name: /^Do it every week/ }).click()
+  for (const day of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']) {
+    const button = page.getByRole('button', { name: day, exact: true })
+    if (await button.getAttribute('aria-pressed') === 'false') await button.click()
+  }
+  await expect(page.getByText('You chose these days.')).toBeVisible()
   await page.getByLabel('Photo').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
   await page.getByRole('button', { name: 'Save goal' }).click()
 
@@ -83,9 +88,9 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Back' }).click()
   await expect(page.getByRole('list', { name: 'To do today' })).toBeVisible()
 
-  // Today asks for the smallest piece, and finishing it ticks it off.
+  // Today asks for what fits the day.
   await page.getByRole('button', { name: 'Today', exact: true }).click()
-  await expect(page.getByRole('checkbox', { name: 'Run and walk for 20 minutes, Run a 10K' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Run 3 km, slowly, Run a 10K' })).toBeVisible()
   await page.getByRole('button', { name: 'Low', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Walk for 10 minutes, Run a 10K' })).toBeVisible()
   await page.getByRole('button', { name: 'Medium', exact: true }).click()
@@ -110,22 +115,18 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await expect(page.getByRole('button', { name: 'Change your note: It rained, and I went anyway' })).toBeVisible()
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Streak' })).toContainText(/This week is safe|week/)
-  await expect(page.getByRole('checkbox', { name: 'Run and walk for 20 minutes' })).toBeChecked()
 
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Am I closer?' }).click()
-  await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('Run a 10KCloser')
+  await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('Run a 10KNot checked yet1 of')
   await expect(page.getByRole('region', { name: 'What you wrote' })).toContainText('It rained, and I went anyway')
 
   // A goal with a number, checked in once.
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Add a goal' }).click()
   await page.getByLabel('What do you want?').fill('Save money')
-  await page.getByRole('button', { name: 'Save goal' }).click()
-  await page.getByRole('button', { name: /^Save money/ }).click()
-  await page.getByRole('button', { name: 'Edit Save money' }).click()
-  await page.getByRole('button', { name: 'With a number' }).click()
-  await page.getByLabel('Goal number').fill('1.000')
+  await page.getByRole('button', { name: /^Reach a number/ }).click()
+  await page.getByLabel('How much?').fill('1.000')
   await page.getByRole('button', { name: 'Save goal' }).click()
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Am I closer?' }).click()
@@ -134,12 +135,35 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Save check-in' }).click()
   await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('250 IDR of 1,000 IDR, +250 IDR this week')
 
-  // "Not today" takes the step off today's plan, but not away.
+  // An amount is typed on Today, or taken back.
   await page.getByRole('button', { name: 'Today', exact: true }).click()
-  const later = page.getByRole('button', { name: 'Not today: Save money' })
   await expect(page.getByRole('list', { name: 'To do today' })).toBeVisible()
-  if (await later.isVisible()) await later.click() // it may be planned for another day already
-  await expect(page.getByRole('button', { name: 'Do something extra' })).toBeVisible()
+  const field = page.getByLabel('Amount in IDR: Save money')
+  if (await field.isHidden()) await page.getByRole('button', { name: 'Do something extra' }).click() // it may be planned for another day
+  await field.fill('100')
+  await field.press('Enter')
+  await expect(page.getByText('Added 100 IDR')).toBeVisible()
+  await expect(page.getByText('Save money, 350 IDR of 1,000 IDR')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Added 100 IDR, Save money' }).click()
+  await expect(page.getByText('Added 100 IDR')).toBeHidden()
+
+  // A goal with steps: every date can be changed, and a step moves to another day.
+  await page.getByRole('button', { name: 'Goals', exact: true }).click()
+  await page.getByRole('button', { name: 'Add a goal' }).click()
+  await page.getByLabel('What do you want?').fill('Get a passport')
+  await page.getByRole('button', { name: /^Finish it step by step/ }).click()
+  for (const [i, step] of ['Collect the documents', 'Book an appointment'].entries()) await page.getByLabel(`Step ${i + 1}`, { exact: true }).fill(step)
+  await page.getByRole('button', { name: /^Book an appointment: / }).click()
+  await page.locator('input[aria-label="Date of Book an appointment"]').fill(`${new Date().getFullYear() + 1}-02-14`)
+  await expect(page.getByRole('button', { name: /^Book an appointment: 14 Feb.*chosen by you/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Save goal' }).click()
+  await page.getByRole('button', { name: /^Get a passport/ }).click()
+  await expect(page.getByRole('button', { name: /^Book an appointment: 14 Feb.*chosen by you/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await page.getByRole('button', { name: 'Move: Get a passport' }).click()
+  await page.getByRole('group', { name: 'Move Get a passport to' }).getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(page.getByText(/^Get a passport: moved to/)).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: 'Collect the documents, Get a passport' })).toBeHidden()
 
   await page.getByRole('button', { name: 'Settings' }).click()
   // The calendar can be read without signing in, until its link is turned off.
@@ -186,7 +210,8 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
 
   // Chrome itself says whether the app can be installed.
   const devtools = await page.context().newCDPSession(page)
-  expect((await devtools.send('Page.getInstallabilityErrors')).installabilityErrors).toEqual([])
+  const { installabilityErrors } = await devtools.send('Page.getInstallabilityErrors')
+  expect(installabilityErrors.filter((e) => e.errorId !== 'in-incognito')).toEqual([]) // a test always runs in a private window
 
   // Without a connection the board still opens, photo included.
   await expect.poll(() => page.evaluate(async () => (await (await caches.open('app')).keys()).length)).toBeGreaterThan(2)
@@ -196,7 +221,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await expect(page.getByText('No connection.')).toBeVisible()
   await expect(page.getByText('Run a 10K, 1 step so far')).toBeVisible()
   await expect.poll(() => page.locator('.todos img[src^="/api/goals/"]').first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1080)
-  await page.getByRole('checkbox', { name: 'Run and walk for 20 minutes, Run a 10K' }).click()
+  await page.getByRole('checkbox', { name: 'Run 3 km, slowly, Run a 10K' }).click()
   await expect(page.getByRole('alert')).toContainText('Check your connection')
   await page.context().setOffline(false)
   await expect(page.getByText('No connection.')).toBeHidden({ timeout: 15_000 })
