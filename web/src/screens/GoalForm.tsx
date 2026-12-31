@@ -179,8 +179,8 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
         </section>
       )}
       {named && (
-        <div className="parts">
-          <label className="face" style={tinted(idea.color)}>
+        <div className="parts" style={tinted(idea.color)}>
+          <label className="face">
             {photoShown ? <img src={photoShown} alt="" /> : <Photo src={ready(idea.photos[0]!)} width="(min-width: 1000px) 380px, 100vw" />}
             <b>{input.line || input.title}</b>
             <span>{preparing ? t('Preparing photo…') : photoShown ? t('Change photo') : t('Use my own photo')}</span>
@@ -206,7 +206,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
 
             {full ? (
               <>
-              <section className="stack">
+              <section className="stack box">
                 <h2>{t('Small steps')}</h2>
                 <p className="soft">{t('Your goal, cut into things you can finish. Dimmer gives you one at a time, from top to bottom. Tick it off, and the next one comes.')}</p>
                 <p className="soft">{nextStep ? t('First up: {step}', { step: nextStep }) : t('Without small steps, Dimmer repeats your step for a normal day.')}</p>
@@ -215,14 +215,14 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
               </section>
 
               <div className="stack side">
-                <fieldset className="stack">
+                <fieldset className="stack box">
                   <legend><h2>{t('Sized to your energy')}</h2></legend>
                   <p className="soft">{t('Normal days follow your small steps first.')}</p>
                   <label className="field">{t('On a low energy day')}<input {...text('stepLow', 120, t('Walk for 10 minutes'))} /></label>
                   <label className="field">{t('On a normal day')}<input {...text('stepMedium', 120, t('Run 3 km'))} /></label>
                   <label className="field">{t('On a high energy day')}<input {...text('stepFull', 120, t('Run 5 km'))} /></label>
                 </fieldset>
-                <fieldset className="stack">
+                <fieldset className="stack box">
                   <legend><h2>{t('How will you see that you are closer?')}</h2></legend>
                   <div className="row">
                     <button type="button" className="word" aria-pressed={!counted} onClick={() => count(false)}>{t('By finished steps')}</button>
@@ -245,7 +245,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
           </div>
 
           {full && (
-            <div className="stack says">
+            <div className="stack box says">
               <label className="field">{t('Sentence on your board')}<input {...text('line', 60, t('I finish what I start.'))} /></label>
               <label className="field">{t('Why it matters, if you like')}<input {...text('why', 200, t('To feel strong again'))} /></label>
             </div>
@@ -259,9 +259,9 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
         {named && <button className="primary" disabled={busy || preparing || planning}>{t('Save goal')}</button>}
         {onCancel && <button type="button" className="secondary" onClick={onCancel}>{t('Cancel')}</button>}
       </div>
-      {goal && !asking && <button type="button" className="plain" onClick={() => setAsking(true)}>{t('Delete goal')}</button>}
+      {goal && !asking && <button type="button" className="plain danger" onClick={() => setAsking(true)}>{t('Delete goal')}</button>}
       {goal && asking && (
-        <button type="button" className="plain" disabled={busy} onClick={() => run(async () => { await api.deleteGoal(goal.id); await onSaved() })}>
+        <button type="button" className="primary danger" disabled={busy} onClick={() => run(async () => { await api.deleteGoal(goal.id); await onSaved() })}>
           {t('Delete {goal} and its {steps}', { goal: goal.title, steps: stepCount(goal.steps) })}
         </button>
       )}
@@ -274,7 +274,7 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
 function Preview({ input, outline }: { input: GoalInput; outline: string }) {
   const parts = readOutline(outline)
   return (
-    <section className="preview wide" aria-label={t('What Dimmer makes of it')}>
+    <section className="preview box wide" aria-label={t('What Dimmer makes of it')}>
       <h2>{t('What Dimmer makes of it')}</h2>
       <dl className="rungs">
         <div><dt>{t('On a low day')}</dt><dd>{input.stepLow}</dd></div>

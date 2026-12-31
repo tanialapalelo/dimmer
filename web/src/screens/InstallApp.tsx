@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { askToInstall, useInstall } from '../lib/install'
 import { t } from '../lib/words'
+import { Panel } from './Panel'
 
 const LATER = 'dimmer-install-later'
 
@@ -40,8 +41,7 @@ export function InstallSettings() {
   const state = useInstall()
   if (state === 'installed') return null
   return (
-    <section className="stack panel">
-      <h2>{t('Install')}</h2>
+    <Panel look="install" title={t('Install')}>
       {state === 'ready' && (
         <>
           <p>{t('Dimmer opens from your home screen, without the browser around it.')}</p>
@@ -50,6 +50,6 @@ export function InstallSettings() {
       )}
       {state === 'iphone' && <p>{t('Make a restore link below and copy it. Then tap Share (it may be under the … button), choose Add to Home Screen, open Dimmer from there and paste the link.')}</p>}
       {state === 'manual' && <p>{t("If Dimmer isn't on your home screen yet, open your browser's menu and choose Install app or Add to Home screen.")}</p>}
-    </section>
+    </Panel>
   )
 }

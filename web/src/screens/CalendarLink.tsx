@@ -1,12 +1,12 @@
 import { t } from '../lib/words'
 import { CopyLink } from './CopyLink'
+import { Panel } from './Panel'
 
 /** The planned steps in the calendar app someone already uses. link is only known right after it was made. */
 export function CalendarLink({ on, link, onMake, onEnd }: { on: boolean; link: string; onMake: () => void; onEnd: () => void }) {
   const address = `${window.location.origin}/api/calendar/${link}.ics`
   return (
-    <section className="stack panel">
-      <h2>{t('In your own calendar')}</h2>
+    <Panel look="calendar" title={t('In your own calendar')}>
       <p>{t('See your planned steps in Google Calendar, Apple Calendar or Outlook, four weeks ahead. Changes follow by themselves, usually within a day.')}</p>
       {link && (
         <>
@@ -20,6 +20,6 @@ export function CalendarLink({ on, link, onMake, onEnd }: { on: boolean; link: s
       <p className="soft">{t('Anyone with this link can read the names of your goals and your planned steps, so keep it private.')}</p>
       <button className="secondary" onClick={onMake}>{on ? t('Make a new calendar link') : t('Make a calendar link')}</button>
       {on && <button className="plain" onClick={onEnd}>{t('Turn off the calendar link')}</button>}
-    </section>
+    </Panel>
   )
 }
