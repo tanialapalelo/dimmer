@@ -16,14 +16,14 @@ func get(t *testing.T, path string) *httptest.ResponseRecorder {
 		t.Fatal(err)
 	}
 	for name, text := range map[string]string{
-		"index.html":  `<title>%TITLE%</title><link rel="canonical" href="%URL%"><meta name="robots" content="%ROBOTS%"><meta content="%SITE%/og.jpg"><meta name="ai" content="%AI%">`,
+		"index.html":  `<title>%TITLE%</title><link rel="canonical" href="%URL%"><meta name="robots" content="%ROBOTS%"><meta content="%SITE%/og.jpg"><meta name="ai" content="%AI%"><meta name="count" content="%COUNT%">`,
 		"assets/a.js": "app", "sw.js": "worker",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	h := spaHandler(os.DirFS(dir), "https://dimmer.example/", "mailto:hi@dimmer.example", true)
+	h := spaHandler(os.DirFS(dir), "https://dimmer.example/", "mailto:hi@dimmer.example", "an-id", true)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 	return w
@@ -49,7 +49,7 @@ func TestStatusOfEveryKindOfAddress(t *testing.T) {
 
 func TestPagesTellSearchEnginesWhatTheyAre(t *testing.T) {
 	front := get(t, "/").Body.String()
-	for _, want := range []string{"vision board with one small step a day</title>", `href="https://dimmer.example/"`, `content="index, follow`, `https://dimmer.example/og.jpg`, `name="ai" content="on"`} {
+	for _, want := range []string{"vision board with one small step a day</title>", `href="https://dimmer.example/"`, `content="index, follow`, `https://dimmer.example/og.jpg`, `name="ai" content="on"`, `name="count" content="an-id"`} {
 		if !strings.Contains(front, want) {
 			t.Errorf("front page misses %s: %s", want, front)
 		}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { sendWaiting } from './lib/arrangement'
 import { ApiError, api, type Arranged, type Goal, type Level, type Me, type Todo } from './lib/api'
 import { pictureOf, picturesOf } from './lib/photos'
+import { screenOf, visit } from './lib/count'
 import { withAmount } from './lib/progress'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, keepNewLink, linkChanged, linkUnsaved, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, setLinkUnsaved, today } from './lib/saved'
@@ -56,6 +57,7 @@ async function readState(): Promise<State> {
 
 export function App() {
   useSyncExternalStore(onLanguage, language) // every text on screen changes with it
+  useEffect(() => { if (window.location.pathname === '/privacy') visit('/privacy') }, [])
   return <Safe>{window.location.pathname === '/privacy' ? <Privacy /> : <Dimmer />}</Safe>
 }
 
@@ -134,6 +136,9 @@ function Dimmer() {
     if (timerNow()?.goalId === focus) dropTimer()
     back({ tab: 'Today', focus })
   }, [over, focus, back])
+
+  const screen = token ? '/restore' : state.name === 'out' ? '/welcome' : state.name !== 'in' ? undefined : state.goals.length === 0 && view.tab !== 'Settings' ? '/choose-goals' : screenOf(view)
+  useEffect(() => { if (screen) visit(screen) }, [screen])
 
   useEffect(() => onLinkChanged(() => { keepNewLink(); setFresh(undefined) }), [])
 

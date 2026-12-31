@@ -456,6 +456,10 @@ export const INDONESIAN = {
   'What is saved': 'Apa yang disimpan',
   'Your goals, notes, photos and settings, also on this device, and a cookie that keeps you signed in.': 'Tujuan, catatan, foto, dan pengaturanmu, juga di perangkat ini, dan cookie yang membuatmu tetap masuk.',
   'No name, no email, no trackers.': 'Tanpa nama, tanpa email, tanpa pelacak.',
+  'No name and no email.': 'Tanpa nama dan tanpa email.',
+  'What is counted': 'Apa yang dihitung',
+  'Which screens and buttons are used, the kind of device, the site you came from and roughly where you are. Never your goals or what you write, and without a cookie.': 'Layar dan tombol yang dipakai, jenis perangkat, situs asalmu, dan kira-kira lokasimu. Tidak pernah tujuan atau tulisanmu, dan tanpa cookie.',
+  'If your browser asks not to be tracked, nothing is counted.': 'Kalau browsermu meminta agar tidak dilacak, tidak ada yang dihitung.',
   'Who can see it': 'Siapa yang bisa melihatnya',
   'Your board is not public.': 'Papanmu tidak terbuka untuk umum.',
   'Anyone who has your restore link can open and change it, so keep that link to yourself.': 'Siapa pun yang punya link pemulihanmu bisa membuka dan mengubahnya, jadi simpan link itu untukmu sendiri.',
@@ -538,7 +542,7 @@ export const INDONESIAN = {
   'It tells you if you are closer': 'Memberi tahu kalau kamu makin dekat',
   'There is nothing extra to fill in. From the steps you tick and the amounts you add, you see for each goal whether you are closer, on plan or standing still.': 'Tidak ada yang perlu diisi lagi. Dari langkah yang kamu centang dan jumlah yang kamu tambah, terlihat untuk setiap tujuan apakah kamu makin dekat, sesuai rencana, atau tetap di tempat.',
   'It stays yours': 'Tetap milikmu',
-  'No name, no email, no ads and no trackers. You can download everything or delete it whenever you want.': 'Tanpa nama, email, iklan, atau pelacak. Kamu bisa mengunduh semuanya atau menghapusnya kapan saja.',
+  'No name, no email and no ads. You can download everything or delete it whenever you want.': 'Tanpa nama, email, atau iklan. Kamu bisa mengunduh semuanya atau menghapusnya kapan saja.',
 
   // A timer for one step
   'Timer': 'Timer',

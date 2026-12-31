@@ -7,7 +7,7 @@ import (
 
 func TestFromEnv(t *testing.T) {
 	good := map[string]string{
-		"DATABASE_URL": "postgres://x", "MAX_PEOPLE": "", "CONTACT": "", "VAPID_PUBLIC_KEY": "a", "VAPID_PRIVATE_KEY": "b", "SITE_URL": "https://dimmer.example", "PORT": "",
+		"DATABASE_URL": "postgres://x", "MAX_PEOPLE": "", "CONTACT": "", "UMAMI_WEBSITE_ID": "01234567-89ab-cdef-0123-456789abcdef", "VAPID_PUBLIC_KEY": "a", "VAPID_PRIVATE_KEY": "b", "SITE_URL": "https://dimmer.example", "PORT": "",
 	}
 	set := func(t *testing.T) {
 		for k, v := range good {
@@ -29,7 +29,7 @@ func TestFromEnv(t *testing.T) {
 			t.Fatalf("got %+v, %v", c, err)
 		}
 	})
-	for k, bad := range map[string]string{"DATABASE_URL": "", "MAX_PEOPLE": "-1", "CONTACT": "javascript:alert(1)", "VAPID_PUBLIC_KEY": "", "SITE_URL": "http://localhost.example", "PORT": "abc"} {
+	for k, bad := range map[string]string{"DATABASE_URL": "", "MAX_PEOPLE": "-1", "CONTACT": "javascript:alert(1)", "UMAMI_WEBSITE_ID": "my site", "VAPID_PUBLIC_KEY": "", "SITE_URL": "http://localhost.example", "PORT": "abc"} {
 		t.Run(k, func(t *testing.T) {
 			set(t)
 			t.Setenv(k, bad)
