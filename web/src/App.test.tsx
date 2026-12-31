@@ -1047,6 +1047,26 @@ describe('today', () => {
     expect(await screen.findByRole('button', { name: 'Take a break' })).toBeVisible()
   })
 
+  it('does not show a day as planned while a tick on a free day is taken back', async () => {
+    let doneToday = false
+    let answer = () => {}
+    const today = dateOf(new Date())
+    const list = () => ({ body: [goal('a', 'Shop', { kind: 'project', usual: [], doneToday, week: doneToday ? [{ date: today, done: true }] : [] })] })
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': list, 'POST /api/goals/a/done': () => { doneToday = true; return {} },
+      'DELETE /api/goals/a/done': () => new Promise((resolve) => { answer = () => { doneToday = false; resolve({}) } }) })
+    render(<App />)
+    const cell = async () => within(await screen.findByRole('region', { name: 'This week' })).getByRole('checkbox', { name: /^Shop, / })
+    expect(await cell()).toHaveAttribute('data-mark', 'none')
+    await user.click(await cell())
+    await waitFor(async () => expect(await cell()).toHaveAttribute('data-mark', 'done'))
+    await waitFor(async () => expect(await cell()).toHaveAttribute('aria-disabled', 'false'))
+    await user.click(await cell())
+    expect(await cell()).toHaveAttribute('data-mark', 'none') // the server has not answered yet
+    answer()
+    await waitFor(async () => expect(await cell()).toHaveAttribute('aria-disabled', 'false'))
+    expect(await cell()).toHaveAttribute('data-mark', 'none')
+  })
+
   it('offers to finish a goal that is all done, and can put it back', async () => {
     let reached: string | null = null
     const calls = fakeServer({

@@ -22,9 +22,13 @@ interface Props {
 /** Whether an amount is filled in, instead of a tick. */
 const fills = (g: Goal) => g.kind === 'number' && !tickOf(g)
 
+/** What a done day most likely is without its tick, until the server says so. */
+const usualOn = (g: Goal, date: string) => (g.kind !== 'project' && g.usual.includes(new Date(`${date}T00:00:00`).getDay() || 7) ? 'planned' : 'none')
+
 /** A row for each goal and a column for each day. Today and yesterday can be ticked here. */
 export function Week({ goals: all, now, level, colors, disabled, reload, onAmount }: Props) {
   const [saving, setSaving] = useState<string>() // the goal and day that is being saved
+  const [before, setBefore] = useState<Record<string, 'planned' | 'none'>>({}) // what a day was before it was ticked here
   const [adding, setAdding] = useState<{ id: string; date: string }>() // a number is typed, not ticked
   const [error, setError] = useState('')
   const today = dateOf(now)
@@ -49,6 +53,8 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
     }
   }
   const tick = (g: Goal, date: string, on: boolean) => run(g.id + date, () => {
+    const mark = markOf(g, date, now)
+    if (on && mark !== 'done') setBefore((old) => ({ ...old, [g.id + date]: mark }))
     const day = date === yesterday ? date : undefined
     if (on && tickOf(g) === 'day') return api.addAmount(g.id, crypto.randomUUID(), 1, day)
     return on ? api.markDone(g.id, day ? 'medium' : level, g.next?.id, day) : api.undoDone(g.id, day)
@@ -72,7 +78,7 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
                   const mark = markOf(g, date, now)
                   const on = saving === g.id + date && !fills(g) ? mark !== 'done' : mark === 'done'
                   const name = `${g.title}, ${nameOf(date)}`
-                  const looks = { 'data-mark': on ? 'done' : mark === 'done' ? 'planned' : mark, 'data-today': date === today }
+                  const looks = { 'data-mark': on ? 'done' : mark === 'done' ? before[g.id + date] ?? usualOn(g, date) : mark, 'data-today': date === today }
                   const inside = on ? <Check /> : null
                   const open = !g.reached && (date === today || (date === yesterday && (g.yesterday !== null || g.started <= yesterday)))
                   if (!open) return <span key={date} {...looks}><span className="sr-only">{`${nameOf(date)}: ${mark === 'done' ? t('done') : mark === 'planned' ? t('planned') : t('free')}`}</span>{inside}</span>
