@@ -15,10 +15,11 @@ interface Props {
   colors: Map<string, string>
   disabled: boolean
   reload: () => Promise<void>
+  onAmount: (id: string, value: number, day?: string) => void
 }
 
 /** A row for each goal and a column for each day. Today and yesterday can be ticked here. */
-export function Week({ goals: all, now, level, colors, disabled, reload }: Props) {
+export function Week({ goals: all, now, level, colors, disabled, reload, onAmount }: Props) {
   const [saving, setSaving] = useState<string>() // the goal and day that is being saved
   const [adding, setAdding] = useState<{ id: string; date: string }>() // a number is typed, not ticked
   const [error, setError] = useState('')
@@ -78,7 +79,7 @@ export function Week({ goals: all, now, level, colors, disabled, reload }: Props
               </div>
               {adding?.id === g.id && (
                 <ul className="todos">
-                  <AddAmount key={adding.date} goal={g} level={adding.date === today ? level : 'medium'} day={adding.date === yesterday ? yesterday : undefined} disabled={disabled} color={colors.get(g.id)} onAdded={async () => { await reload(); setAdding(undefined) }}>
+                  <AddAmount key={adding.date} goal={g} level={adding.date === today ? level : 'medium'} day={adding.date === yesterday ? yesterday : undefined} disabled={disabled} color={colors.get(g.id)} onAdded={(value) => { onAmount(g.id, value, adding.date === yesterday ? yesterday : undefined); setAdding(undefined) }}>
                     {markOf(g, adding.date, now) === 'done' && <button type="button" className="act" disabled={disabled || saving !== undefined} onClick={() => void tick(g, adding.date, false).then(() => setAdding(undefined))}>{t('Take it back')}</button>}
                     <button type="button" className="act" onClick={() => setAdding(undefined)}>{t('Cancel')}</button>
                   </AddAmount>

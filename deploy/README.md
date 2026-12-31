@@ -15,7 +15,7 @@ installing only work over HTTPS.
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | from step 1 |
    | `SITE_URL` | the public address |
    | `ANTHROPIC_API_KEY` | optional; set a monthly limit at the provider too |
-   | `CONTACT` | where people can ask about their data: `https://…` or `mailto:…`. It is public. Without it the privacy page names nobody to ask, so set it |
+   | `CONTACT` | where people can ask about their data: `https://…` or `mailto:…`. It is public, on the privacy page |
    | `MAX_PEOPLE` | optional, 500 when left out |
    | `APP_PORT` | optional, 8137 when left out |
 

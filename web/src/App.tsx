@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { sendWaiting } from './lib/arrangement'
 import { ApiError, api, type Arranged, type Goal, type Level, type Me, type Todo } from './lib/api'
 import { pictureOf, picturesOf } from './lib/photos'
+import { withAmount } from './lib/progress'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, keepNewLink, linkChanged, linkUnsaved, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, setLinkUnsaved, today } from './lib/saved'
 import { dropTimer, timerNow } from './lib/timer'
@@ -118,6 +119,9 @@ function Dimmer() {
       goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, doneStep: done ? step : '', doneLevel: done ? level : '', steps: g.steps + (done ? 1 : -1) } : g)),
     }))
   }
+
+  // Shown from here, so a slow or lost answer never looks like an amount that has to be typed again.
+  const amountSaved = (id: string, value: number, day?: string) => saved((old) => ({ goals: old.goals.map((g) => (g.id === id ? withAmount(g, value, day) : g)) }))
 
   // A note that was saved just after midnight is about the day before.
   const noteSaved = (id: string, note: string, day: string) => saved((old) => ({ goals: old.goals.map((g) => (g.id === id && day === old.date ? { ...g, note } : g)) }))
@@ -250,6 +254,7 @@ function Dimmer() {
         <Templates
           goals={goals} breakUntil={me.breakUntil} at={view.making} onAt={(making) => go({ ...view, making })} onBack={() => back()}
           onStart={() => setPicking(true)}
+          onFailed={(some) => { if (goals.length > 0 || !some) setPicking(false) }}
           onOwn={(title) => { setPicking(false); setOwnTitle(title); if (goals.length > 0) return go({ tab: 'Goals', form: 'new' }, true); setOwn(true); window.scrollTo(0, 0) }}
           onSaved={async () => { go(choosing ? { tab: 'Goals' } : { tab: 'Board' }); await reload(); setPicking(false) }}
         />
@@ -273,7 +278,7 @@ function Dimmer() {
         {(tab !== 'Today' || focused) && backButton}
         {tab !== 'Settings' && !focused && gear}
         {focused && <Focus key={focused.id} goal={focused} picture={pictureOf(focused, picturesOf(goals))} disabled={state.link === 'checking'} onDone={(step, today) => { if (today) return stepSaved(focused.id, true, step); back(view); saved(() => ({})) }} onLeave={() => back(view)} />}
-        {tab === 'Today' && !focused && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onNote={noteSaved} onFocus={(id) => go({ tab: 'Today', focus: id })} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} breakUntil={me.breakUntil} asksPace={me.asksPace ?? false} onBreak={load} />}
+        {tab === 'Today' && !focused && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onAmount={amountSaved} onNote={noteSaved} onFocus={(id) => go({ tab: 'Today', focus: id })} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} breakUntil={me.breakUntil} asksPace={me.asksPace ?? false} onBreak={load} />}
         {tab === 'Board' && <Board goals={goals} me={me} board={board} checking={state.link === 'checking'} arranging={view.arrange ?? false} sharing={view.share === true} onArrange={(how) => go({ tab: 'Board', arrange: how })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
         {tab === 'Goals' && !view.progress && <Goals goals={goals} title={ownTitle} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} breakUntil={me.breakUntil} onBreak={load} />}
         {tab === 'Goals' && view.progress && <Review goals={goals} onSwitch={switchTo} onEdit={(id) => go({ tab: 'Goals', form: id })} />}
