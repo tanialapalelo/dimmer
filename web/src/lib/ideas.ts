@@ -25,7 +25,7 @@ export interface Idea extends Written {
 
 // The first one that fits a name wins, so what is more specific comes first.
 const IDEAS: [Topic, RegExp, Idea][] = [
-  ['phone', /\b(screen time|scroll\w*|doomscroll\w*|((less|quit|stop|detox|limit|cut|kurangi|mengurangi|berhenti|batasi|puasa)\b.*\b(phone|hp|gadget|social media|medsos|sosmed|instagram|tiktok)))\b/i, {
+  ['phone', /\b(screen time|scroll\w*|doomscroll\w*)\b|(?=.*\b(less|quit|stop|detox|limit|cut|reduce|delete|kurang\w*|mengurangi|sedikit|berhenti|batasi|puasa|hapus)\b)(?=.*\b(phone|hp|gadget|social media|medsos|sosmed|instagram|ig|tiktok|twitter)\b)/i, {
     color: '#41407a',
     photos: ['cocoa', 'night', 'bed', 'lily', 'arch'], icon: 'heart',
     title: 'Less time on my phone',
@@ -46,7 +46,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     line: 'I owe less every month.', low: 'Look at what I still owe', medium: 'Put a little extra aside for it', full: 'Pay a part and update my list',
     pieces: 'See all of it\n- List every debt and its interest\n- Pick the one to pay first\nPay faster\n- Find one cost to cut\n- Set a fixed amount for each month\n- Make the first extra payment\nFinish the first one',
   }],
-  ['home', /\b(kpr|mortgage|(buy|own|build|renovat\w*|beli|membeli|punya|bangun|membangun|renovasi|merenovasi)\b.*\b(house|home|apartment|rumah|apartemen))\b/i, {
+  ['home', /\b(kpr|mortgage)\b|\b((buy|build|renovat\w*|(?<!at my )own)( \w+){0,2}|(beli|membeli|punya|bangun|membangun|renovasi|merenovasi)( \w+)?) (house|home|apartment|rumah|apartemen)\b(?! (gym|office|tangga))/i, {
     color: '#0f5c6c',
     photos: ['view', 'window', 'shelf', 'desk', 'dusk'], icon: 'star',
     title: 'A home of my own',
@@ -59,13 +59,6 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     title: 'Our wedding',
     line: 'We plan it together, calmly.', low: 'Save one idea we both like', medium: 'Work on one decision', full: 'Visit or call one vendor',
     pieces: 'Agree on the big things\n- Talk about what we both want\n- Set the budget\n- Write the guest list\nFix the date\n- Pick the date\n- Book the place\nPlan the day\n- Pick the food\n- Pick the photographer\n- Send the invitations',
-  }],
-  ['kids', /\b(kids?|child(ren)?|anak(ku|-anak)?|baby|bayi|parent(ing)?|daughter|sons?)\b/i, {
-    color: '#7a3048',
-    photos: ['bouquet', 'cocoa', 'sun', 'bed', 'page'], icon: 'heart',
-    title: 'More time with my kids',
-    line: 'I am there for my kids.', low: 'Listen for 5 minutes without my phone', medium: 'Play or read together', full: 'Do something they pick',
-    pieces: 'Find our moments\n- Ask what they like doing with me\n- Pick a fixed moment each day\nMake it ours\n- Read one book together\n- Plan one day out\n- Make a photo of us',
   }],
   ['sleep', /\b(sleep\w*|tidur|begadang|insomnia|bangun (lebih )?pagi|wake up|early bird)\b/i, {
     color: '#41407a',
@@ -88,21 +81,21 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     line: 'I make time for what I believe.', low: 'Say one short prayer', medium: 'Take 10 quiet minutes for it', full: 'Take half an hour for it',
     pieces: 'Make room for it\n- Pick a time of day\n- Get the place ready\nKeep going\n- Pick what to read\n- Finish the first part\n- Go together with someone',
   }],
-  ['language', /\b(bahasa|languages?|english|inggris|ielts|toefl|jlpt|topik|speaking|spanish|french|german|mandarin|vocabulary|kosakata)\b/i, {
+  ['language', /\b(bahasa|languages?|english|inggris|ielts|toefl|jlpt|topik|vocabulary|kosakata)\b|\b(spanish|french|german|italian|dutch|portuguese|russian|turkish|mandarin|chinese|japanese|korean|arabic)\b(?! (cook\w*|cuisine|food|bak\w*|recipes?|history|art|skin\w*|drama\w*))|\bbelajar (jepang|korea|arab|jerman|prancis|perancis|spanyol|belanda|turki)\b/i, {
     color: '#2c4a78',
     photos: ['view', 'window', 'desk', 'page', 'latte'], icon: 'book',
     title: 'Learn a language',
     line: 'I say a little more every week.', low: 'Repeat 5 words', medium: 'Practice for 25 minutes', full: 'Talk with someone, or watch something in it',
     pieces: 'Know the basics\n- Pick one course or app\n- Learn to introduce myself\n- Learn the 100 most used words\nUse it\n- Watch one episode in it\n- Write a short message\n- Have a first conversation\nCheck my level\n- Take a practice test',
   }],
-  ['job', /\b(jobs?|kerja baru|pekerjaan|(cari|dapat|pindah) kerja|career|kari(r|er)|promot\w*|promosi|naik jabatan|resign|cv|resume|interviews?|gaji)\b/i, {
+  ['job', /\b(jobs?|kerja baru|pekerjaan|(cari|dapat|pindah) kerja|career|kari(r|er)|promot\w*|promosi|(naik|kenaikan) (jabatan|gaji)|resign|cv|resume|interviews?)\b/i, {
     color: '#2c4a78',
     photos: ['desk', 'view', 'latte', 'shelf', 'window'], icon: 'up',
     title: 'Find a new job',
     line: 'I am ready for the next step.', low: 'Look at one opening', medium: 'Work on my CV or an application', full: 'Send an application',
     pieces: 'Know what I want\n- Write down what matters in a job\n- List 10 companies\nGet ready\n- Update my CV\n- Ask someone to read it\n- Practice three interview questions\nGo for it\n- Send the first application\n- Talk to someone who works there',
   }],
-  ['business', /\b(business|bisnis|usaha|jualan|berjualan|umkm|shop|toko|side hustle|freelanc\w*|clients?|klien)\b/i, {
+  ['business', /\b(business|bisnis|usaha|jualan|berjualan|umkm|(open|start|run|my|own|online|coffee) (\w+ )?shop|toko|side hustle|freelanc\w*|clients?|klien)\b/i, {
     color: '#9a3b2e',
     photos: ['desk', 'latte', 'bw', 'view', 'shelf'], icon: 'up',
     title: 'Start my business',
@@ -116,12 +109,19 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     line: 'I share what I make.', low: 'Write down one idea', medium: 'Make one part of a post', full: 'Finish and share a post',
     pieces: 'Find my subject\n- Write down 10 ideas\n- Pick who I make it for\nMake the first one\n- Write the first script\n- Record or write it\n- Share it\nKeep going\n- Pick a fixed day\n- Look at what people liked',
   }],
-  ['code', /\b(cod(e|ing)|ngoding|programming|pemrograman|apps?|aplikasi|websites?|github|portfolio|portofolio|side projects?)\b/i, {
+  ['code', /\b(cod(e|ing)|ngoding|programming|pemrograman|apps?|aplikasi|websites?|github|side projects?)\b/i, {
     color: '#2f4f5c',
     photos: ['desk', 'latte', 'cocoa', 'shelf', 'dusk'], icon: 'up',
     title: 'Build my own project',
     line: 'I finish what I build.', low: 'Open the project for 5 minutes', medium: 'Build for 25 minutes', full: 'Build for two hours',
     pieces: 'Keep it small\n- Write what it does in one sentence\n- Pick the 3 things it needs first\nMake it work\n- Build the first part\n- Build the second part\n- Try it like a new user\nShow it\n- Put it online\n- Ask 3 people to try it',
+  }],
+  ['study', /\b(exams?|ujian|skripsi|thesis|tesis|disertasi|dissertation|kuliah|s[123]|master'?s|degree|beasiswa|scholarships?|lpdp|utbk|snbt|cpns|ipk|gpa|lulus|graduat\w*|sertif\w*|certif\w*)\b/i, {
+    color: '#2c4a78',
+    photos: ['shelf', 'page', 'desk', 'latte', 'cocoa'], icon: 'book',
+    title: 'Pass my exam',
+    line: 'I am ready when it counts.', low: 'Read one page of my notes', medium: 'Study for 25 minutes', full: 'Do a practice test',
+    pieces: 'Know what is asked\n- Write down the date and the rules\n- List the subjects\n- Get the material\nWork through it\n- Finish the first subject\n- Finish the hardest subject\n- Do a practice test\nBe ready\n- Repeat what went wrong\n- Get my papers ready',
   }],
   ['write', /\b(writ(e|ing)|nulis|menulis|tulis|novel|blog\w*|poems?|puisi|cerpen)\b/i, {
     color: '#5b2a5e',
@@ -130,14 +130,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     line: 'I write, even when it is one line.', low: 'Write one sentence', medium: 'Write for 25 minutes', full: 'Write a whole page',
     pieces: 'Know what it is about\n- Write the idea in one sentence\n- List the parts\nWrite the first version\n- Write the first page\n- Write the middle\n- Write the end\nShare it\n- Read it again after a week\n- Let one person read it',
   }],
-  ['study', /\b(exams?|ujian|skripsi|thesis|tesis|disertasi|kuliah|s[123]|master'?s?|degree|beasiswa|scholarships?|lpdp|utbk|snbt|cpns|ipk|gpa|lulus|graduat\w*|sertif\w*|certif\w*)\b/i, {
-    color: '#2c4a78',
-    photos: ['shelf', 'page', 'desk', 'latte', 'cocoa'], icon: 'book',
-    title: 'Pass my exam',
-    line: 'I am ready when it counts.', low: 'Read one page of my notes', medium: 'Study for 25 minutes', full: 'Do a practice test',
-    pieces: 'Know what is asked\n- Write down the date and the rules\n- List the subjects\n- Get the material\nWork through it\n- Finish the first subject\n- Finish the hardest subject\n- Do a practice test\nBe ready\n- Repeat what went wrong\n- Get my papers ready',
-  }],
-  ['tidy', /\b(tidy\w*|declutter\w*|clean(ing)? (up|out|the|my)|rapi\w*|merapikan|beres\w*|bersih-bersih|membersihkan|organi[sz](e|ing))\b/i, {
+  ['tidy', /^(?!.*\b(financ\w*|keuangan|uang|money)\b).*\b(tidy\w*|declutter\w*|clean(ing)? (up|out|the|my)|rapi\w*|merapikan|beres\w*|bersih-bersih|membersihkan|organi[sz](e|ing))\b/i, {
     color: '#4d5a1f',
     photos: ['satin', 'bed', 'shelf', 'lily', 'window'], icon: 'bow',
     title: 'A tidy home',
@@ -165,7 +158,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     line: 'I go where I want.', low: 'Learn 5 traffic signs', medium: 'Practice for 25 minutes', full: 'Take a driving lesson',
     pieces: 'Get started\n- Find a driving school or teacher\n- Learn the rules\n- Take the first lesson\nGet used to it\n- Practice parking\n- Drive on a busy road with someone\nGet my license\n- Gather my papers\n- Take the test',
   }],
-  ['money', /\b(sav(e|ing|ings)|tabung(an)?|nabung|menabung|money|uang|dana|invest\w*|gaji|hemat|emas|debt|utang)\b/i, {
+  ['money', /\b(sav(e|ing|ings)|tabung(an)?|nabung|menabung|money|uang|keuangan|financ\w*|dana|invest\w*|stocks?|saham|reksa ?dana|gaji|hemat|emas|debt|utang|shop(ping)? less|less shopping|belanja)\b/i, {
     color: '#1f4a3c',
     photos: ['bw', 'view', 'desk', 'shelf', 'dusk'], icon: 'wave', unit: 'IDR',
     title: 'Save money',
@@ -207,7 +200,14 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     line: 'I see more of the world.', low: 'Save one place I want to see', medium: 'Plan one part of the trip', full: 'Book something',
     pieces: 'Decide where and when\n- Pick the place\n- Pick the dates\nPay for it\n- Write a budget\n- Put the first part aside\nBook it\n- Check my passport\n- Book the flight\n- Book a place to stay',
   }],
-  ['work', /\b(work|kerja|job|karir|karier|career|cod(e|ing)|ngoding|projects?|proyek|belajar|study|studying|learn\w*|skills?|kursus|course|english|inggris|sertif\w*|certif\w*|exam|content|konten|bisnis|business|write|writing|nulis|menulis)\b/i, {
+  ['kids', /\bparent(ing)?\b|\b(time|play\w*|with|there for|waktu|main|bermain|dengan|bareng|bersama|sama|untuk|buat)\b.*\b(kids?|child(ren)?|anak(ku|-anak)?|daughters?|sons?)\b/i, {
+    color: '#7a3048',
+    photos: ['bouquet', 'cocoa', 'sun', 'bed', 'page'], icon: 'heart',
+    title: 'More time with my kids',
+    line: 'I am there for my kids.', low: 'Listen for 5 minutes without my phone', medium: 'Play or read together', full: 'Do something they pick',
+    pieces: 'Find our moments\n- Ask what they like doing with me\n- Pick a fixed moment each day\nMake it ours\n- Read one book together\n- Plan one day out\n- Make a photo of us',
+  }],
+  ['work', /\b(work|kerja|job|karir|karier|career|cod(e|ing)|ngoding|projects?|proyek|portfolio|portofolio|belajar|study|studying|learn\w*|skills?|kursus|course|english|inggris|sertif\w*|certif\w*|exam|content|konten|bisnis|business|write|writing|nulis|menulis)\b/i, {
     color: '#2c4a78',
     photos: ['latte', 'desk', 'view', 'shelf', 'cocoa'], icon: 'up',
     title: 'Learn a new skill',
@@ -228,7 +228,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
     line: 'My days have quiet in them.', low: 'Sit still for 2 minutes', medium: 'Take 10 quiet minutes', full: 'Take half an hour, phone away',
     pieces: 'Make room for it\n- Pick a time of day\n- Pick a place\nMake it easy\n- Leave my phone in another room',
   }],
-  ['people', /\b(keluarga|family|mama|papa|ibu|ayah|nikah|wedding|teman|friends?|love|cinta)\b/i, {
+  ['people', /\b(keluarga|family|mama|papa|ibu|ayah|nikah|wedding|teman|friends?|love|cinta|rumah tangga|pasangan|suami|istri|husband|wife|partner)\b/i, {
     color: '#7a3048',
     photos: ['bouquet', 'cocoa', 'roses', 'peony', 'view'], icon: 'heart',
     title: 'More time with family',
@@ -247,7 +247,7 @@ const ANY: Idea = {
 /** What a goal is about: the topic AI chose, or else the words in its name. */
 type About = { title: string; topic?: string }
 
-const topicOf = ({ title, topic }: About) => (IDEAS.find(([id]) => id === topic) ?? IDEAS.find(([, words]) => words.test(title)))?.[0]
+const topicOf = ({ title, topic }: About) => (IDEAS.find(([id]) => id === topic) ?? IDEAS.find(([, words]) => words.test(title.replace(/’/g, "'"))))?.[0]
 
 export function ideaFor(goal: About): Idea {
   const topic = topicOf(goal)

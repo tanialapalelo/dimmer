@@ -260,9 +260,9 @@ func TestPlan(t *testing.T) {
 	}
 	c.want(429, "POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3})
 
-	// Everyone together: 60 a day.
+	// One address with many new boards must not use up what is there for all.
 	allowed := 5
-	for range 12 {
+	for range 6 {
 		more, _ := join(t, srv)
 		for range 5 {
 			if resp, _ := more.do("POST", "/api/plan", map[string]any{"title": "Run", "perWeek": 3}); resp.StatusCode == 200 {
@@ -270,8 +270,8 @@ func TestPlan(t *testing.T) {
 			}
 		}
 	}
-	if allowed != 60 {
-		t.Fatalf("%d plans in a day, want 60", allowed)
+	if allowed > 15 {
+		t.Fatalf("%d plans in a day from one address, want at most 15", allowed)
 	}
 
 	without, _ := join(t, newServerWith(t, nil))

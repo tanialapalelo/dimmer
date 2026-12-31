@@ -35,6 +35,7 @@ export const INDONESIAN = {
   'Dimmer has no password. This link is your key: with it you open your board on another phone, or again on this one.': 'Dimmer tidak memakai kata sandi. Link ini adalah kuncimu: dengan link ini kamu membuka papanmu di HP lain, atau lagi di HP ini.',
   'Save it where only you can see it, like your notes or a chat with yourself. Anyone who has it can open your board.': 'Simpan di tempat yang hanya bisa kamu lihat, misalnya catatan atau chat dengan dirimu sendiri. Siapa pun yang punya link ini bisa membuka papanmu.',
   'I saved it, go on': 'Sudah kusimpan, lanjut',
+  'Make my link': 'Buat link-ku',
   'Your restore link': 'Link pemulihanmu',
   'Copy link': 'Salin link',
   'Copied.': 'Tersalin.',

@@ -397,7 +397,10 @@ func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	allowed, err := d.Quota.Take(r.Context(), user(r).ID)
+	allowed := d.planLimit.Allow(d.clientIP(r), time.Now())
+	if allowed {
+		allowed, err = d.Quota.Take(r.Context(), user(r).ID)
+	}
 	if err != nil {
 		d.fail(w, r, err)
 		return

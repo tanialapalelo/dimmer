@@ -74,6 +74,36 @@ describe('joining', () => {
     expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
   })
 
+  it('asks again for the link when the app was closed before it was saved', async () => {
+    newcomer()
+    const routes = globalThis.fetch
+    let fails = true
+    vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) => {
+      if (path !== '/api/restore-link') return routes(path, init)
+      return Promise.resolve(new Response(fails ? '{}' : '{"restore":"second"}', { status: fails ? 500 : 200, headers: { 'Content-Type': 'application/json' } }))
+    })
+    const first = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Start my board' }))
+    await screen.findByRole('heading', { name: /What do you want in 20/ })
+    first.unmount()
+    sessionStorage.clear() // the phone closed the app
+    const next = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Save money' }))
+    await user.click(screen.getByRole('button', { name: 'Start with 1 goal' }))
+    await user.click(await screen.findByRole('button', { name: 'Make my link' }))
+    expect(await screen.findByRole('alert')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Not now' })) // nobody gets stuck here
+    expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
+    next.unmount()
+
+    fails = false
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Make my link' }))
+    expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#second`)
+    await user.click(screen.getByRole('button', { name: 'I saved it, go on' }))
+    expect(localStorage.getItem('dimmer-link-unsaved')).toBeNull()
+  })
+
   it('never offers a link that Settings already replaced', async () => {
     newcomer()
     const routes = globalThis.fetch

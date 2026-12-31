@@ -3,7 +3,7 @@ import { sendWaiting } from './lib/arrangement'
 import { ApiError, api, type Arranged, type Goal, type Me, type Todo } from './lib/api'
 import { pictureOf, picturesOf } from './lib/photos'
 import { refreshReminders } from './lib/push'
-import { forgetBoard, keepNewLink, linkChanged, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, today } from './lib/saved'
+import { forgetBoard, keepNewLink, linkChanged, linkUnsaved, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, setLinkUnsaved, today } from './lib/saved'
 import { dropTimer, timerNow } from './lib/timer'
 import { useView, type Tab } from './lib/view'
 import { language, onLanguage, setLanguage, t } from './lib/words'
@@ -64,6 +64,7 @@ function Dimmer() {
   const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
   const [fresh, setFresh] = useState(newLink) // the restore link of a board that was just made
+  const [later, setLater] = useState(false) // asked for its link, and said not now
   const [own, setOwn] = useState(false) // writing the first goal instead of picking one
   const [picking, setPicking] = useState(false) // keeps the ideas open until all picked goals are saved
 
@@ -197,6 +198,8 @@ function Dimmer() {
     shown.current = ++latest.current // an answer from before joining would say there is no board
     linkChanged()
     keepNewLink(restore)
+    setLinkUnsaved(restore !== undefined)
+    setLater(false)
     setFresh(restore)
     return load()
   }} />
@@ -212,7 +215,19 @@ function Dimmer() {
 
   const { me, goals, todos, board } = state
   // Once there is a board to lose, and not while its goals are still being saved.
-  if (fresh && goals.length > 0 && !starting && !picking) return <KeepLink token={fresh} pushKey={me.pushKey} remindAt={me.remindAt} onDone={() => { keepNewLink(); setFresh(undefined) }} />
+  // Closing the app forgets the link itself, so then it offers to make another.
+  if ((fresh || (linkUnsaved() && !later)) && goals.length > 0 && !starting && !picking) {
+    const goOn = () => { keepNewLink(); setFresh(undefined); window.scrollTo(0, 0) }
+    return <KeepLink token={fresh} pushKey={me.pushKey} remindAt={me.remindAt} onDone={() => { setLinkUnsaved(false); goOn() }} onLater={() => { setLater(true); goOn() }}
+      onMake={async () => {
+        if (!linkUnsaved()) return goOn() // another tab was first: a new link would break the one saved there
+        const { restore } = await api.newRestoreLink()
+        linkChanged()
+        keepNewLink(restore)
+        setLinkUnsaved(true)
+        setFresh(restore)
+      }} />
+  }
   const settings = <Settings me={me} reload={load} onNewLink={() => setFresh(undefined)} onLeft={() => {
     shown.current = ++latest.current // the old board may still be on its way
     forgetBoard()

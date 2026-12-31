@@ -3,10 +3,12 @@ package account_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/tanialapalelo/dimmer/internal/account"
+	"github.com/tanialapalelo/dimmer/internal/goals"
 	"github.com/tanialapalelo/dimmer/internal/testdb"
 )
 
@@ -205,7 +207,7 @@ func TestAnEmptyBoardDoesNotKeepItsPlace(t *testing.T) {
 	pool := testdb.New(t)
 	s := account.New(pool, people, time.Now)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", people); err != nil {
+	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at, started) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days', false FROM generate_series(1, $1) n", people); err != nil {
 		t.Fatal(err)
 	}
 	session, _, err := s.Join(ctx, "1.1.1.1", "UTC", "id")
@@ -214,6 +216,69 @@ func TestAnEmptyBoardDoesNotKeepItsPlace(t *testing.T) {
 	}
 	if u, err := s.User(ctx, session); err != nil || u.Language != "id" {
 		t.Fatalf("got %q, %v", u.Language, err)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM users").Scan(&left); err != nil || left != 1 {
+		t.Fatalf("%d boards left, %v: what is empty must be gone, or it could still be filled", left, err)
+	}
+}
+
+func TestABoardInUseStays(t *testing.T) {
+	pool := testdb.New(t)
+	now := time.Now()
+	s := account.New(pool, people, func() time.Time { return now })
+	g := goals.New(pool, func() time.Time { return now })
+	ctx := context.Background()
+	session, _, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.User(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := g.Create(ctx, u.ID, goals.Input{Title: "Run", StepLow: "a", StepMedium: "b", StepFull: "c", PerWeek: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Delete(ctx, u.ID, made.ID); err != nil { // to start over, for example
+		t.Fatal(err)
+	}
+	now = now.Add(72 * time.Hour)
+	if _, _, err := s.Join(ctx, "2.2.2.2", "UTC", "en"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.User(ctx, session); err != nil {
+		t.Fatalf("someone who used the board lost it: %v", err)
+	}
+}
+
+func TestFullDoesNotUseUpAnAddress(t *testing.T) {
+	s := account.New(testdb.New(t), 0, time.Now)
+	for range 80 {
+		if _, _, err := s.Join(context.Background(), "1.1.1.1", "UTC", "en"); !errors.Is(err, account.ErrFull) {
+			t.Fatalf("got %v, want ErrFull every time", err)
+		}
+	}
+}
+
+func TestOneIPv6SiteCannotTakeEveryPlace(t *testing.T) {
+	s := account.New(testdb.New(t), 1000, time.Now)
+	ctx := context.Background()
+	in := 0
+	for n := range 200 {
+		_, _, err := s.Join(ctx, fmt.Sprintf("2001:db8:1:%x::/64", n), "UTC", "en")
+		if err == nil {
+			in++
+		} else if !errors.Is(err, account.ErrJoins) {
+			t.Fatal(err)
+		}
+	}
+	if in != 150 {
+		t.Errorf("%d boards from one site, want 150", in)
+	}
+	if _, _, err := s.Join(ctx, "2001:db8:2:1::/64", "UTC", "en"); err != nil {
+		t.Errorf("another site: %v", err)
 	}
 }
 
@@ -247,21 +312,6 @@ func TestSignOutOthers(t *testing.T) {
 	}
 	if _, err := s.Restore(ctx, "1.1.1.1", fresh); err != nil {
 		t.Errorf("the new link does not work: %v", err)
-	}
-}
-
-func TestPhotosOnTheBoardKeepAPlace(t *testing.T) {
-	pool := testdb.New(t)
-	s := account.New(pool, people, time.Now)
-	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", people); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(ctx, "INSERT INTO board_photos (user_id, id, photo, added_at) SELECT id, gen_random_uuid(), 'x', now() FROM users"); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", "UTC", "en"); !errors.Is(err, account.ErrFull) {
-		t.Fatalf("got %v, want ErrFull", err)
 	}
 }
 

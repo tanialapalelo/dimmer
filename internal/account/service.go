@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -38,16 +39,18 @@ const SessionLife = 400 * 24 * time.Hour
 // maxSessions is how many browsers stay signed in per person; the oldest go first.
 const maxSessions = 20
 
-// emptyLife is how long a board without goals or photos takes a place. Someone who joined
-// twice, or never came back, doesn't keep someone else out. They can still come back to it.
+// emptyLife is how long a board that nothing was ever put on is kept. Someone who joined
+// twice, or never came back, doesn't keep someone else out.
 const emptyLife = 24 * time.Hour
 
 const (
 	attempts      = 10 // wrong ones, per address
 	attemptWindow = 15 * time.Minute
 	// New boards per address. Many phones can share one address of their mobile
-	// provider, and one script should not be able to take every place.
+	// provider, but one address should not be able to take every place in a day.
 	joinsAnHour, joinsADay = 20, 60
+	// The same for a whole IPv6 site (/48), which can hold 65,536 of those addresses.
+	joinsASite = 150
 	// A session that is used gets a new year once this much of it is gone.
 	renewAfter = 7 * 24 * time.Hour
 )
@@ -75,11 +78,12 @@ type Service struct {
 	now              func() time.Time
 	wrong            *ratelimit.Limiter // links that weren't right, by address
 	joined, joined24 *ratelimit.Limiter
+	site             *ratelimit.Limiter
 }
 
 // New returns a Service that lets new people in until there are maxUsers.
 func New(pool *pgxpool.Pool, maxUsers int, now func() time.Time) *Service {
-	return &Service{pool: pool, maxUsers: maxUsers, now: now, wrong: ratelimit.New(attempts, attemptWindow), joined: ratelimit.New(joinsAnHour, time.Hour), joined24: ratelimit.New(joinsADay, 24*time.Hour)}
+	return &Service{pool: pool, maxUsers: maxUsers, now: now, wrong: ratelimit.New(attempts, attemptWindow), joined: ratelimit.New(joinsAnHour, time.Hour), joined24: ratelimit.New(joinsADay, 24*time.Hour), site: ratelimit.New(joinsASite, 24*time.Hour)}
 }
 
 // joinLock is any number that nothing else in this database locks.
@@ -93,7 +97,15 @@ func (s *Service) Join(ctx context.Context, address, timezone, language string) 
 	if !slices.Contains(Languages, language) {
 		return "", "", ErrBoard
 	}
-	if s.joined24.Full(address, s.now()) || !s.joined.Allow(address, s.now()) || !s.joined24.Allow(address, s.now()) {
+	// First, so that trying while Dimmer is full doesn't use up an address.
+	var room bool
+	if err := s.pool.QueryRow(ctx, "SELECT count(*) < $2 FROM users WHERE started OR created_at > $1", s.now().Add(-emptyLife), s.maxUsers).Scan(&room); err != nil {
+		return "", "", fmt.Errorf("account: join: %w", err)
+	}
+	if !room {
+		return "", "", ErrFull
+	}
+	if !s.mayJoin(address) {
 		return "", "", ErrJoins
 	}
 	restore, restoreHash := newToken()
@@ -102,11 +114,13 @@ func (s *Service) Join(ctx context.Context, address, timezone, language string) 
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", joinLock); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, "DELETE FROM users WHERE NOT started AND created_at <= $1", s.now().Add(-emptyLife)); err != nil {
+			return err
+		}
 		var id string
-		if err := tx.QueryRow(ctx, `INSERT INTO users (restore_hash, timezone, language) SELECT $1, $2, $3
-			WHERE (SELECT count(*) FROM users u WHERE u.created_at > $4 OR EXISTS (SELECT FROM goals g WHERE g.user_id = u.id)
-				OR EXISTS (SELECT FROM board_photos b WHERE b.user_id = u.id)) < $5 RETURNING id`,
-			restoreHash, timezone, language, s.now().Add(-emptyLife), s.maxUsers).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO users (restore_hash, timezone, language, created_at, started) SELECT $1, $2, $3, $4, false
+			WHERE (SELECT count(*) FROM users) < $5 RETURNING id`,
+			restoreHash, timezone, language, s.now(), s.maxUsers).Scan(&id); err != nil {
 			return err
 		}
 		session, err = s.newSession(ctx, tx, id)
@@ -119,6 +133,19 @@ func (s *Service) Join(ctx context.Context, address, timezone, language string) 
 		return "", "", fmt.Errorf("account: join: %w", err)
 	}
 	return session, restore, nil
+}
+
+// mayJoin counts one more new board for an address.
+func (s *Service) mayJoin(address string) bool {
+	site := ""
+	if p, err := netip.ParsePrefix(address); err == nil {
+		site = netip.PrefixFrom(p.Addr(), 48).Masked().String()
+	}
+	now := s.now()
+	if s.joined24.Full(address, now) || s.site.Full(site, now) || !s.joined.Allow(address, now) || !s.joined24.Allow(address, now) {
+		return false
+	}
+	return site == "" || s.site.Allow(site, now)
 }
 
 // Restore opens a session for whoever holds the current restore link.

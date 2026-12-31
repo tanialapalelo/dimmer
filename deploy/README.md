@@ -15,7 +15,7 @@ installing only work over HTTPS.
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | from step 1 |
    | `SITE_URL` | the public address |
    | `ANTHROPIC_API_KEY` | optional; set a monthly limit at the provider too |
-   | `CONTACT` | where people can ask about their data: `https://…` or `mailto:…`. It is public |
+   | `CONTACT` | where people can ask about their data: `https://…` or `mailto:…`. It is public. Without it the privacy page names nobody to ask, so set it |
    | `MAX_PEOPLE` | optional, 500 when left out |
    | `APP_PORT` | optional, 8137 when left out |
 
@@ -63,8 +63,10 @@ brought up to date when the server starts.
 ## Who can join
 
 Everyone who finds the site can start a board, until there are `MAX_PEOPLE`.
-A board without a goal or a photo stops counting after a day. From one address
-20 new boards an hour and 60 a day are accepted.
+A board that nothing was ever put on is removed after a day. From one address
+20 new boards an hour and 60 a day are accepted, and 150 a day from one IPv6
+site (/48). That slows a script down; someone with many addresses can still
+fill the places, so look at the number below now and then.
 
 - **No more new people:** set `MAX_PEOPLE=0` and run step 3 again. Those who
   have a board keep it.
@@ -75,5 +77,5 @@ A board without a goal or a photo stops counting after a day. From one address
 See how many people there are and what they take:
 
 ```bash
-docker exec dimmer-live-db-1 psql -U dimmer -c "SELECT count(*) AS boards, pg_size_pretty(pg_database_size('dimmer')) AS size FROM users"
+docker exec dimmer-live-db-1 psql -U dimmer -c "SELECT count(*) AS boards, count(*) FILTER (WHERE started) AS used, pg_size_pretty(pg_database_size('dimmer')) AS size FROM users"
 ```

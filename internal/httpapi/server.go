@@ -55,6 +55,7 @@ type Deps struct {
 
 	// Each of these counts per person.
 	testLimit, requestLimit, changeLimit, photoLimit, exportLimit, calendarLimit *ratelimit.Limiter
+	planLimit                                                                    *ratelimit.Limiter // per address: new boards must not use up the plans of everyone
 	proxyWarning                                                                 *sync.Once
 	exporting                                                                    chan struct{}
 }
@@ -79,6 +80,7 @@ func New(d Deps) http.Handler {
 	d.changeLimit = ratelimit.New(120, time.Minute)
 	d.photoLimit = ratelimit.New(40, time.Hour)
 	d.exportLimit = ratelimit.New(6, time.Hour)
+	d.planLimit = ratelimit.New(3*planner.PerPerson, 24*time.Hour)
 	d.calendarLimit = ratelimit.New(60, time.Hour) // calendar apps look a few times a day
 	d.proxyWarning = new(sync.Once)
 	d.exporting = make(chan struct{}, 1)
