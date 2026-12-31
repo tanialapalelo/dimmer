@@ -770,7 +770,7 @@ describe('today', () => {
       'POST /api/todos': (body) => { todos = [{ ...(body as { id: string }) }]; return {} } })
     render(<App />)
     await user.type(await screen.findByLabelText('Add a to-do'), 'Buy shoes')
-    await user.selectOptions(screen.getByLabelText('For which goal?'), 'For: Run')
+    await user.click(within(screen.getByRole('group', { name: 'For which goal?' })).getByRole('button', { name: 'Run' }))
     await user.keyboard('{Enter}')
     await user.click(screen.getByRole('button', { name: 'Add' }))
     const box = await screen.findByRole('checkbox', { name: 'Buy shoes, Run' })
@@ -1475,11 +1475,11 @@ describe('review', () => {
   })
 
   it('shows each period in its own way', async () => {
-    const steps = [['a', '2020-01-04'], ['b', '2020-01-04'], ['b', '2020-01-05'], ['a', '2020-01-06'], ['b', '2020-01-06'], ['gone', '2020-01-06']].map(([goalId, date]) => ({ goalId, date }))
+    const steps = [['a', '2020-01-04'], ['b', '2020-01-04'], ['b', '2020-01-05'], ['a', '2020-01-06'], ['b', '2020-01-06'], ['gone', '2020-01-06']].map(([goalId, date], i) => ({ goalId, date, ...(i === 0 && { did: ['Open the account', 'Look around'] }) }))
     const at = (from: string, to: string) => ({ body: { ...week, from, to, advice: null, notes: [] } })
-    await openReview({
+    const calls = await openReview({
       'GET /api/steps?month=2020': { body: { steps, earlier: false } }, 'GET /api/steps?month=2020-01': { body: { steps, earlier: false } },
-      'GET /api/review?period=quarter': at('2020-01-01', '2020-03-31'), 'GET /api/review?period=year': at('2020-01-01', '2020-12-31'),
+      'GET /api/review?period=quarter': at('2020-01-01', '2020-03-31'), 'GET /api/review?period=year': at('2020-01-01', '2020-12-31'), 'GET /api/review?period=month&at=2020-01-01': at('2020-01-01', '2020-01-31'),
     })
     // A week names everything on its days.
     const days = (await screen.findByRole('heading', { name: 'Day by day' })).closest('section')!
@@ -1487,13 +1487,20 @@ describe('review', () => {
     expect(within(days).getByRole('heading', { name: 'Monday 6 Jan' }).closest('li')).toHaveTextContent('SaveRead')
     // A quarter counts them for each goal and week.
     await user.click(screen.getByRole('button', { name: 'Quarter' }))
-    expect(await screen.findByRole('img', { name: '30 Dec 2019: 2 steps, 6 Jan 2020: 1 step' })).toHaveTextContent('21')
+    expect(await screen.findByRole('button', { name: /30 Dec 2019 to 5 Jan 2020: 2 days$/ })).toHaveTextContent('2')
     // A year shows all days, in the colors of all goals.
     await user.click(screen.getByRole('button', { name: 'Year' }))
     const year = within(await screen.findByRole('region', { name: 'The days of 2020' }))
-    expect(await year.findByText('3 days with a step')).toBeVisible()
-    expect(year.getAllByRole('img')).toHaveLength(12)
-    expect(year.getAllByRole('img')[0]!.getAttribute('aria-label')).toMatch(/4.*: Save, .*5.*: /)
+    expect(await year.findByText(/^3 days with a step/)).toBeVisible()
+    await user.click(year.getByRole('button', { name: '4 January: Save, Read' }))
+    expect(year.getByRole('status')).toHaveTextContent('4 January, 2 goalsSaveOpen the account, Look aroundRead')
+    // One goal alone leaves only its own days.
+    await user.click(year.getByRole('button', { name: /^Save/ }))
+    expect(year.queryByRole('button', { name: /^5 January/ })).toBeNull()
+    expect(year.getByRole('button', { name: '6 January: Save' })).toBeVisible()
+    // A month opens from its name.
+    await user.click(year.getByRole('button', { name: 'Open January 2020' }))
+    await waitFor(() => expect(calls.some((c) => c.route === 'GET /api/review?period=month&at=2020-01-01')).toBe(true))
   })
 
   it('shows the steps of both years in the week around New Year', async () => {
@@ -1561,7 +1568,7 @@ describe('calendar', () => {
     expect(day(january, 5)).toHaveTextContent(/\+2$/) // never fewer than there are
     expect(day(january, 5)).toHaveAttribute('aria-current', 'date')
     await user.click(within(day(january, 5)).getByRole('button'))
-    expect(screen.getByRole('status')).toHaveTextContent('5 January, 5 stepsRunReadCookSaveWrite')
+    expect(screen.getByRole('status')).toHaveTextContent('5 January, 5 goalsRunReadCookSaveWrite')
   })
 
   it('follows the review to an earlier month', async () => {
