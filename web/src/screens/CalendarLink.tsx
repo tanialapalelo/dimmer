@@ -11,9 +11,9 @@ export function CalendarLink({ on, link, onMake, onEnd }: { on: boolean; link: s
       {link && (
         <>
           <CopyLink key={link} label={t('Your calendar link')} link={address} />
-          {/* webcals keeps the secret in the address encrypted from the first request on */}
-          <a className="secondary" href={address.replace(/^http/, 'webcal')}>{t('Open in Apple Calendar')}</a>
           <p className="soft">{t('Google Calendar, on a computer: next to Other calendars choose +, then From URL, and paste the link.')}</p>
+          {/* No webcal: link, because it may ask for the secret address without encryption first */}
+          <p className="soft">{t('Apple Calendar, on a Mac: File, New Calendar Subscription. On an iPhone: Calendars, Add Calendar, Add Subscription Calendar. Then paste the link.')}</p>
         </>
       )}
       {on && !link && <p>{t('A calendar link is on. For another calendar, make a new link; the old one stops.')}</p>}

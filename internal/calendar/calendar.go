@@ -65,15 +65,33 @@ func Write(weeks [][]goals.Goal, remindAt string, loc *time.Location, language s
 	if err != nil {
 		clock = time.Date(0, 1, 1, 19, 30, 0, 0, time.UTC)
 	}
-	taken := map[string]int{} // steps on each day so far
+	today := now.In(loc).Format(time.DateOnly)
+	// The app goes on after a last day that passed, but steps after one that is
+	// still to come would look strange beside it.
+	shown := func(g goals.Goal, d goals.Day) bool {
+		return d.Done || g.Deadline == nil || *g.Deadline < today || d.Date <= *g.Deadline
+	}
+	count := map[string]int{} // steps on each day
+	for _, list := range weeks {
+		for _, g := range list {
+			for _, d := range g.Week {
+				if shown(g, d) {
+					count[d.Date]++
+				}
+			}
+		}
+	}
+	taken := map[string]int{} // of those, the ones that have their time
 	for i, list := range weeks {
 		for _, g := range list {
 			for _, d := range g.Week {
 				day, err := time.Parse(time.DateOnly, d.Date)
-				if err != nil {
+				if err != nil || !shown(g, d) {
 					continue
 				}
-				start := time.Date(day.Year(), day.Month(), day.Day(), clock.Hour(), clock.Minute(), 0, 0, loc).Add(time.Duration(taken[d.Date]) * slot)
+				// Late in the evening the steps start earlier, so all of them end by midnight.
+				first := min(clock.Hour()*60+clock.Minute(), 24*60-count[d.Date]*int(slot.Minutes()))
+				start := time.Date(day.Year(), day.Month(), day.Day(), 0, first, 0, 0, loc).Add(time.Duration(taken[d.Date]) * slot)
 				taken[d.Date]++
 				summary := g.Title
 				// Which piece comes next is only known for the days close by.
@@ -93,7 +111,6 @@ func Write(weeks [][]goals.Goal, remindAt string, loc *time.Location, language s
 		}
 	}
 	if len(weeks) > 0 {
-		today := now.In(loc).Format(time.DateOnly)
 		for _, g := range weeks[0] {
 			if g.Deadline == nil || g.Reached != nil || *g.Deadline < today {
 				continue

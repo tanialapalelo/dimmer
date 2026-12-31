@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Level } from './api'
 import { dateOf } from './month'
 
@@ -7,6 +7,7 @@ export interface Timer {
   goalId: string
   day: string // the day it was started, like "2027-01-05"
   title: string // the step, as it was when the timer started
+  extra?: string // what comes after it, on a day with much energy
   level: Level
   pieceId?: string
   minutes: number
@@ -15,13 +16,16 @@ export interface Timer {
 
 const KEY = 'dimmer-timer'
 let current: Timer | null | undefined // undefined until it was read
+const listeners = new Set<() => void>()
+const tell = () => listeners.forEach((listen) => listen())
+const AFTER = 3_600_000 // past midnight, a timer that ended still asks for an hour
 
 const isTimer = (t: unknown): t is Timer => {
   const { goalId, day, title, minutes, endsAt } = (t ?? {}) as Partial<Timer>
   return typeof goalId === 'string' && typeof day === 'string' && typeof title === 'string' && typeof minutes === 'number' && typeof endsAt === 'number'
 }
 
-/** The timer of today, if there is one. */
+/** The timer that runs, or that ended a while ago and still asks how it went. */
 export function timerNow(): Timer | undefined {
   if (current === undefined) {
     try {
@@ -31,7 +35,7 @@ export function timerNow(): Timer | undefined {
       current = null
     }
   }
-  return current?.day === dateOf(new Date()) ? current : undefined
+  return current && (current.day === dateOf(new Date()) || Date.now() < current.endsAt + AFTER) ? current : undefined
 }
 
 export function startTimer(step: Omit<Timer, 'day' | 'endsAt'>): Timer {
@@ -41,6 +45,7 @@ export function startTimer(step: Omit<Timer, 'day' | 'endsAt'>): Timer {
   } catch {
     // It counts until the app is closed.
   }
+  tell()
   return current
 }
 
@@ -51,7 +56,18 @@ export function dropTimer(): void {
   } catch {
     // Nothing could have been saved either.
   }
+  tell()
 }
+
+function subscribe(listen: () => void) {
+  const hear = () => { current = undefined; listen() } // another tab may have started or stopped it
+  listeners.add(listen)
+  window.addEventListener('storage', hear)
+  return () => { listeners.delete(listen); window.removeEventListener('storage', hear) }
+}
+
+/** The same timer everywhere, also in another tab. */
+export const useTimer = () => useSyncExternalStore(subscribe, timerNow)
 
 const secondsTo = (timer?: Timer) => (timer ? Math.max(0, Math.ceil((timer.endsAt - Date.now()) / 1000)) : 0)
 

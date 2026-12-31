@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { api, messageOf, type Goal } from '../lib/api'
 import { t } from '../lib/words'
 
@@ -7,11 +7,22 @@ export function Note({ goal, day, disabled, onSaved }: { goal: Goal; day: string
   const [text, setText] = useState<string>() // while writing
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [wrote, setWrote] = useState(false) // so the keyboard goes back to the button afterwards
+  const clean = (typed: string) => typed.replace(/\s+/g, ' ').trim()
+
+  // Someone who goes elsewhere, or is still writing at midnight, keeps what they typed.
+  const unsaved = useRef<() => void>(undefined)
+  useEffect(() => {
+    const note = clean(text ?? '')
+    unsaved.current = !busy && note && note !== goal.note ? () => { api.setNote(goal.id, day, note).then(() => onSaved(note)).catch(() => {}) } : undefined
+  })
+  useEffect(() => () => unsaved.current?.(), [])
+  const open = () => { setText(goal.note); setWrote(true) }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy || text === undefined) return
-    const note = text.replace(/\s+/g, ' ').trim()
+    const note = clean(text)
     setBusy(true)
     setError('')
     try {
@@ -35,8 +46,8 @@ export function Note({ goal, day, disabled, onSaved }: { goal: Goal; day: string
 
   if (text === undefined) {
     return goal.note
-      ? <button className="note" disabled={disabled} onClick={() => setText(goal.note)} aria-label={`${t('Change your note')}: ${goal.note}`}>{goal.note}</button>
-      : <button className="act" disabled={disabled} onClick={() => setText('')} aria-label={`${t('Write a note')}: ${goal.title}`}>{t('Write a note')}</button>
+      ? <button className="note" autoFocus={wrote} disabled={disabled} onClick={open} aria-label={`${t('Change your note')}: ${goal.note}`}>{goal.note}</button>
+      : <button className="act" autoFocus={wrote} disabled={disabled} onClick={open} aria-label={`${t('Write a note')}: ${goal.title}`}>{t('Write a note')}</button>
   }
   return (
     <form className="note-form" onSubmit={submit}>

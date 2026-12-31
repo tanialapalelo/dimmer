@@ -76,3 +76,26 @@ func TestTypedTextStaysInItsLine(t *testing.T) {
 		t.Error("the long step changed")
 	}
 }
+
+func TestLateStepsStayOnTheirDay(t *testing.T) {
+	day := goals.Day{Date: "2027-01-05"}
+	got := string(Write([][]goals.Goal{{sample("A", day), sample("B", day), sample("C", day)}}, "23:15", jakarta, "en", time.Date(2027, 1, 4, 9, 0, 0, 0, jakarta)))
+	for _, start := range []string{"153000", "160000", "163000"} { // 22:30, 23:00 and 23:30 in Jakarta
+		if !strings.Contains(got, "DTSTART:20270105T"+start+"Z") {
+			t.Errorf("no step at %s in\n%s", start, got)
+		}
+	}
+}
+
+func TestNoStepsAfterTheLastDay(t *testing.T) {
+	days := []goals.Day{{Date: "2027-01-05"}, {Date: "2027-01-06"}, {Date: "2027-01-07"}}
+	soon, past := sample("Soon", days...), sample("Past", days...)
+	soon.Deadline, past.Deadline = new("2027-01-06"), new("2027-01-03")
+	got := write("en", []goals.Goal{soon, past})
+	if strings.Contains(got, "id-S-2027-01-07") || !strings.Contains(got, "id-S-2027-01-06") {
+		t.Errorf("steps after the last day:\n%s", got)
+	}
+	if !strings.Contains(got, "id-P-2027-01-07") { // the app still plans it, so the calendar does too
+		t.Errorf("a goal that goes on is missing:\n%s", got)
+	}
+}

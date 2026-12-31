@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { api, messageOf, stepFor, type Goal } from '../lib/api'
+import { api, extraFor, messageOf, stepFor, type Goal } from '../lib/api'
 import { energyToday } from '../lib/energy'
-import { clock, dropTimer, startTimer, timerNow, useSecondsLeft } from '../lib/timer'
+import { dateOf } from '../lib/month'
+import { clock, dropTimer, startTimer, useSecondsLeft, useTimer } from '../lib/timer'
 import { t } from '../lib/words'
 import { Photo } from './Photo'
 
@@ -11,19 +12,21 @@ interface Props {
   goal: Goal
   picture: string
   disabled: boolean
-  onDone: (step: string) => void // after the step was saved
+  onDone: (step: string, today: boolean) => void // after the step was saved, for today or for the day the timer started
   onLeave: () => void
 }
 
 /** One step and a timer, for the days when starting is the hard part. */
 export function Focus({ goal, picture, disabled, onDone, onLeave }: Props) {
-  const [timer, setTimer] = useState(() => { const now = timerNow(); return now?.goalId === goal.id ? now : undefined })
+  const any = useTimer()
+  const timer = any?.goalId === goal.id ? any : undefined
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const left = useSecondsLeft(timer)
-  const running = left > 0
+  const left = useSecondsLeft(any)
+  const running = timer !== undefined && left > 0
   const level = timer?.level ?? energyToday()
   const title = timer?.title ?? stepFor(goal, level)
+  const extra = timer ? timer.extra : extraFor(goal, level)
   useScreenOn(running)
   useEffect(() => {
     if (!timer) return
@@ -31,17 +34,18 @@ export function Focus({ goal, picture, disabled, onDone, onLeave }: Props) {
     return () => clearTimeout(end)
   }, [timer])
 
-  const start = (minutes: number) => setTimer(startTimer({ goalId: goal.id, title, level, pieceId: timer ? timer.pieceId : goal.next?.id, minutes }))
-  const stop = () => { dropTimer(); setTimer(undefined) }
+  const start = (minutes: number) => startTimer({ goalId: goal.id, title, extra, level, pieceId: timer ? timer.pieceId : goal.next?.id, minutes })
 
   async function done() {
     if (busy) return
     setBusy(true)
     setError('')
+    // Past midnight the step still belongs to the day it was started on.
+    const before = timer && timer.day !== dateOf(new Date()) ? timer.day : undefined
     try {
-      await api.markDone(goal.id, level, level === 'low' ? undefined : timer ? timer.pieceId : goal.next?.id)
+      await api.markDone(goal.id, level, level === 'low' ? undefined : timer ? timer.pieceId : goal.next?.id, before)
       dropTimer()
-      onDone(title)
+      onDone(title, before === undefined)
     } catch (e) {
       setError(messageOf(e))
       setBusy(false)
@@ -56,8 +60,10 @@ export function Focus({ goal, picture, disabled, onDone, onLeave }: Props) {
       </div>
       <div className="stack">
         <h2>{goal.title}</h2>
+        {extra && <p>{t('Then: {step}', { step: extra })}</p>}
         {!timer && (
           <>
+            {any && left > 0 && <p>{t('The timer for "{step}" is still running. Starting here ends it.', { step: any.title })}</p>}
             <p>{t("Start with five minutes. If you don't feel like it after that, you may stop.")}</p>
             <div className="row">
               {MINUTES.map((m, i) => <button key={m} className={i === 0 ? 'primary' : 'secondary'} disabled={disabled} onClick={() => start(m)}>{t('{n} minutes', { n: m })}</button>)}
@@ -77,7 +83,7 @@ export function Focus({ goal, picture, disabled, onDone, onLeave }: Props) {
           <div className="row">
             <button className="primary" disabled={busy || disabled} onClick={() => void done()}>{t('I did it')}</button>
             {!running && <button className="secondary" disabled={busy} onClick={() => start(5)}>{t('5 more minutes')}</button>}
-            <button className="secondary" disabled={busy} onClick={() => { stop(); if (!running) onLeave() }}>{running ? t('Stop the timer') : t('Not yet')}</button>
+            <button className="secondary" disabled={busy} onClick={() => { dropTimer(); if (!running) onLeave() }}>{running ? t('Stop the timer') : t('Not yet')}</button>
           </div>
         )}
       </div>

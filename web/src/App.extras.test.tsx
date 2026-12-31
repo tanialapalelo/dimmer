@@ -114,6 +114,55 @@ describe('the timer', () => {
     expect(screen.getByRole('button', { name: 'I did it' })).toBeEnabled()
   })
 
+  it('goes on past midnight, and counts for the day it was started on', async () => {
+    const calls = fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { week: [{ date: '2027-01-05', done: false }, { date: '2027-01-06', done: false }] })] }, 'POST /api/goals/a/done': {} })
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2027, 0, 5, 23, 50) })
+    user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+    await start('25 minutes')
+    await act(async () => { await vi.advanceTimersByTimeAsync(11 * 60_000) })
+    expect(screen.getByRole('timer')).toHaveTextContent(/^1[34]:/)
+    await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000) })
+    await user.click(screen.getByRole('button', { name: 'I did it' }))
+    expect(await screen.findByRole('checkbox', { name: 'A medium, A' })).not.toBeChecked() // today is a new day
+    expect(calls.find((c) => c.route === 'POST /api/goals/a/done')!.body).toEqual({ level: 'medium', day: '2027-01-05' })
+  })
+
+  it('leaves its page when the step was finished on another phone, and does not come back to it', async () => {
+    let done = false
+    fakeServer({ 'GET /api/me': me(), 'GET /api/goals': () => ({ body: [goal('a', 'A', { doneToday: done, doneStep: done ? 'A medium' : '' })] }), 'DELETE /api/goals/a/done': () => { done = false; return {} } })
+    render(<App />)
+    await start()
+    done = true
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    const step = await screen.findByRole('checkbox', { name: /, A$/ })
+    await waitFor(() => expect(window.history.state.view).toEqual({ tab: 'Today' }))
+    await user.click(step)
+    expect(await screen.findByRole('button', { name: 'Timer: A' })).toBeVisible()
+  })
+
+  it('follows another tab, and warns before it ends another timer', async () => {
+    fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A'), goal('b', 'B')] } })
+    render(<App />)
+    await start()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Timer: B' }))
+    expect(screen.getByText('The timer for "A medium" is still running. Starting here ends it.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await screen.findByRole('button', { name: 'Timer is running: A' })
+    localStorage.removeItem('dimmer-timer')
+    act(() => { window.dispatchEvent(new Event('storage')) })
+    expect(screen.getByRole('button', { name: 'Timer: A' })).toBeVisible()
+  })
+
+  it('shows the whole step on a day with much energy', async () => {
+    setEnergy('full')
+    fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { next: { id: 'p1', title: 'Piece', done: false, pieces: [] } })] } })
+    render(<App />)
+    await start()
+    expect(screen.getByText('Then: A full')).toBeVisible()
+  })
+
   it('ignores a timer that cannot be read', async () => {
     localStorage.setItem('dimmer-timer', '{"goalId":7}')
     vi.resetModules()
@@ -155,6 +204,37 @@ describe('notes', () => {
     expect(screen.getByLabelText('How did it go? A')).toHaveValue('Good')
   })
 
+  it('gives the keyboard back to its button', async () => {
+    fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { doneToday: true, doneStep: 'x' })] } })
+    render(<App />)
+    const button = await screen.findByRole('button', { name: 'Write a note: A' })
+    expect(button).not.toHaveFocus()
+    await user.click(button)
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Write a note: A' })).toHaveFocus()
+  })
+
+  it('keeps what someone is writing at midnight, for the day it is about', async () => {
+    const calls = fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { doneToday: true, doneStep: 'x' })] }, 'PUT /api/goals/a/note': {} })
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2027, 0, 5, 23, 58) })
+    user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Write a note: A' }))
+    await user.type(screen.getByLabelText('How did it go? A'), 'Long thoughts')
+    await act(async () => { await vi.advanceTimersByTimeAsync(3 * 60_000) })
+    expect(calls.find((c) => c.route.startsWith('PUT'))!.body).toEqual({ day: '2027-01-05', note: 'Long thoughts' })
+  })
+
+  it('forgets a note that was cancelled', async () => {
+    const calls = fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { doneToday: true, doneStep: 'x' })] } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Write a note: A' }))
+    await user.type(screen.getByLabelText('How did it go? A'), 'No')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await user.click(screen.getByRole('button', { name: 'Board' }))
+    expect(calls.some((c) => c.route.startsWith('PUT'))).toBe(false)
+  })
+
   it('offers none before the step is done', async () => {
     fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A')] } })
     render(<App />)
@@ -190,7 +270,6 @@ describe('the calendar link', () => {
     await user.click(screen.getByRole('button', { name: 'Make a calendar link' }))
     const address = `${window.location.origin}/api/calendar/secret.ics`
     expect(await screen.findByLabelText('Your calendar link')).toHaveValue(address)
-    expect(screen.getByRole('link', { name: 'Open in Apple Calendar' })).toHaveAttribute('href', address.replace('http', 'webcal'))
 
     cleanup() // opened again, the secret is gone, but it is still on
     window.history.replaceState(null, '', '/#today')

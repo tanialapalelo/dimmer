@@ -4,6 +4,7 @@ import { ApiError, api, type Arranged, type Goal, type Me, type Todo } from './l
 import { pictureOf, picturesOf } from './lib/photos'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
+import { dropTimer, timerNow } from './lib/timer'
 import { useView, type Tab } from './lib/view'
 import { language, onLanguage, setLanguage, t } from './lib/words'
 import { Board } from './screens/Board'
@@ -108,11 +109,24 @@ function Dimmer() {
     })
   }, [change, reload])
 
-  const stepSaved = (id: string, done: boolean, step: string) => saved((old) => ({
-    goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, doneStep: done ? step : '', steps: g.steps + (done ? 1 : -1) } : g)),
-  }))
+  const stepSaved = (id: string, done: boolean, step: string) => {
+    if (done && timerNow()?.goalId === id) dropTimer()
+    saved((old) => ({
+      goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, doneStep: done ? step : '', steps: g.steps + (done ? 1 : -1) } : g)),
+    }))
+  }
 
-  const noteSaved = (id: string, note: string) => saved((old) => ({ goals: old.goals.map((g) => (g.id === id ? { ...g, note } : g)) }))
+  // A note that was saved just after midnight is about the day before.
+  const noteSaved = (id: string, note: string, day: string) => saved((old) => ({ goals: old.goals.map((g) => (g.id === id && day === old.date ? { ...g, note } : g)) }))
+
+  // A step that is done or gone, here or on another phone, has no timer page to come back to.
+  const focus = state.name === 'in' && view.tab === 'Today' ? view.focus : undefined
+  const over = focus !== undefined && state.name === 'in' && !state.goals.some((g) => g.id === focus && !g.doneToday)
+  useEffect(() => {
+    if (!over) return
+    if (timerNow()?.goalId === focus) dropTimer()
+    back({ tab: 'Today', focus })
+  }, [over, focus, back])
 
   // The long title is for people who don't know Dimmer yet.
   const known = state.name === 'in'
@@ -229,7 +243,7 @@ function Dimmer() {
       <main className="page">
         {(tab !== 'Today' || focused) && backButton}
         {tab !== 'Settings' && !focused && gear}
-        {focused && <Focus key={`${focused.id} ${state.date}`} goal={focused} picture={pictureOf(focused, picturesOf(goals))} disabled={state.link === 'checking'} onDone={(step) => { stepSaved(focused.id, true, step); back(view) }} onLeave={() => back(view)} />}
+        {focused && <Focus key={focused.id} goal={focused} picture={pictureOf(focused, picturesOf(goals))} disabled={state.link === 'checking'} onDone={(step, today) => { if (today) return stepSaved(focused.id, true, step); back(view); saved(() => ({})) }} onLeave={() => back(view)} />}
         {tab === 'Today' && !focused && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onNote={noteSaved} onFocus={(id) => go({ tab: 'Today', focus: id })} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} breakUntil={me.breakUntil} onBreak={load} />}
         {tab === 'Board' && <Board goals={goals} me={me} board={board} checking={state.link === 'checking'} arranging={view.arrange ?? false} sharing={view.share === true} onArrange={(how) => go({ tab: 'Board', arrange: how })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
         {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}

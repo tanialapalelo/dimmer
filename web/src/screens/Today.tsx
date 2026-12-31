@@ -7,7 +7,7 @@ import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
 import { checkInDue, looksReached } from '../lib/progress'
 import { finishOf, keepNotYet, notYetGoals } from '../lib/saved'
-import { clock, timerNow, useSecondsLeft } from '../lib/timer'
+import { clock, useSecondsLeft, useTimer } from '../lib/timer'
 import { Banner } from './Banner'
 import { OnBreak } from './Break'
 import { Check } from './Icons'
@@ -24,7 +24,7 @@ interface Props {
   link?: 'checking' | 'offline' // the goals may have changed since they were saved here
   pushKey: string
   onStep: (id: string, done: boolean, step: string) => void // after a goal's step was saved
-  onNote: (id: string, note: string) => void // after a note was saved
+  onNote: (id: string, note: string, day: string) => void // after a note was saved
   onFocus: (id: string) => void
   onTodos: (change: (old: Todo[]) => Todo[]) => void // after a to-do was saved
   reload: () => Promise<void>
@@ -68,7 +68,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
           onStep(g.id, on, title)
         }}
         action={planned.includes(g) && !g.doneToday ? { label: t('Not today'), name: `${t('Not today')}: ${g.title}`, run: async () => { await api.notToday(g.id); await reload() } } : undefined}>
-        {g.doneToday ? <Note goal={g} day={today} disabled={checking} onSaved={(note) => onNote(g.id, note)} /> : <TimerButton goal={g} onClick={() => onFocus(g.id)} />}
+        {g.doneToday ? <Note goal={g} day={today} disabled={checking} onSaved={(note) => onNote(g.id, note, today)} /> : <TimerButton goal={g} onClick={() => onFocus(g.id)} />}
       </Row>
     )
   }
@@ -186,7 +186,7 @@ export const Energy = ({ level, onPick }: { level: Level; onPick: (level: Level)
 
 /** Opens the timer of a step, and shows how much is left while it runs. */
 function TimerButton({ goal, onClick }: { goal: Goal; onClick: () => void }) {
-  const now = timerNow()
+  const now = useTimer()
   const timer = now?.goalId === goal.id ? now : undefined
   const left = useSecondsLeft(timer)
   const label = !timer ? t('Timer') : left > 0 ? t('{time} left', { time: clock(left) }) : t('Time is up')
