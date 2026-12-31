@@ -7,7 +7,7 @@ import (
 
 func TestFromEnv(t *testing.T) {
 	good := map[string]string{
-		"DATABASE_URL": "postgres://x", "INVITE_CODE": "twelve-chars", "VAPID_PUBLIC_KEY": "a", "VAPID_PRIVATE_KEY": "b", "SITE_URL": "https://dimmer.example", "PORT": "",
+		"DATABASE_URL": "postgres://x", "MAX_PEOPLE": "", "CONTACT": "", "VAPID_PUBLIC_KEY": "a", "VAPID_PRIVATE_KEY": "b", "SITE_URL": "https://dimmer.example", "PORT": "",
 	}
 	set := func(t *testing.T) {
 		for k, v := range good {
@@ -16,11 +16,11 @@ func TestFromEnv(t *testing.T) {
 	}
 	t.Run("complete", func(t *testing.T) {
 		set(t)
-		if c, err := FromEnv(); err != nil || c.Addr != ":8080" || c.TrustProxy {
+		if c, err := FromEnv(); err != nil || c.Addr != ":8080" || c.TrustProxy || c.MaxPeople != 500 {
 			t.Fatalf("got %+v, %v", c, err)
 		}
 	})
-	for k, bad := range map[string]string{"DATABASE_URL": "", "INVITE_CODE": "short", "VAPID_PUBLIC_KEY": "", "SITE_URL": "http://x", "PORT": "abc"} {
+	for k, bad := range map[string]string{"DATABASE_URL": "", "MAX_PEOPLE": "-1", "CONTACT": "javascript:alert(1)", "VAPID_PUBLIC_KEY": "", "SITE_URL": "http://x", "PORT": "abc"} {
 		t.Run(k, func(t *testing.T) {
 			set(t)
 			t.Setenv(k, bad)

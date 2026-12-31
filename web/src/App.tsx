@@ -3,7 +3,7 @@ import { sendWaiting } from './lib/arrangement'
 import { ApiError, api, type Arranged, type Goal, type Me, type Todo } from './lib/api'
 import { pictureOf, picturesOf } from './lib/photos'
 import { refreshReminders } from './lib/push'
-import { forgetBoard, keepNewLink, linkChanged, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, today } from './lib/saved'
+import { forgetBoard, keepNewLink, linkChanged, linkUnsaved, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, setLinkUnsaved, today } from './lib/saved'
 import { dropTimer, timerNow } from './lib/timer'
 import { useView, type Tab } from './lib/view'
 import { language, onLanguage, setLanguage, t } from './lib/words'
@@ -64,6 +64,7 @@ function Dimmer() {
   const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
   const [fresh, setFresh] = useState(newLink) // the restore link of a board that was just made
+  const [later, setLater] = useState(false) // asked for its link, and said not now
   const [own, setOwn] = useState(false) // writing the first goal instead of picking one
   const [picking, setPicking] = useState(false) // keeps the ideas open until all picked goals are saved
 
@@ -197,6 +198,8 @@ function Dimmer() {
     shown.current = ++latest.current // an answer from before joining would say there is no board
     linkChanged()
     keepNewLink(restore)
+    setLinkUnsaved(restore !== undefined)
+    setLater(false)
     setFresh(restore)
     return load()
   }} />
@@ -211,8 +214,21 @@ function Dimmer() {
   }
 
   const { me, goals, todos, board } = state
-  if (fresh) return <KeepLink token={fresh} onDone={() => { keepNewLink(); setFresh(undefined) }} />
-  const settings = <Settings me={me} reload={load} onLeft={() => {
+  // Once there is a board to lose, and not while its goals are still being saved.
+  // Closing the app forgets the link itself, so then it offers to make another.
+  if ((fresh || (linkUnsaved() && !later)) && goals.length > 0 && !starting && !picking) {
+    const goOn = () => { keepNewLink(); setFresh(undefined); window.scrollTo(0, 0) }
+    return <KeepLink token={fresh} pushKey={me.pushKey} remindAt={me.remindAt} onDone={() => { setLinkUnsaved(false); goOn() }} onLater={() => { setLater(true); goOn() }}
+      onMake={async () => {
+        if (!linkUnsaved()) return goOn() // another tab was first: a new link would break the one saved there
+        const { restore } = await api.newRestoreLink()
+        linkChanged()
+        keepNewLink(restore)
+        setLinkUnsaved(true)
+        setFresh(restore)
+      }} />
+  }
+  const settings = <Settings me={me} reload={load} onNewLink={() => setFresh(undefined)} onLeft={() => {
     shown.current = ++latest.current // the old board may still be on its way
     forgetBoard()
     setState({ name: 'out' })
@@ -254,7 +270,7 @@ function Dimmer() {
         {focused && <Focus key={focused.id} goal={focused} picture={pictureOf(focused, picturesOf(goals))} disabled={state.link === 'checking'} onDone={(step, today) => { if (today) return stepSaved(focused.id, true, step); back(view); saved(() => ({})) }} onLeave={() => back(view)} />}
         {tab === 'Today' && !focused && <Today key={state.date} goals={goals} todos={todos} link={state.link} pushKey={me.pushKey} onStep={stepSaved} onNote={noteSaved} onFocus={(id) => go({ tab: 'Today', focus: id })} onTodos={(change) => saved((old) => ({ todos: change(old.todos) }))} reload={reload} onReview={() => switchTo('progress')} breakUntil={me.breakUntil} onBreak={load} />}
         {tab === 'Board' && <Board goals={goals} me={me} board={board} checking={state.link === 'checking'} arranging={view.arrange ?? false} sharing={view.share === true} onArrange={(how) => go({ tab: 'Board', arrange: how })} onChange={change} onDone={() => back(view)} opened={view.open} onPin={(id) => go({ tab: 'Board', open: id })} onGoal={(id) => go({ tab: 'Goals', open: id })} onShare={() => go({ tab: 'Board', share: true })} />}
-        {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} />}
+        {tab === 'Goals' && !view.progress && <Goals goals={goals} ai={me.ai} checking={state.link === 'checking'} openId={view.open} form={view.form} reload={reload} onSwitch={switchTo} onForm={(form) => go({ tab: 'Goals', form })} onBack={() => back(view)} breakUntil={me.breakUntil} onBreak={load} />}
         {tab === 'Goals' && view.progress && <Review goals={goals} reload={reload} onSwitch={switchTo} onEdit={(id) => go({ tab: 'Goals', form: id })} />}
         {tab === 'Settings' && settings}
       </main>

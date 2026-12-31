@@ -28,12 +28,11 @@ it('shows the link to keep again after a reload, until it is saved', async () =>
   let joined = false
   fakeServer({
     'GET /api/me': () => (joined ? { body: me } : { status: 401, body: {} }),
-    'GET /api/goals': { body: [] },
+    'GET /api/goals': { body: [goal('a', 'A')] },
     'POST /api/join': () => { joined = true; return { body: { restore: 'secret-1' } } },
   })
   const first = render(<App />)
-  await user.type(await screen.findByLabelText('Invite code or restore link'), 'a-good-code')
-  await user.click(screen.getByRole('button', { name: 'Join' }))
+  await user.click(await screen.findByRole('button', { name: 'Start my board' }))
   await screen.findByLabelText('Your restore link')
   first.unmount()
   const second = render(<App />)
@@ -42,7 +41,7 @@ it('shows the link to keep again after a reload, until it is saved', async () =>
   expect(sessionStorage).toHaveLength(0)
   second.unmount()
   render(<App />)
-  expect(await screen.findByRole('button', { name: 'Write my own goal' })).toBeVisible()
+  expect(await screen.findByRole('list', { name: 'To do today' })).toBeVisible()
 })
 
 it('never shows the link of another board after opening one', async () => {
@@ -60,13 +59,13 @@ it('keeps the new link when an answer from before joining comes late', async () 
   let asked = 0
   fakeServer({
     'GET /api/me': () => (++asked === 2 ? new Promise((r) => { late = r }) : asked === 1 ? { status: 401, body: {} } : { body: me }),
-    'GET /api/goals': { body: [] },
+    'GET /api/goals': { body: [goal('a', 'A')] },
     'POST /api/join': { body: { restore: 'secret-1' } },
   })
   render(<App />)
-  await user.type(await screen.findByLabelText('Invite code or restore link'), 'a-good-code')
-  document.dispatchEvent(new Event('visibilitychange')) // back from copying the code
-  await user.click(screen.getByRole('button', { name: 'Join' }))
+  const start = await screen.findByRole('button', { name: 'Start my board' })
+  document.dispatchEvent(new Event('visibilitychange')) // back from another app
+  await user.click(start)
   late({ status: 401, body: {} })
   expect(await screen.findByLabelText('Your restore link')).toBeVisible()
   await new Promise((r) => setTimeout(r, 30))
@@ -76,7 +75,7 @@ it('keeps the new link when an answer from before joining comes late', async () 
 
 it('stops showing the link when another tab opened another board', async () => {
   sessionStorage.setItem('dimmer-new-link', 'secret-1')
-  fakeServer({ 'GET /api/me': { body: me }, 'GET /api/goals': { body: [] } })
+  fakeServer({ 'GET /api/me': { body: me }, 'GET /api/goals': { body: [goal('a', 'A')] } })
   render(<App />)
   await screen.findByLabelText('Your restore link')
   const tab = new BroadcastChannel('dimmer-link')
@@ -90,7 +89,7 @@ it('forgets the link to keep when the session is over', async () => {
   sessionStorage.setItem('dimmer-new-link', 'secret-1')
   fakeServer({ 'GET /api/me': { status: 401, body: {} } })
   render(<App />)
-  await screen.findByLabelText('Invite code or restore link')
+  await screen.findByRole('button', { name: 'Start my board' })
   expect(sessionStorage).toHaveLength(0)
 })
 

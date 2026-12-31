@@ -16,8 +16,8 @@ import (
 func TestSaveSubscription(t *testing.T) {
 	pool := testdb.New(t)
 	ctx := context.Background()
-	a := account.New(pool, "test-invite-code", time.Now)
-	session, _, err := a.Join(ctx, "x", "test-invite-code", "UTC", "en")
+	a := account.New(pool, 500, time.Now)
+	session, _, err := a.Join(ctx, "x", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}

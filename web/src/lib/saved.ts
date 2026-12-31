@@ -58,12 +58,33 @@ export function keepNewLink(token?: string): void {
   }
 }
 
+const UNSAVED = 'dimmer-link-unsaved'
+
+/** Whether nobody said yet that the link of this board is saved. It holds no key, so it may outlive the app being closed. */
+export function linkUnsaved(): boolean {
+  try {
+    return localStorage.getItem(UNSAVED) !== null
+  } catch {
+    return false
+  }
+}
+
+export function setLinkUnsaved(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(UNSAVED, '1')
+    else localStorage.removeItem(UNSAVED)
+  } catch {
+    // Then the link only shows until the app is closed.
+  }
+}
+
 // Tabs share one session, so another board or another link here makes the one they show wrong.
 const tabs = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('dimmer-link')
 
 /** Call after this phone got another board, or its board another link. */
 export function linkChanged(): void {
   keepNewLink()
+  setLinkUnsaved(false)
   tabs?.postMessage('changed')
 }
 
@@ -75,6 +96,7 @@ export function onLinkChanged(listen: () => void): () => void {
 export function forgetBoard(): void {
   forgetWaiting()
   keepNewLink()
+  setLinkUnsaved(false)
   try {
     localStorage.removeItem(KEY)
     localStorage.removeItem(LOOK)

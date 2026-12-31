@@ -3,14 +3,14 @@ import { api, stepCount, type Goal, type Streak as Data } from '../lib/api'
 import { colorsOf } from '../lib/ideas'
 import { dateOf } from '../lib/month'
 import { tinted } from '../lib/tinted'
-import { TakeBreak } from './Break'
+import { OnBreak, TakeBreak } from './Break'
 import { Check } from './Icons'
 import { locale, t } from '../lib/words'
 
 const weeks = (n: number) => (n === 1 ? t('1 week in a row') : t('{n} weeks in a row', { n }))
 
 /** The streak in weeks, and which days of this one had a step. */
-export function Streak({ goals, today, onBreak, disabled, onChange }: { goals: Goal[]; today: Date; onBreak: boolean; disabled: boolean; onChange: () => Promise<void> }) {
+export function Streak({ goals, today, breakUntil, disabled, onChange }: { goals: Goal[]; today: Date; breakUntil: string; disabled: boolean; onChange: () => Promise<void> }) {
   const [data, setData] = useState<Data>()
   // New goals also mean a step was finished or taken back.
   useEffect(() => {
@@ -19,6 +19,7 @@ export function Streak({ goals, today, onBreak, disabled, onChange }: { goals: G
     return () => { current = false }
   }, [goals])
 
+  const onBreak = breakUntil >= dateOf(today) // both like "2027-01-05"
   const colors = colorsOf(goals)
   const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7))
   const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i))
@@ -49,7 +50,7 @@ export function Streak({ goals, today, onBreak, disabled, onChange }: { goals: G
         </div>
       )}
       <p className="soft">{t("Half of the week's plan is enough, and low energy steps count. One quiet week a month is fine.")}</p>
-      {!onBreak && <TakeBreak disabled={disabled} onChange={onChange} />}
+      {onBreak ? <OnBreak until={breakUntil} disabled={disabled} onChange={onChange} /> : <TakeBreak disabled={disabled} onChange={onChange} />}
     </section>
   )
 }

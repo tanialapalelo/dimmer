@@ -40,7 +40,9 @@ var (
 )
 
 // Topics are what a goal can be about. The app has photos for each.
-var Topics = []string{"", "money", "run", "food", "move", "read", "travel", "work", "care", "calm", "people"}
+var Topics = []string{"", "money", "run", "food", "move", "read", "travel", "work", "care", "calm", "people",
+	"study", "language", "job", "business", "content", "code", "write", "debt", "home", "wedding",
+	"kids", "sleep", "weight", "faith", "phone", "tidy", "music", "art", "drive", "quit"}
 
 // InvalidError names the field that needs fixing.
 type InvalidError struct {
@@ -535,8 +537,10 @@ func lockGoal(ctx context.Context, tx pgx.Tx, userID, goalID string) error {
 	return err
 }
 
+// lockUser lets one change to a board happen at a time, and notes that it is
+// in use: a board that nothing was ever put on is removed after a day.
 func lockUser(ctx context.Context, tx pgx.Tx, userID string) error {
-	_, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE", userID)
+	_, err := tx.Exec(ctx, "UPDATE users SET started = true WHERE id = $1", userID)
 	return err
 }
 

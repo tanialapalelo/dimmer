@@ -22,16 +22,23 @@ const PARTS: [Text, Text[]][] = [
   ]],
   ['Taking it along, or leaving', [
     'In Settings you can download everything, or delete your account. Deleting takes away your goals, photos and steps at once. Backups may keep them for up to 30 days more.',
-    'Questions? Ask the person who invited you.',
   ]],
 ]
 
+/** Where to ask, if whoever runs this Dimmer filled it in. The server writes it into the page. */
+function contact(): string | undefined {
+  const link = document.querySelector<HTMLMetaElement>('meta[name="contact"]')?.content ?? ''
+  return /^(https:\/\/|mailto:)/.test(link) ? link : undefined
+}
+
 export function Privacy() {
+  const link = contact()
   return (
     <main className="page">
       <Banner of="settings"><h1>{t('Privacy')}</h1></Banner>
       <div className="settings">
         {PARTS.map(([title, texts]) => <section key={title} className="stack panel"><h2>{t(title)}</h2>{texts.map((text) => <p key={text}>{t(text)}</p>)}</section>)}
+        {link && <section className="stack panel"><h2>{t('Questions')}</h2><p><a href={link}>{t('Write to the person who runs this Dimmer')}</a></p></section>}
         <a className="secondary" href="/">{t('Back to Dimmer')}</a>
       </div>
     </main>

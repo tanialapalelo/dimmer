@@ -46,6 +46,7 @@ type Deps struct {
 	PushKey string
 	Static  fs.FS  // the built web app; nil or empty serves a placeholder page
 	SiteURL string // the public address, for search engines and shared links
+	Contact string // a public link for questions, or empty
 	Logger  *slog.Logger
 	Version string
 	// TrustProxy reads the client address from X-Forwarded-For (set it only
@@ -54,6 +55,7 @@ type Deps struct {
 
 	// Each of these counts per person.
 	testLimit, requestLimit, changeLimit, photoLimit, exportLimit, calendarLimit *ratelimit.Limiter
+	planLimit                                                                    *ratelimit.Limiter // per address: new boards must not use up the plans of everyone
 	proxyWarning                                                                 *sync.Once
 	exporting                                                                    chan struct{}
 }
@@ -78,6 +80,7 @@ func New(d Deps) http.Handler {
 	d.changeLimit = ratelimit.New(120, time.Minute)
 	d.photoLimit = ratelimit.New(40, time.Hour)
 	d.exportLimit = ratelimit.New(6, time.Hour)
+	d.planLimit = ratelimit.New(3*planner.PerPerson, 24*time.Hour)
 	d.calendarLimit = ratelimit.New(60, time.Hour) // calendar apps look a few times a day
 	d.proxyWarning = new(sync.Once)
 	d.exporting = make(chan struct{}, 1)
@@ -141,7 +144,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/restore", d.restore)
 	mux.HandleFunc("GET /api/calendar/{file}", d.calendar) // the secret in the address opens it
 	mux.Handle("/api/", d.requireSession(private))         // new routes are private unless listed above
-	mux.Handle("/", spaHandler(d.Static, d.SiteURL))
+	mux.Handle("/", spaHandler(d.Static, d.SiteURL, d.Contact))
 
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }
@@ -152,7 +155,7 @@ func (d Deps) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(sessionCookie)
 		if err != nil {
-			writeError(w, http.StatusUnauthorized, "no_session", "Join with an invite code first.")
+			writeError(w, http.StatusUnauthorized, "no_session", "There is no board on this phone yet.")
 			return
 		}
 		u, err := d.Accounts.User(r.Context(), c.Value)
@@ -190,12 +193,10 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "bad_request", "The request could not be read.")
 	case errors.Is(err, account.ErrNoSession):
 		writeError(w, http.StatusUnauthorized, "no_session", "This link or session no longer works.")
-	case errors.Is(err, account.ErrWrongCode):
-		writeError(w, http.StatusForbidden, "wrong_code", "That invite code isn't right.")
 	case errors.Is(err, account.ErrTooMany):
 		writeError(w, http.StatusTooManyRequests, "slow_down", "Too many tries. Wait 15 minutes and try again.")
 	case errors.Is(err, account.ErrJoins):
-		writeError(w, http.StatusTooManyRequests, "slow_down", "Many people just joined from this network. Try again in an hour.")
+		writeError(w, http.StatusTooManyRequests, "slow_down", "Many new boards were just made from this network. Try again later.")
 	case errors.Is(err, account.ErrFull):
 		writeError(w, http.StatusForbidden, "full", "Dimmer has no room for more people right now.")
 	case errors.Is(err, account.ErrTimezone):
@@ -285,7 +286,7 @@ func (d Deps) clientIP(r *http.Request) string {
 	addr, _ := netip.ParseAddr(host)
 	if !d.TrustProxy && r.Header.Get("X-Forwarded-For") != "" && d.proxyWarning != nil {
 		d.proxyWarning.Do(func() {
-			d.Logger.Warn("requests come through a proxy, but TRUST_PROXY is off: all visitors share one limit for wrong invite codes")
+			d.Logger.Warn("requests come through a proxy, but TRUST_PROXY is off: all visitors share one limit for new boards and wrong links")
 		})
 	}
 	if d.TrustProxy {

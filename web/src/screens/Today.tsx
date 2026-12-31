@@ -15,7 +15,6 @@ import { InstallNotice } from './InstallApp'
 import { Note } from './Note'
 import { Photo } from './Photo'
 import { Reminders } from './Reminders'
-import { Streak } from './Streak'
 import { locale, t } from '../lib/words'
 
 interface Props {
@@ -55,6 +54,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
   // A board saved last week doesn't know this week's days.
   const monday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)))
   const noPlan = link !== undefined && !goals.some((g) => g.doneToday || g.week.some((d) => d.date >= monday))
+  const why = planned.find((g) => !g.doneToday) ?? planned[0] ?? goals[0]
   const all = planned.length + todos.length
   const done = planned.filter((g) => g.doneToday).length + todos.filter((item) => item.done).length
 
@@ -101,8 +101,8 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
         <p>{all === 0 ? now.toLocaleDateString(locale(), { day: 'numeric', month: 'long' }) : done === all ? t('Everything is done') : t('{done} of {all} done', { done, all })}</p>
       </Banner>
       <div className="day">
+      <Energy level={level} onPick={(l) => { setLevel(l); setEnergy(l) }} />
       <div className="today">
-        <Energy level={level} onPick={(l) => { setLevel(l); setEnergy(l) }} />
         {resting && <OnBreak until={breakUntil} disabled={checking} onChange={onBreak} />}
         {goals.filter((g) => looksReached(g) && !notYet.includes(finishOf(g))).map((g) => <Reached key={g.id} goal={g} disabled={checking} reload={reload} onNotYet={() => setNotYet(keepNotYet(finishOf(g)))} />)}
         {planned.length === 0 && !resting && (
@@ -123,18 +123,16 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
           </section>
         )}
       </div>
-      <div className="beside">
-        <Streak goals={goals} today={now} onBreak={resting} disabled={checking} onChange={onBreak} />
-        <div className="notices">
-          <Reminders pushKey={pushKey}><InstallNotice /></Reminders>
-          {!resting && checkInDue(goals) && (
-            <section className="notice stack" aria-label={t('Check-in')}>
-              <p>{t('It has been a week. Are you closer?')}</p>
-              <button className="secondary" onClick={onReview}>{t('Look back, one minute')}</button>
-            </section>
-          )}
-        </div>
-        <Week goals={goals.filter((g) => g.week.length > 0)} today={now} pictures={pictures} />
+      {/* Room for it only where the list stands beside it */}
+      {why && <figure className="reason" style={tinted(colors.get(why.id))}><Photo src={pictures.get(why.id)!.at(1) ?? pictureOf(why, pictures)} width="(min-width: 1000px) 400px, 1px" loading="lazy" /><figcaption>{why.line || why.title}</figcaption></figure>}
+      <div className="notices">
+        <Reminders pushKey={pushKey}><InstallNotice /></Reminders>
+        {!resting && checkInDue(goals) && (
+          <section className="notice stack" aria-label={t('Check-in')}>
+            <p>{t('It has been a week. Are you closer?')}</p>
+            <button className="secondary" onClick={onReview}>{t('Look back, one minute')}</button>
+          </section>
+        )}
       </div>
       </div>
     </>
@@ -297,38 +295,5 @@ function AddTodo({ goals, disabled, onAdded }: { goals: Goal[]; disabled: boolea
       )}
       {error && <p role="alert">{error}</p>}
     </form>
-  )
-}
-
-/** The seven days, as Dimmer planned them. */
-function Week({ goals, today, pictures }: { goals: Goal[]; today: Date; pictures: Map<string, string[]> }) {
-  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7))
-  const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i))
-    // Days that passed without a step need no room.
-    .filter((day) => dateOf(day) >= dateOf(today) || goals.some((g) => g.week.some((d) => d.date === dateOf(day))))
-  return (
-    <section className="week" aria-label={t('This week')}>
-      <h2>{t('This week')}</h2>
-      <ol>
-        {days.map((day) => {
-          const date = dateOf(day)
-          const steps = goals.flatMap((goal) => goal.week.filter((d) => d.date === date).map((d) => ({ goal, done: d.done || (goal.doneToday && date === dateOf(today)) })))
-          return (
-            <li key={date} aria-current={date === dateOf(today) ? 'date' : undefined}>
-              <h3>{day.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric' })}</h3>
-              {steps.length === 0 && <p className="soft">{t('free')}</p>}
-              {steps.map(({ goal, done }) => (
-                <div key={goal.id} data-done={done}>
-                  <Photo src={pictureOf(goal, pictures)} width="(min-width: 1000px) 200px, 40vw" loading="lazy" />
-                  <p>{goal.title}{done && <span className="sr-only">, {t('done')}</span>}</p>
-                  {done && <Check />}
-                </div>
-              ))}
-            </li>
-          )
-        })}
-      </ol>
-      <p className="soft">{t('Dimmer picks the days. A step you skip moves to a freer day, and a full week is never carried over.')}</p>
-    </section>
   )
 }

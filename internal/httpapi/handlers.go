@@ -25,12 +25,12 @@ func setSession(w http.ResponseWriter, token string) {
 }
 
 func (d Deps) join(w http.ResponseWriter, r *http.Request) {
-	in := struct{ Code, Timezone, Language string }{Language: "en"}
+	in := struct{ Timezone, Language string }{Language: "en"}
 	if err := readJSON(w, r, &in); err != nil {
 		d.fail(w, r, err)
 		return
 	}
-	session, restore, err := d.Accounts.Join(r.Context(), d.clientIP(r), in.Code, in.Timezone, in.Language)
+	session, restore, err := d.Accounts.Join(r.Context(), d.clientIP(r), in.Timezone, in.Language)
 	if err != nil {
 		d.fail(w, r, err)
 		return
@@ -397,7 +397,10 @@ func (d Deps) plan(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	allowed, err := d.Quota.Take(r.Context(), user(r).ID)
+	allowed := d.planLimit.Allow(d.clientIP(r), time.Now())
+	if allowed {
+		allowed, err = d.Quota.Take(r.Context(), user(r).ID)
+	}
 	if err != nil {
 		d.fail(w, r, err)
 		return

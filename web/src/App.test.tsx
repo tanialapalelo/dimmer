@@ -16,6 +16,7 @@ import { fakeServer, goal, type Call } from './test/server'
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const me = { body: { timezone: zone, pushKey: 'key', remindAt: '19:30', boardLines: ['Small steps count.'], ai: false, language: 'en' } }
 const user = userEvent.setup()
+const PASTE = 'Already have a board? Paste its restore link'
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/#today')
@@ -42,29 +43,91 @@ async function fillGoal() {
 }
 
 describe('joining', () => {
-  it('joins with an invite code and sends the time zone', async () => {
+  const newcomer = () => {
     let joined = false
-    const calls = fakeServer({
+    let list: unknown[] = []
+    return fakeServer({
       'GET /api/me': () => (joined ? me : { status: 401, body: { message: 'x' } }),
-      'GET /api/goals': { body: [] },
+      'GET /api/goals': () => ({ body: list }),
       'POST /api/join': () => { joined = true; return { body: { restore: 'x' } } },
+      'POST /api/goals': () => { list = [goal('money', 'Save money')]; return { status: 201, body: list[0] } },
+      'PUT /api/goals/money/pieces': {},
     })
+  }
+
+  it('starts a board with one tap, and offers the reminder and the link once it has a goal', async () => {
+    vi.mocked(push.reminderState).mockResolvedValue('off')
+    const enable = vi.spyOn(push, 'enableReminders').mockResolvedValue('on')
+    const calls = newcomer()
     render(<App />)
-    await user.type(await screen.findByLabelText('Invite code or restore link'), 'our-invite-code')
-    await user.click(screen.getByRole('button', { name: 'Join' }))
-    // The only way back comes first.
-    expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#x`)
-    await user.click(screen.getByRole('button', { name: 'I saved it, go on' }))
+    await user.click(await screen.findByRole('button', { name: 'Start my board' }))
     expect(await screen.findByRole('heading', { name: /What do you want in 20/ })).toBeVisible()
-    expect(calls.find((c) => c.route === 'POST /api/join')!.body).toEqual({ code: 'our-invite-code', timezone: zone, language: 'en' })
+    expect(calls.find((c) => c.route === 'POST /api/join')!.body).toEqual({ timezone: zone, language: 'en' })
+    expect(screen.queryByLabelText('Your restore link')).toBeNull() // nothing to lose yet
+    await user.click(screen.getByRole('button', { name: 'Save money' }))
+    await user.click(screen.getByRole('button', { name: 'Start with 1 goal' }))
+    expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#x`)
+    await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
+    expect(enable).toHaveBeenCalledWith('key')
+    expect(await screen.findByText('Reminders are on for this phone.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'I saved it, go on' }))
+    expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
   })
 
-  it('shows why a code was refused', async () => {
-    fakeServer({ 'GET /api/me': { status: 401, body: {} }, 'POST /api/join': { status: 403, body: { message: "That invite code isn't right." } } })
+  it('asks again for the link when the app was closed before it was saved', async () => {
+    newcomer()
+    const routes = globalThis.fetch
+    let fails = true
+    vi.stubGlobal('fetch', (path: string, init: RequestInit = {}) => {
+      if (path !== '/api/restore-link') return routes(path, init)
+      return Promise.resolve(new Response(fails ? '{}' : '{"restore":"second"}', { status: fails ? 500 : 200, headers: { 'Content-Type': 'application/json' } }))
+    })
+    const first = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Start my board' }))
+    await screen.findByRole('heading', { name: /What do you want in 20/ })
+    first.unmount()
+    sessionStorage.clear() // the phone closed the app
+    const next = render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Save money' }))
+    await user.click(screen.getByRole('button', { name: 'Start with 1 goal' }))
+    await user.click(await screen.findByRole('button', { name: 'Make my link' }))
+    expect(await screen.findByRole('alert')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Not now' })) // nobody gets stuck here
+    expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
+    next.unmount()
+
+    fails = false
     render(<App />)
-    await user.type(await screen.findByLabelText('Invite code or restore link'), 'nope')
-    await user.click(screen.getByRole('button', { name: 'Join' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent("That invite code isn't right.")
+    await user.click(await screen.findByRole('button', { name: 'Make my link' }))
+    expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#second`)
+    await user.click(screen.getByRole('button', { name: 'I saved it, go on' }))
+    expect(localStorage.getItem('dimmer-link-unsaved')).toBeNull()
+  })
+
+  it('never offers a link that Settings already replaced', async () => {
+    newcomer()
+    const routes = globalThis.fetch
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url === '/api/restore-link' ? Promise.resolve(new Response('{"restore":"newer"}', { headers: { 'Content-Type': 'application/json' } })) : routes(url, init)))
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Start my board' }))
+    await user.click(await screen.findByRole('button', { name: 'Settings' }))
+    await user.click(screen.getByRole('button', { name: 'Make a restore link' }))
+    expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#newer`)
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(await screen.findByRole('button', { name: 'Save money' }))
+    await user.click(screen.getByRole('button', { name: 'Start with 1 goal' }))
+    expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
+  })
+
+  it('says why no board could be made, and what is no restore link', async () => {
+    const calls = fakeServer({ 'GET /api/me': { status: 401, body: {} }, 'POST /api/join': { status: 403, body: { message: 'Dimmer has no room for more people right now.' } } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Start my board' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no room for more people')
+    await user.type(screen.getByLabelText(PASTE), 'hello')
+    await user.click(screen.getByRole('button', { name: 'Open my board' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('That is not a restore link.')
+    expect(calls.some((c) => c.route === 'POST /api/restore')).toBe(false)
   })
 
   it('offers to try again when the server cannot be reached', async () => {
@@ -171,7 +234,7 @@ describe('first goals', () => {
     await ownGoal()
     await user.click(screen.getByRole('button', { name: 'Run 5 km' }))
     expect(screen.getByLabelText('What do you want?')).toHaveValue('Run 5 km')
-    expect(screen.getByLabelText('On a low energy day')).toHaveValue('Walk for 10 minutes')
+    expect(screen.getByRole('region', { name: 'What Dimmer makes of it' })).toHaveTextContent('Walk for 10 minutes')
   })
 })
 
@@ -363,15 +426,13 @@ describe('goal form', () => {
     })
     render(<App />)
     await fillGoal()
-    await user.clear(screen.getByLabelText('On a low energy day'))
-    await user.type(screen.getByLabelText('On a low energy day'), 'Put on shoes')
-    await user.type(screen.getByLabelText('What do you want?'), 's') // what was typed by hand stays
+    await user.type(screen.getByLabelText('What do you want?'), 's')
     await user.click(screen.getByRole('button', { name: '4 times a week' }))
     await user.upload(screen.getByLabelText('Photo'), new File(['x'], 'me.jpg', { type: 'image/jpeg' }))
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     expect(await screen.findByRole('list', { name: 'To do today' })).toHaveTextContent('Run a race medium')
     expect(calls.find((c) => c.route === 'POST /api/goals')!.body).toEqual({
-      title: 'Run a races', why: '', line: 'I run far and enjoy it.', stepLow: 'Put on shoes', stepMedium: 'Run 3 km, slowly', stepFull: 'Run 5 km',
+      title: 'Run a races', why: '', line: 'I run far and enjoy it.', stepLow: 'Walk for 10 minutes', stepMedium: 'Run 3 km, slowly', stepFull: 'Run 5 km',
       perWeek: 4, deadline: expect.stringMatching(/^\d{4}-12-31$/), start: null, target: null, unit: '', topic: '', key: expect.stringMatching(/^[0-9a-f-]{36}$/),
     })
     const { pieces } = calls.find((c) => c.route === 'PUT /api/goals/a/pieces')!.body as { pieces: unknown[] }
@@ -379,10 +440,11 @@ describe('goal form', () => {
     expect(calls.some((c) => c.route === 'PUT /api/goals/a/photo')).toBe(true)
   })
 
-  it('saves a goal with a number', async () => {
-    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] }, 'POST /api/goals': { status: 201, body: goal('a', 'Save') } })
+  it('gives a goal a number', async () => {
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Save money')] }, 'PUT /api/goals/a': { body: goal('a', 'Save money') } })
     render(<App />)
-    await user.type(await ownGoal(), 'Save money')
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Edit Save money' }))
     await user.click(screen.getByRole('button', { name: 'With a number' }))
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Fill in the number you want to reach.')
@@ -390,22 +452,32 @@ describe('goal form', () => {
     await user.type(screen.getByLabelText('Goal number'), '24.000.000')
     expect(screen.getByText(/From 0 to 24,000,000 IDR/)).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
-    await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/goals')?.body).toMatchObject({ start: 0, target: 24000000, unit: 'IDR' }))
+    await waitFor(() => expect(calls.find((c) => c.route === 'PUT /api/goals/a')?.body).toMatchObject({ start: 0, target: 24000000, unit: 'IDR' }))
   })
 
-  it('shows the plan without anything to open, and points at an empty field', async () => {
-    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
+  it('only asks for what it cannot know, and shows the rest', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
     render(<App />)
     const title = await ownGoal()
     expect(screen.queryByRole('button', { name: 'Save goal' })).toBeNull() // nothing to save yet
-    await user.type(title, 'Run a race')
+    await user.type(title, 'Lunasi utang')
     expect(title).toHaveFocus()
-    expect(screen.getByLabelText('On a low energy day')).toBeVisible()
+    expect(screen.getAllByRole('textbox')).toEqual([title])
+    const preview = screen.getByRole('region', { name: 'What Dimmer makes of it' })
+    expect(preview).toHaveTextContent('Look at what I still owe')
+    expect(preview).toHaveTextContent('Find one cost to cut')
+  })
+
+  it('points at an empty field', async () => {
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Edit A' }))
     await user.clear(screen.getByLabelText('On a low energy day'))
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     expect(screen.getByRole('alert')).toHaveTextContent('Add a small step for low days.')
     expect(screen.getByLabelText('On a low energy day')).toHaveFocus()
-    expect(calls.some((c) => c.route.startsWith('POST'))).toBe(false)
+    expect(calls.some((c) => c.route.startsWith('PUT'))).toBe(false)
   })
 
   it('edits the small steps like a list', async () => {
@@ -662,11 +734,15 @@ describe('today', () => {
       'POST /api/goals/a/done': () => { done = true; streak = { ...streak, weeks: 7, kept: true, toGo: 0 }; return {} },
     })
     render(<App />)
-    const box = within(await screen.findByRole('region', { name: 'Streak' }))
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    let box = within(screen.getByRole('region', { name: 'Streak' }))
     expect(await box.findByText('6 weeks in a row')).toBeVisible()
     expect(box.getByText('1 more step keeps this week.')).toBeVisible()
     expect(box.getByRole('img', { name: '2 of the 3 weeks before this one were kept' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
     await user.click(tick('A'))
+    await user.click(screen.getByRole('button', { name: 'Goals' }))
+    box = within(screen.getByRole('region', { name: 'Streak' }))
     expect(await box.findByText('7 weeks in a row')).toBeVisible()
     expect(box.getByText('This week is safe.')).toBeVisible()
     expect(box.getByText(/: 1 step$/)).toBeInTheDocument()
@@ -675,18 +751,21 @@ describe('today', () => {
   it('never calls a streak it could not load a first week', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/streak': { status: 500, body: { message: 'x' } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
     render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
     expect(await screen.findByRole('heading', { name: 'Your streak' })).toBeVisible()
   })
 
   it('starts again without calling it the first week', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 0, kept: false, toGo: 1, past: ['kept', 'quiet', 'quiet'] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
     render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
     expect(await screen.findByRole('heading', { name: 'A new start' })).toBeVisible()
   })
 
   it('does not ask for more steps than the week has room for', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/streak': { body: { weeks: 2, kept: false, toGo: 9, past: ['kept', 'kept'] } }, 'GET /api/goals': { body: [goal('a', 'A')] } })
     render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
     expect(await screen.findByText(/This one can be a quiet week/)).toBeVisible()
   })
 
@@ -767,14 +846,19 @@ describe('today', () => {
       'DELETE /api/break': () => { until = ''; return {} },
     })
     render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
     await user.click(await screen.findByRole('button', { name: 'Take a break' }))
     await user.click(screen.getByRole('button', { name: 'Start my break' }))
     expect(await screen.findByText(/You are on a break until/)).toBeVisible()
     expect(calls).toContainEqual({ route: 'PUT /api/break', body: { until: last } })
     expect(screen.getByText('It waits until your break is over.')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    expect(screen.getByText(/You are on a break until/)).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Look back, one minute' })).toBeNull()
     expect(screen.queryByText(/No goal is planned today/)).toBeNull()
     await user.click(screen.getByRole('button', { name: "I'm back" }))
+    await waitFor(() => expect(screen.queryByText(/You are on a break until/)).toBeNull())
+    await user.click(screen.getByRole('button', { name: 'Goals' }))
     expect(await screen.findByRole('button', { name: 'Take a break' })).toBeVisible()
   })
 
@@ -863,7 +947,7 @@ describe('today', () => {
     expect(await screen.findByText(/No connection/)).toBeVisible()
     expect(tick('A')).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(calls.map((c) => c.route)).toEqual(['GET /api/me', 'GET /api/goals', 'GET /api/todos', 'GET /api/board', 'GET /api/streak'])
+    expect(calls.map((c) => c.route)).toEqual(['GET /api/me', 'GET /api/goals', 'GET /api/todos', 'GET /api/board'])
   })
 
   it('never lets a slow older answer undo a newer one', async () => {
@@ -1231,7 +1315,7 @@ describe('review', () => {
     await user.click(await screen.findByRole('button', { name: 'Goals' }))
     await user.click(screen.getByRole('button', { name: 'Add a goal' }))
     await user.type(screen.getByLabelText('What do you want?'), 'Run')
-    vi.stubGlobal('fetch', (_: string, init: RequestInit) => (init.method === 'GET' ? Promise.resolve(new Response(JSON.stringify(goals)))
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => (init.method === 'GET' ? Promise.resolve(new Response(JSON.stringify(url === '/api/streak' ? { weeks: 0, kept: false, toGo: 1, past: [] } : goals)))
       : init.method === 'POST' ? new Promise((resolve) => { finish = () => resolve(new Response(JSON.stringify(goals[0]), { status: 201 })) }) : Promise.resolve(new Response(null, { status: 204 }))))
     await user.click(screen.getByRole('button', { name: 'Save goal' }))
     await user.click(screen.getByRole('button', { name: 'Goals' }))
@@ -1403,7 +1487,7 @@ describe('settings', () => {
     await user.click(screen.getByRole('button', { name: 'Sign out on this phone' }))
     expect(signedOut).toBe(false)
     await user.click(screen.getByRole('button', { name: 'Yes, sign out' }))
-    expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
+    expect(await screen.findByLabelText(PASTE)).toBeVisible()
     expect(off).toHaveBeenCalled()
     expect(localStorage.getItem('dimmer-board-6')).toBeNull()
   })
@@ -1423,10 +1507,10 @@ describe('settings', () => {
     await waitFor(() => expect(answer).toBeDefined())
     await user.click(screen.getByRole('button', { name: 'Sign out on this phone' }))
     await user.click(screen.getByRole('button', { name: 'Yes, sign out' }))
-    await screen.findByLabelText('Invite code or restore link')
+    await screen.findByLabelText(PASTE)
     answer!()
     await new Promise((done) => setTimeout(done, 50))
-    expect(screen.getByLabelText('Invite code or restore link')).toBeVisible()
+    expect(screen.getByLabelText(PASTE)).toBeVisible()
     expect(localStorage.getItem('dimmer-board-6')).toBeNull()
   })
 
@@ -1584,7 +1668,7 @@ describe('without a connection', () => {
     localStorage.setItem('dimmer-board-6', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
     fakeServer({ 'GET /api/me': { status: 401, body: {} } })
     render(<App />)
-    expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
+    expect(await screen.findByLabelText(PASTE)).toBeVisible()
     expect(localStorage.getItem('dimmer-board-6')).toBeNull()
   })
 
@@ -1605,8 +1689,8 @@ describe('installing', () => {
       'POST /api/restore': () => { restored = true; return {} },
     })
     render(<App />)
-    await user.type(await screen.findByLabelText('Invite code or restore link'), 'https://dimmer.test/restore#secret')
-    await user.click(screen.getByRole('button', { name: 'Join' }))
+    await user.type(await screen.findByLabelText(PASTE), 'https://dimmer.test/restore#secret')
+    await user.click(screen.getByRole('button', { name: 'Open my board' }))
     expect(await screen.findByText('Job medium')).toBeVisible()
     expect(calls.find((c) => c.route === 'POST /api/restore')!.body).toEqual({ restore: 'secret' })
   })
@@ -1614,8 +1698,8 @@ describe('installing', () => {
   it('finds the restore link inside a longer message', async () => {
     const calls = fakeServer({ 'GET /api/me': { status: 401, body: {} }, 'POST /api/restore': {} })
     render(<App />)
-    await user.type(await screen.findByLabelText('Invite code or restore link'), 'Here: https://dimmer.test/restore#se-cr_et see you!')
-    await user.click(screen.getByRole('button', { name: 'Join' }))
+    await user.type(await screen.findByLabelText(PASTE), 'Here: https://dimmer.test/restore#se-cr_et see you!')
+    await user.click(screen.getByRole('button', { name: 'Open my board' }))
     await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/restore')?.body).toEqual({ restore: 'se-cr_et' }))
   })
 

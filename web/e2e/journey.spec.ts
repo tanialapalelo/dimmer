@@ -1,9 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const code = process.env.INVITE_CODE ?? ''
-
 test('a goal from setup to another phone', async ({ page, browser }) => {
-  test.skip(!code, 'set INVITE_CODE to the code that `make try` printed')
   const problems: string[] = []
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401')) problems.push(m.text()) })
   page.on('pageerror', (e) => problems.push(e.message))
@@ -14,12 +11,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Your 20\d\d vision board/)
   await page.getByRole('checkbox', { name: 'Walk for 10 minutes, Run 5 km' }).click()
   await expect(page.getByRole('checkbox', { name: 'Walk for 10 minutes, Run 5 km' })).toBeChecked()
-  await page.getByLabel('Invite code or restore link').fill(code)
-  await page.getByRole('button', { name: 'Join' }).click()
-
-  // The way back comes first, then the ideas.
-  await expect(page.getByLabel('Your restore link')).toHaveValue(/\/restore#./)
-  await page.getByRole('button', { name: 'I saved it, go on' }).click()
+  await page.getByRole('button', { name: 'Start my board' }).click()
   await page.getByRole('button', { name: 'Write my own goal' }).click()
 
   // A real PNG, so the browser's own shrinking runs.
@@ -35,8 +27,11 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByLabel('What do you want?').fill('Run a 10K')
   await page.getByRole('button', { name: '7 times a week' }).click()
   await page.getByLabel('Photo').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
-  await page.getByLabel('On a low energy day').fill('Walk for 10 minutes')
   await page.getByRole('button', { name: 'Save goal' }).click()
+
+  // With a goal there is something to lose, so the way back comes now.
+  await expect(page.getByLabel('Your restore link')).toHaveValue(/\/restore#./)
+  await page.getByRole('button', { name: 'I saved it, go on' }).click()
 
   await page.getByRole('button', { name: 'Board' }).click()
   // The board shows the sentence Dimmer wrote, and every picture on it loads.
@@ -113,8 +108,8 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByLabel('How did it go? Run a 10K').fill('It rained, and I went anyway')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Change your note: It rained, and I went anyway' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Streak' })).toContainText(/This week is safe|week/)
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Streak' })).toContainText(/This week is safe|week/)
   await expect(page.getByRole('checkbox', { name: 'Run and walk for 20 minutes' })).toBeChecked()
 
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
@@ -126,6 +121,9 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Add a goal' }).click()
   await page.getByLabel('What do you want?').fill('Save money')
+  await page.getByRole('button', { name: 'Save goal' }).click()
+  await page.getByRole('button', { name: /^Save money/ }).click()
+  await page.getByRole('button', { name: 'Edit Save money' }).click()
   await page.getByRole('button', { name: 'With a number' }).click()
   await page.getByLabel('Goal number').fill('1.000')
   await page.getByRole('button', { name: 'Save goal' }).click()
@@ -205,19 +203,17 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
 })
 
 test('three goals from ideas, a picture to share, in Indonesian, and leaving', async ({ page }) => {
-  test.skip(!code, 'set INVITE_CODE to the code that `make try` printed')
   const problems: string[] = []
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('Failed to load resource')) problems.push(m.text()) })
   page.on('pageerror', (e) => problems.push(e.message))
 
   await page.goto('/')
   await page.getByRole('button', { name: 'Bahasa Indonesia' }).click()
-  await page.getByLabel('Kode undangan atau link pemulihan').fill(code)
-  await page.getByRole('button', { name: 'Gabung' }).click()
-  const link = await page.getByLabel('Link pemulihanmu').inputValue()
-  await page.getByRole('button', { name: 'Sudah kusimpan, lanjut' }).click()
+  await page.getByRole('button', { name: 'Mulai papanku' }).click()
   for (const name of ['Menabung', 'Olahraga rutin', 'Lebih banyak membaca buku']) await page.getByRole('button', { name }).click()
   await page.getByRole('button', { name: 'Mulai dengan 3 tujuan' }).click()
+  const link = await page.getByLabel('Link pemulihanmu').inputValue()
+  await page.getByRole('button', { name: 'Sudah kusimpan, lanjut' }).click()
   await expect(page.getByRole('region', { name: 'Vision board' })).toContainText('Aku membaca sebelum membuka HP.')
 
   // The picture is drawn for real, and taking a goal off changes it.
@@ -243,8 +239,8 @@ test('three goals from ideas, a picture to share, in Indonesian, and leaving', a
   expect((await all).suggestedFilename()).toBe('dimmer.zip')
   await page.getByRole('button', { name: 'Hapus akunku' }).click()
   await page.getByRole('button', { name: 'Ya, hapus semuanya' }).click()
-  await page.getByLabel('Kode undangan atau link pemulihan').fill(link)
-  await page.getByRole('button', { name: 'Gabung' }).click()
+  await page.getByLabel('Sudah punya papan? Tempel link pemulihannya').fill(link)
+  await page.getByRole('button', { name: 'Buka papanku' }).click()
   await expect(page.getByRole('alert')).toHaveText('Link atau sesi ini sudah tidak berlaku.')
   expect(problems).toEqual([])
 })

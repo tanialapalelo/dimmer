@@ -60,7 +60,7 @@ describe('breaking a goal down', () => {
 describe('pictures', () => {
   it('fit the words of a goal, in English and Indonesian', () => {
     const first = (title: string) => ideaFor({ title }).photos[0]
-    expect(['Save 10 million', 'Nabung', 'Run 10K', 'Baca 12 buku', 'Liburan ke Jepang', 'Belajar coding', 'Eat healthy'].map(first)).toEqual(['bw', 'bw', 'sun', 'page', 'wing', 'latte', 'salad'])
+    expect(['Save 10 million', 'Nabung', 'Run 10K', 'Baca 12 buku', 'Liburan ke Jepang', 'Belajar coding', 'Eat healthy'].map(first)).toEqual(['bw', 'bw', 'sun', 'page', 'wing', 'desk', 'salad'])
     expect(first('Brunch more')).toBe(first('Something else')) // no "run" inside "brunch"
   })
 

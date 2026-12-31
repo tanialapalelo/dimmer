@@ -1,6 +1,6 @@
 # Security
 
-Found a way to read someone else's board, get in without an invite, or bring the
+Found a way to read someone else's board, take every place for new people, or bring the
 server down? Please report it privately: open the **Security** tab of this
 repository and choose **Report a vulnerability**. Please don't open a public
 issue for it.

@@ -23,8 +23,8 @@ import (
 
 func user(t *testing.T, pool *pgxpool.Pool, tz string) string {
 	t.Helper()
-	a := account.New(pool, "test-invite-code", time.Now)
-	session, _, err := a.Join(context.Background(), "1.1.1.1", "test-invite-code", tz, "en")
+	a := account.New(pool, 500, time.Now)
+	session, _, err := a.Join(context.Background(), "1.1.1.1", tz, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
