@@ -38,8 +38,43 @@ export function savedBoard(): Kept | null {
   }
 }
 
+const NEW_LINK = 'dimmer-new-link'
+
+/** The restore link of a new board, until its owner says it is saved. It is gone when the tab closes. */
+export function newLink(): string | undefined {
+  try {
+    return sessionStorage.getItem(NEW_LINK) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function keepNewLink(token?: string): void {
+  try {
+    if (token) sessionStorage.setItem(NEW_LINK, token)
+    else sessionStorage.removeItem(NEW_LINK)
+  } catch {
+    // Then it is only on screen, and Settings can make another one.
+  }
+}
+
+// Tabs share one session, so another board or another link here makes the one they show wrong.
+const tabs = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('dimmer-link')
+
+/** Call after this phone got another board, or its board another link. */
+export function linkChanged(): void {
+  keepNewLink()
+  tabs?.postMessage('changed')
+}
+
+export function onLinkChanged(listen: () => void): () => void {
+  tabs?.addEventListener('message', listen)
+  return () => tabs?.removeEventListener('message', listen)
+}
+
 export function forgetBoard(): void {
   forgetWaiting()
+  keepNewLink()
   try {
     localStorage.removeItem(KEY)
     localStorage.removeItem(LOOK)

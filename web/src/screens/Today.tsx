@@ -276,6 +276,7 @@ function AddTodo({ goals, disabled, onAdded }: { goals: Goal[]; disabled: boolea
       onAdded({ ...todo, done: false })
       id.current = crypto.randomUUID()
       setTitle('')
+      setGoalId('')
     } catch (e) {
       setError(messageOf(e))
     } finally {

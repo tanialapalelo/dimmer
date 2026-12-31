@@ -43,7 +43,7 @@ export const forgetWaiting = () => { waiting = undefined }
 interface Options extends Shown {
   mixed: Pin[] // how Dimmer has it now, to start from
   onChange: Change
-  onError: (message: string) => void
+  onError: (change: (old: string) => string) => void
   show?: (update: () => void) => void // moves the pins on screen
 }
 
@@ -52,6 +52,7 @@ export function useArrangement({ goals, me, board, mixed, onChange, onError, sho
   const build = (): Pins => (board.pins ? arrangedPins(board.pins, goals, me.boardLines, board.photos) : { on: mixed, off: [] })
   const [pins, setPins] = useState(build)
   const [unsaved, setUnsaved] = useState(false) // the last arrangement didn't reach the server
+  const said = useRef('') // so only its own message is taken away again
   const now = useRef(pins) // the newest one, also for work that started before it
   const known = useRef(board.pins)
 
@@ -72,10 +73,13 @@ export function useArrangement({ goals, me, board, mixed, onChange, onError, sho
       await sent
       if (waiting) return // a later one is on its way
       setUnsaved(false)
-      onError('')
+      const mine = said.current
+      onError((old) => (old === mine ? '' : old))
     } catch (e) {
       setUnsaved(true)
-      onError(messageOf(e))
+      const problem = messageOf(e)
+      said.current = problem
+      onError(() => problem)
     }
   }
   // What an earlier screen couldn't save is tried again here, so it is never stuck without a word.

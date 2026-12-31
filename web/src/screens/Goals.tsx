@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, messageOf, stepCount, stepFor, timesAWeek, type Goal, type Piece } from '../lib/api'
 import { colorsOf } from '../lib/ideas'
+import { dateOf } from '../lib/month'
 import { picturesOf } from '../lib/photos'
 import { amount, dueDates, longDate, progressOf, rungs, shortDate } from '../lib/progress'
 import { tinted } from '../lib/tinted'
@@ -84,8 +85,8 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
                   {!g.reached && <Ladder goal={g} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} />}
                   <div className="row">
                     <button className="secondary" aria-label={t('Edit {goal}', { goal: g.title })} disabled={checking} onClick={() => onForm(g.id)}>{t('Edit')}</button>
-                    <button className="secondary" aria-label={t('Move {goal} up', { goal: g.title })} disabled={i === 0} onClick={() => move(i, -1)}>{t('More important')}</button>
-                    <button className="secondary" aria-label={t('Move {goal} down', { goal: g.title })} disabled={i === goals.length - 1} onClick={() => move(i, 1)}>{t('Less important')}</button>
+                    <button className="secondary" aria-label={t('Move {goal} up', { goal: g.title })} disabled={checking || i === 0} onClick={() => move(i, -1)}>{t('More important')}</button>
+                    <button className="secondary" aria-label={t('Move {goal} down', { goal: g.title })} disabled={checking || i === goals.length - 1} onClick={() => move(i, 1)}>{t('Less important')}</button>
                     <button className="secondary" aria-label={g.reached ? t('Put {goal} back in my plan', { goal: g.title }) : t('I reached {goal}', { goal: g.title })} disabled={checking} onClick={() => run(() => api.setReached(g.id, !g.reached))}>{g.reached ? t('Back in my plan') : t('I reached this goal')}</button>
                   </div>
                 </div>
@@ -113,7 +114,7 @@ function Ladder({ goal, onTick }: { goal: Goal; onTick: (piece: Piece) => void }
           {steps.map((s) => <div key={s.label}><dt>{t(s.label)}</dt><dd>{amount(s.value, goal.unit)} <span className="soft">{t('by {date}', { date: shortDate(s.date) })}</span></dd></div>)}
         </dl>
       )}
-      {steps.length === 0 && goal.deadline && <p className="soft">{t('By {date}', { date: longDate(goal.deadline) })}</p>}
+      {steps.length === 0 && goal.deadline && <p className="soft">{t(goal.deadline < dateOf(new Date()) ? 'The date you picked, {date}, has passed. Pick a new one under Edit, or say that you reached this goal.' : 'By {date}', { date: longDate(goal.deadline) })}</p>}
       {goal.pieces.length > 0 && (
         <ol className="pieces" aria-label={t('Pieces of {goal}', { goal: goal.title })}>
           {goal.pieces.map((p, i) => (

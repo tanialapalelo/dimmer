@@ -313,7 +313,7 @@ select.text { font: inherit; }
 .strip:focus-visible { outline-offset: -6px; }
 .strip::after { content: ''; position: absolute; z-index: 1; inset: 0; background: rgb(12 6 4 / 0.3); }
 .strip .pool { position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; width: max-content; max-width: 84%; font-style: italic; line-height: 1.1; overflow-wrap: anywhere; }
-.strip b { display: block; font-weight: 400; font-size: 1.684rem; }
+.strip b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 0 0.1em 0.12em; font-weight: 400; font-size: 1.684rem; }
 .strip .pool span { display: block; margin-top: 5px; }
 .open { position: absolute; z-index: 2; right: 14px; bottom: 14px; width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--cream); border-radius: 50%; background: rgb(23 10 18 / 0.7); }
 [aria-expanded='true'] .open { rotate: 180deg; }
@@ -434,6 +434,7 @@ select.text { font: inherit; }
 }
 /* Longer words */
 @media (max-width: 420px) {
+  .week li:has(> div:nth-of-type(3)) > div { padding: 8px 3px; font-size: 0.8rem; }
   :lang(id) .periods { gap: 3px; }
   :lang(id) .periods .row { gap: 3px; }
   :lang(id) .periods .word { min-width: 0; padding: 6px clamp(3px, calc(1.8vw - 3px), 8px); }
