@@ -66,6 +66,58 @@ delete their account.
 
 The photos in `web/src/photos` come from Unsplash, under the Unsplash License.
 
+## Run it yourself
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) and
+[Git](https://git-scm.com/downloads). No account, and nothing to fill in.
+
+```bash
+git clone https://github.com/tanialapalelo/dimmer.git
+cd dimmer
+docker compose up
+```
+
+The first time takes a few minutes. When you see `"msg":"listening"`, open
+<http://localhost:8137> on the same computer. Ctrl+C stops Dimmer. With
+`docker compose up -d` it keeps running when you close the window, and starts
+again together with Docker.
+
+**This is for one computer.** Your phone can't open it: reminders on a phone and
+installing the app need an address with https, so a [server](#on-a-server).
+Reminders on this computer arrive while Dimmer and your browser are running, and
+they pass through the company behind your browser. Everything else stays here.
+
+**Update** (your board stays; make a backup first):
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+**Back up** everything, photos and notification keys included, into one file
+while Dimmer runs. Keep the file private: it holds all you wrote.
+
+```bash
+docker compose exec db pg_dump -U dimmer -Fc -f /tmp/dimmer.dump dimmer
+docker compose cp db:/tmp/dimmer.dump dimmer.dump
+```
+
+**Put a backup back.** This replaces the board you have now:
+
+```bash
+docker compose up -d
+docker compose stop app
+docker compose cp dimmer.dump db:/tmp/dimmer.dump
+docker compose exec db dropdb -U dimmer dimmer
+docker compose exec db createdb -U dimmer dimmer
+docker compose exec db pg_restore -U dimmer -d dimmer /tmp/dimmer.dump
+docker compose up -d
+```
+
+`docker compose down` removes Dimmer and keeps your board. Adding `-v` deletes
+the board too, for good. If something else already uses port 8137, start it with
+another one: `APP_PORT=8200 docker compose up`.
+
 ## Development
 
 Needs Go 1.27, Node 24, pnpm and Docker.
@@ -86,8 +138,8 @@ All settings come from the environment.
 | Name | What it is |
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Sign the notifications; `server -vapid` makes a pair |
-| `SITE_URL` | Public address, starting with `https://` |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Optional, both or neither. Sign the notifications. Without them Dimmer makes a pair the first time and keeps it in the database. `server -vapid` prints a pair |
+| `SITE_URL` | Public address, starting with `https://`, or `http://localhost:…` on your own computer |
 | `MAX_PEOPLE` | Default `500`. At `0` nobody new gets in |
 | `CONTACT` | Optional. A public `https://` or `mailto:` link for questions, shown under Privacy |
 | `ANTHROPIC_API_KEY` | Optional. Turns on AI plans |

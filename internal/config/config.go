@@ -4,6 +4,7 @@ package config
 
 import (
 	"errors"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -20,8 +21,10 @@ type Config struct {
 	// Contact is a link for questions about privacy, https:// or mailto:. It is public.
 	Contact string
 	// VAPIDPublicKey and VAPIDPrivateKey sign notifications (`server -vapid` makes a pair).
+	// Without them the server makes its own and keeps them in the database.
 	VAPIDPublicKey, VAPIDPrivateKey string
-	// SiteURL is the public address, given to push services as the contact.
+	// SiteURL is the public address, given to push services as the contact. On
+	// one's own computer it may be http://localhost.
 	SiteURL string
 	// AnthropicKey pays for plans made by AI. Without it the app works the same, minus that button.
 	AnthropicKey string
@@ -34,8 +37,8 @@ type Config struct {
 const defaultPeople = 500
 
 // FromEnv builds a Config from environment variables. Everything is required
-// except PORT (default 8080), TRUST_PROXY (default false), MAX_PEOPLE, CONTACT
-// and ANTHROPIC_API_KEY.
+// except PORT (default 8080), TRUST_PROXY (default false), MAX_PEOPLE, CONTACT,
+// ANTHROPIC_API_KEY and the two VAPID keys, which come together or not at all.
 func FromEnv() (Config, error) {
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -67,10 +70,16 @@ func FromEnv() (Config, error) {
 		return Config{}, errors.New("DATABASE_URL is required")
 	case c.Contact != "" && !strings.HasPrefix(c.Contact, "https://") && !strings.HasPrefix(c.Contact, "mailto:"):
 		return Config{}, errors.New("CONTACT must be an address that starts with https:// or mailto: in full")
-	case c.VAPIDPublicKey == "" || c.VAPIDPrivateKey == "":
-		return Config{}, errors.New("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are required: run `server -vapid` once to make them")
-	case !strings.HasPrefix(c.SiteURL, "https://"):
-		return Config{}, errors.New("SITE_URL is required and must start with https://")
+	case (c.VAPIDPublicKey == "") != (c.VAPIDPrivateKey == ""):
+		return Config{}, errors.New("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY belong together: set both, or neither")
+	case !strings.HasPrefix(c.SiteURL, "https://") && !c.Local():
+		return Config{}, errors.New("SITE_URL is required and must start with https://, or be http://localhost for your own computer")
 	}
 	return c, nil
+}
+
+// Local reports whether this Dimmer is only for the computer it runs on.
+func (c Config) Local() bool {
+	u, err := url.Parse(c.SiteURL)
+	return err == nil && u.Scheme == "http" && u.Hostname() == "localhost"
 }

@@ -19,7 +19,7 @@ export const Up = () => <Icon><path d="M12 15V4m-4.500 4L12 3.500 16.500 8M5 12v
 const DRAWN: Record<Idea['icon'], string> = {
   heart: HEART,
   bow: 'M17 9C12 2 4 3 5 8s8 4 12 1c4 3 11 4 12-1S22 2 17 9zm0 0c-2 5-4 9-8 14m8-14c2 5 4 9 8 14',
-  star: 'M17 2c1 8 3 10 11 11-8 1-10 3-11 11-1-8-3-10-11-11 8-1 10-3 11-11z',
+  sun: 'M4 20h26M9 20a8 8 0 0 1 16 0M17 3v5M6 8l3 3M28 8l-3 3',
   wave: 'M3 8c4-4 5 4 9 0s5 4 9 0 5 4 9 0M3 15c4-4 5 4 9 0s5 4 9 0 5 4 9 0M7 22c4-4 5 4 9 0s5 4 9 0',
   up: 'M4 21l8-8 5 4L29 5m-7 0h7v7',
   book: 'M17 7C13 4 8 4 4 5v15c4-1 9-1 13 2 4-3 9-3 13-2V5c-4-1-9-1-13 2zm0 0v15',
@@ -28,6 +28,7 @@ const DRAWN: Record<Idea['icon'], string> = {
 /** A small drawing under a sentence on the board. */
 export const Drawn = ({ name }: { name: Idea['icon'] }) => <svg className="pen" viewBox="0 0 34 26" aria-hidden="true"><path d={DRAWN[name]} /></svg>
 
+/** A light that is half on, as in the icon. */
 export const Flourish = () => (
-  <svg className="pen flourish" viewBox="0 0 170 22" aria-hidden="true"><path d="M4 11h66M100 11h66M85 1c1 8 2 9 10 10-8 1-9 2-10 10-1-8-2-9-10-10 8-1 9-2 10-10z" /></svg>
+  <svg className="pen flourish" viewBox="0 0 170 22" aria-hidden="true"><path d="M4 11h62M104 11h62M76 11a9 9 0 0 0 18 0zM76 11a9 9 0 0 1 18 0" /></svg>
 )

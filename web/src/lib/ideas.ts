@@ -20,7 +20,7 @@ export interface Idea extends Written {
   kind: Kind // what it is when its name doesn't say
   color: string // dark enough for cream words
   photos: string[] // file names in src/photos, best first
-  icon: 'heart' | 'bow' | 'star' | 'wave' | 'up' | 'book'
+  icon: 'heart' | 'bow' | 'sun' | 'wave' | 'up' | 'book'
   unit?: string // set when a number fits this goal best
 }
 
@@ -49,7 +49,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
   }],
   ['home', /\b(kpr|mortgage)\b|\b((buy|build|renovat\w*|(?<!at my )own)( \w+){0,2}|(beli|membeli|punya|bangun|membangun|renovasi|merenovasi)( \w+)?) (house|home|apartment|rumah|apartemen)\b(?! (gym|office|tangga))/i, {
     color: '#0f5c6c',
-    photos: ['view', 'window', 'shelf', 'desk', 'dusk'], kind: 'project', icon: 'star',
+    photos: ['view', 'window', 'shelf', 'desk', 'dusk'], kind: 'project', icon: 'sun',
     title: 'A home of my own',
     line: 'I am building a home.', low: 'Look at one place', medium: 'Work on the plan for 25 minutes', full: 'Visit a place',
     steps: ['Write down what matters most', 'Pick two areas', 'Work out a monthly amount', 'Ask a bank what is possible', 'Start the down payment', 'Visit three places'],
@@ -105,7 +105,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
   }],
   ['content', /\b(content|konten|youtube|tiktok|instagram|podcast|creator|followers?|vlog)\b/i, {
     color: '#8a2a52',
-    photos: ['latte', 'peony', 'desk', 'satin', 'view'], kind: 'habit', icon: 'star',
+    photos: ['latte', 'peony', 'desk', 'satin', 'view'], kind: 'habit', icon: 'sun',
     title: 'Make my own content',
     line: 'I share what I make.', low: 'Write down one idea', medium: 'Make one part of a post', full: 'Finish and share a post',
     steps: ['Write down 10 ideas', 'Pick who I make it for', 'Write the first script', 'Record or write it', 'Share it', 'Pick a fixed day', 'Look at what people liked'],
@@ -140,7 +140,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
   }],
   ['music', /\b(piano|guitars?|gitar|music|musik|sing(ing)?|nyanyi|menyanyi|bernyanyi|drums?|violin|biola|ukulele)\b/i, {
     color: '#5b2a5e',
-    photos: ['rose', 'satin', 'night', 'roses', 'dusk'], kind: 'habit', icon: 'star',
+    photos: ['rose', 'satin', 'night', 'roses', 'dusk'], kind: 'habit', icon: 'sun',
     title: 'Play my first song',
     line: 'I play because I enjoy it.', low: 'Play for 5 minutes', medium: 'Practice for 25 minutes', full: 'Practice, then play something I love',
     steps: ['Get an instrument or borrow one', 'Pick one course or teacher', 'Learn the first notes', 'Pick an easy song', 'Play the first half', 'Play all of it slowly', 'Record myself', 'Play it for a friend'],
@@ -154,7 +154,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
   }],
   ['drive', /\b(learn to drive|driving|driver'?s licen[cs]e|nyetir|menyetir|sim [abc]|(belajar|latihan) (mobil|motor))\b/i, {
     color: '#0f5c6c',
-    photos: ['dusk', 'view', 'wing', 'cove', 'sun'], kind: 'project', icon: 'star',
+    photos: ['dusk', 'view', 'wing', 'cove', 'sun'], kind: 'project', icon: 'sun',
     title: 'Learn to drive',
     line: 'I go where I want.', low: 'Learn 5 traffic signs', medium: 'Practice for 25 minutes', full: 'Take a driving lesson',
     steps: ['Find a driving school or teacher', 'Learn the rules', 'Take the first lesson', 'Practice parking', 'Drive on a busy road with someone', 'Gather my papers', 'Take the test'],
@@ -196,7 +196,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
   }],
   ['travel', /\b(travel\w*|jalan-jalan|liburan|holiday|trip|japan|jepang|korea|umroh|umrah|haji|terbang)\b/i, {
     color: '#0f5c6c',
-    photos: ['wing', 'window', 'cove', 'arch', 'dusk'], kind: 'project', icon: 'star',
+    photos: ['wing', 'window', 'cove', 'arch', 'dusk'], kind: 'project', icon: 'sun',
     title: 'Travel somewhere new',
     line: 'I see more of the world.', low: 'Save one place I want to see', medium: 'Plan one part of the trip', full: 'Book something',
     steps: ['Pick the place', 'Pick the dates', 'Write a budget', 'Put the first part aside', 'Check my passport', 'Book the flight', 'Book a place to stay'],
@@ -240,7 +240,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
 
 const ANY: Idea = {
   color: '#2f4f5c',
-  photos: ['bouquet', 'desk', 'dusk', 'satin', 'arch'], kind: 'habit', icon: 'star',
+  photos: ['bouquet', 'desk', 'dusk', 'satin', 'arch'], kind: 'habit', icon: 'sun',
   title: '', line: '', low: 'Give it 2 minutes', medium: 'Give it 25 minutes', full: 'Give it an hour',
   steps: ['Write down the result I want', 'List what has to happen', 'Do the smallest thing on that list', 'Finish it'],
 }

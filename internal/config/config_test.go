@@ -20,7 +20,16 @@ func TestFromEnv(t *testing.T) {
 			t.Fatalf("got %+v, %v", c, err)
 		}
 	})
-	for k, bad := range map[string]string{"DATABASE_URL": "", "MAX_PEOPLE": "-1", "CONTACT": "javascript:alert(1)", "VAPID_PUBLIC_KEY": "", "SITE_URL": "http://x", "PORT": "abc"} {
+	t.Run("on one's own computer", func(t *testing.T) {
+		set(t)
+		t.Setenv("SITE_URL", "http://localhost:8137")
+		t.Setenv("VAPID_PUBLIC_KEY", "")
+		t.Setenv("VAPID_PRIVATE_KEY", "")
+		if c, err := FromEnv(); err != nil || !c.Local() {
+			t.Fatalf("got %+v, %v", c, err)
+		}
+	})
+	for k, bad := range map[string]string{"DATABASE_URL": "", "MAX_PEOPLE": "-1", "CONTACT": "javascript:alert(1)", "VAPID_PUBLIC_KEY": "", "SITE_URL": "http://localhost.example", "PORT": "abc"} {
 		t.Run(k, func(t *testing.T) {
 			set(t)
 			t.Setenv(k, bad)

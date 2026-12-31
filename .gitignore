@@ -54,7 +54,7 @@ stack.env
 .idea/
 
 # local tool and agent state: machine-specific, never part of the project
-.claude/settings.local.json
+.*/settings.local.json
 .superpowers/
 .lavish/
 

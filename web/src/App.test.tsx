@@ -1635,10 +1635,21 @@ describe('settings', () => {
 })
 
 describe('privacy page', () => {
-  it('opens without an account', () => {
+  it('opens without an account and has five points of one sentence', () => {
     window.history.replaceState(null, '', '/privacy')
     render(<App />)
-    expect(screen.getByRole('heading', { name: 'What Dimmer saves' })).toBeVisible()
+    const points = screen.getAllByRole('listitem')
+    expect(points.map((point) => within(point).getByRole('heading').textContent)).toEqual(['What is saved', 'Who can see it', 'What passes through others', 'Take it along, or delete it', 'Where to ask'])
+    for (const point of points) expect(point.querySelector('p')!.textContent!.match(/\./g)).toHaveLength(1)
+  })
+
+  it('links to whoever runs the server', () => {
+    window.history.replaceState(null, '', '/privacy')
+    const meta = Object.assign(document.createElement('meta'), { name: 'contact', content: 'mailto:hello@dimmer.example' })
+    document.head.append(meta)
+    render(<App />)
+    meta.remove()
+    expect(screen.getByRole('link', { name: 'Write to the person who runs this Dimmer.' })).toHaveAttribute('href', 'mailto:hello@dimmer.example')
   })
 })
 
