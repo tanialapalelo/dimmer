@@ -129,7 +129,7 @@ func (s *Service) remind(ctx context.Context, p person, date time.Time) error {
 		return err
 	}
 	level := Level(answered)
-	return s.deliver(ctx, p, date, &g.ID, level, pieceOf(g, level), func(id string) push.Message {
+	return s.deliver(ctx, p, date, &g.ID, level, pieceOf(g), func(id string) push.Message {
 		m := message(id, g, level, due[1:], p.Language)
 		if sunday {
 			m.Body += " " + say(p.Language, "Your week is ready to look back on in Dimmer.")
@@ -138,9 +138,9 @@ func (s *Service) remind(ctx context.Context, p person, date time.Time) error {
 	})
 }
 
-// pieceOf is the piece that a step on this level finishes, if any.
-func pieceOf(g goals.Goal, level string) *string {
-	if level == "low" || g.Next == nil {
+// pieceOf is the step of a goal that a message is about, if it has steps.
+func pieceOf(g goals.Goal) *string {
+	if g.Next == nil {
 		return nil
 	}
 	return &g.Next.ID
@@ -268,11 +268,15 @@ func (s *Service) Answer(ctx context.Context, userID, language, reminderID, answ
 	var date time.Time
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var g goals.Goal
-		var piece string
-		if err := tx.QueryRow(ctx, `SELECT g.id, g.title, g.step_low, r.level, r.local_date, COALESCE(r.piece_id::text, '') FROM reminders r JOIN goals g ON g.id = r.goal_id
+		var piece, step string
+		if err := tx.QueryRow(ctx, `SELECT g.id, g.kind, g.title, g.step_low, r.level, r.local_date, COALESCE(r.piece_id::text, ''), COALESCE(p.title, '')
+			FROM reminders r JOIN goals g ON g.id = r.goal_id LEFT JOIN pieces p ON p.id = r.piece_id
 			WHERE r.user_id = $1 AND r.id = $2 FOR UPDATE OF r`, userID, reminderID).
-			Scan(&g.ID, &g.Title, &g.StepLow, &level, &date, &piece); err != nil {
+			Scan(&g.ID, &g.Kind, &g.Title, &g.StepLow, &level, &date, &piece, &step); err != nil {
 			return err
+		}
+		if piece != "" {
+			g.Next = &goals.Piece{ID: piece, Title: step}
 		}
 		if answer == "low" {
 			next = new(push.Message)
@@ -281,13 +285,13 @@ func (s *Service) Answer(ctx context.Context, userID, language, reminderID, answ
 			return err
 		}
 		if answer == "later" {
-			if _, err := tx.Exec(ctx, "INSERT INTO skips (goal_id, local_date) VALUES ($1, $2) ON CONFLICT DO NOTHING", g.ID, date); err != nil {
-				return err
+			tag, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'later' WHERE id = $1 AND answer IS DISTINCT FROM 'done' AND answer IS DISTINCT FROM 'later'", reminderID)
+			if err != nil || tag.RowsAffected() == 0 {
+				return err // the same tap again must not move the next step too
 			}
-			_, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'later' WHERE id = $1 AND answer IS DISTINCT FROM 'done'", reminderID)
-			return err
+			return s.goals.PutOff(ctx, tx, g.ID, date)
 		}
-		if err := goals.Finish(ctx, tx, g.ID, date, level, piece); err != nil {
+		if err := s.goals.Finish(ctx, tx, g.ID, date, level, piece); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE reminders SET answer = 'done' WHERE id = $1", reminderID)
@@ -335,7 +339,7 @@ func (s *Service) follow(ctx context.Context, userID, language, reminderID strin
 		VALUES ($1, $2, $3, $4, $5, $5, $5, $6::text::uuid, $7)
 		ON CONFLICT (follows) DO UPDATE SET sent_at = EXCLUDED.sent_at, level = EXCLUDED.level, piece_id = EXCLUDED.piece_id
 			WHERE r.goal_id = EXCLUDED.goal_id AND r.answer IS NULL
-		RETURNING id`, userID, g.ID, date, level, s.now(), pieceOf(g, level), reminderID).Scan(&id)
+		RETURNING id`, userID, g.ID, date, level, s.now(), pieceOf(g), reminderID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil // it was followed and answered before
 	}
@@ -350,9 +354,12 @@ func (s *Service) follow(ctx context.Context, userID, language, reminderID strin
 // first, and Not today once the step is already the small one. It names the
 // goals that come after this one today.
 func message(id string, g goals.Goal, level string, others []goals.Goal, language string) push.Message {
-	m := push.Message{ReminderID: id, Title: g.Step(level), Body: g.Title, Actions: []string{"done", "low"}, Language: language}
+	m := push.Message{ReminderID: id, Title: g.Step(level, language), Body: g.Title, Actions: []string{"done", "low"}, Language: language}
 	if level == "low" {
 		m.Actions[1] = "later"
+	}
+	if g.Kind == goals.Number { // how much it was can only be filled in in the app
+		m.Actions = []string{"later"}
 	}
 	if len(others) > 0 {
 		names := make([]string, len(others))

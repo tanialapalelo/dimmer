@@ -22,16 +22,15 @@ func write(language string, weeks ...[]goals.Goal) string {
 }
 
 func TestStepsFollowEachOther(t *testing.T) {
-	run := sample("Run", goals.Day{Date: "2027-01-05"})
-	run.Next = &goals.Piece{Title: "Buy shoes"}
+	run := sample("Run", goals.Day{Date: "2027-01-05", Step: "Buy shoes"})
+	run.Kind, run.Next = goals.Project, &goals.Piece{Title: "Find a shop"} // that one is late
 	later := sample("Run", goals.Day{Date: "2027-01-12"})
-	later.Next = run.Next
 	got := write("en", []goals.Goal{run, sample("Save", goals.Day{Date: "2027-01-05"}, goals.Day{Date: "2027-01-04", Done: true})}, []goals.Goal{later})
 	for _, want := range []string{
-		"UID:id-R-2027-01-05@dimmer\r\n", "DTSTART:20270105T123000Z\r\nDTEND:20270105T130000Z\r\nSUMMARY:Run\r\nDESCRIPTION:Buy shoes\\nLow energy: Walk\r\n",
-		"DTSTART:20270105T130000Z\r\n",                      // the second goal of that day
-		"SUMMARY:Done: Save\r\n",                            // finished today
-		"DESCRIPTION:Run 3 km\\nLow energy: Walk\r\nTRANSP", // which piece is next in a week isn't known
+		"UID:id-R-2027-01-05@dimmer\r\n", "DTSTART:20270105T123000Z\r\nDTEND:20270105T130000Z\r\nSUMMARY:Run\r\nDESCRIPTION:Buy shoes\\nLow energy: 10 minutes on: Buy shoes\r\n",
+		"DTSTART:20270105T130000Z\r\n", // the second goal of that day
+		"SUMMARY:Done: Save\r\n",       // finished today
+		"DESCRIPTION:Run 3 km\\nLow energy: Walk\r\nTRANSP",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
@@ -40,7 +39,7 @@ func TestStepsFollowEachOther(t *testing.T) {
 	if n := strings.Count(got, "BEGIN:VEVENT"); n != 4 || strings.Count(got, "END:VEVENT") != n {
 		t.Errorf("%d events", n)
 	}
-	if id := write("id", []goals.Goal{run}); !strings.Contains(id, "Energi rendah: Walk") {
+	if id := write("id", []goals.Goal{run}); !strings.Contains(id, "Energi rendah: 10 menit untuk: Buy shoes") {
 		t.Errorf("not Indonesian:\n%s", id)
 	}
 }

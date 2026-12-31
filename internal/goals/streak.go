@@ -2,6 +2,7 @@ package goals
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -9,7 +10,8 @@ import (
 
 // Streak counts weeks, not days: resting is part of the plan. A week is kept
 // once half of its plan is done, on any energy. One quiet week is forgiven, the
-// next one only after three kept weeks. A week with days off never breaks it.
+// next one only after three kept weeks. A week with days off, or one in which
+// nothing was planned, never breaks it.
 type Streak struct {
 	Weeks int      `json:"weeks"`
 	Kept  bool     `json:"kept"` // this week
@@ -21,16 +23,19 @@ type Streak struct {
 const keptAgain = 3
 
 // weekSteps counts the steps of user $1 in the week from Monday $2, and how many
-// keep it. Its plan leaves out days off, and has at most $3 steps a day.
+// keep it. Its plan leaves out days off, and has at most $3 steps a day. A goal
+// with steps asks for those that have their date in this week.
 const weekSteps = `WITH days AS (SELECT day::date FROM generate_series($2::date, $2::date + 6, interval '1 day') day
 		WHERE NOT EXISTS (SELECT 1 FROM breaks b WHERE b.user_id = $1 AND day::date BETWEEN b.first_day AND b.last_day))
 	SELECT
 	(SELECT count(*) FROM done_steps d JOIN goals g ON g.id = d.goal_id
 		WHERE g.user_id = $1 AND d.local_date >= $2::date AND d.local_date < $2::date + 7)::int,
-	greatest(1, (SELECT ceil(least(COALESCE(sum(greatest(1, round(t.per_week * t.days / 7.0))), 0), $3::int * (SELECT count(*) FROM days)) / 2.0)
+	greatest(1, (SELECT ceil(least(COALESCE(sum(greatest(1, round(t.per_week * t.days / 7.0))), 0) + (SELECT count(DISTINCT (p.goal_id, p.due))
+				FROM pieces p JOIN goals g ON g.id = p.goal_id
+				WHERE g.user_id = $1 AND g.kind = 'project' AND g.per_week > 0 AND g.reached_on IS NULL AND p.due IN (SELECT day FROM days)), $3::int * (SELECT count(*) FROM days)) / 2.0)
 		FROM (SELECT g.per_week, (SELECT count(*) FROM days WHERE day >= (g.created_at AT TIME ZONE u.timezone)::date) AS days
 			FROM goals g JOIN users u ON u.id = g.user_id
-			WHERE g.user_id = $1 AND g.per_week > 0 AND g.reached_on IS NULL) t
+			WHERE g.user_id = $1 AND g.kind <> 'project' AND g.per_week > 0 AND g.reached_on IS NULL) t
 		WHERE t.days > 0))::int`
 
 // keepWeek writes down that the week of date is kept, once enough is done.
@@ -92,10 +97,30 @@ func (s *Service) Streak(ctx context.Context, userID string) (Streak, error) {
 	if err != nil {
 		return Streak{}, err
 	}
-	return streak(mondays, Monday(first), monday, needed-done, off), nil
+	free, err := s.freeWeeks(ctx, userID, tz, Monday(first), monday)
+	if err != nil {
+		return Streak{}, err
+	}
+	return streak(mondays, Monday(first), monday, needed-done, off, free), nil
 }
 
-func streak(mondays []time.Time, first, monday time.Time, toGo int, off breaks) Streak {
+// freeWeeks are the weeks without a plan of someone whose goals have steps with
+// dates further apart. Nothing was asked, so such a week breaks nothing.
+func (s *Service) freeWeeks(ctx context.Context, userID, tz string, first, last time.Time) ([]time.Time, error) {
+	rows, err := s.pool.Query(ctx, `SELECT w::date FROM generate_series($2::date, $3::date, interval '7 days') w
+		WHERE EXISTS (SELECT 1 FROM goals g WHERE g.user_id = $1 AND g.kind = 'project')
+		AND NOT EXISTS (SELECT 1 FROM goals g WHERE g.user_id = $1 AND g.kind <> 'project' AND g.per_week > 0
+			AND (g.created_at AT TIME ZONE $4)::date < w::date + 7 AND (g.reached_on IS NULL OR g.reached_on >= w::date))
+		AND NOT EXISTS (SELECT 1 FROM pieces p JOIN goals g ON g.id = p.goal_id
+			WHERE g.user_id = $1 AND g.kind = 'project' AND g.per_week > 0 AND p.due >= w::date AND p.due < w::date + 7)`, userID, first, last, tz)
+	if err != nil {
+		return nil, wrap("free weeks", err)
+	}
+	free, err := pgx.CollectRows(rows, pgx.RowTo[time.Time])
+	return free, wrap("free weeks", err)
+}
+
+func streak(mondays []time.Time, first, monday time.Time, toGo int, off breaks, free []time.Time) Streak {
 	kept := map[string]bool{}
 	for _, m := range mondays {
 		kept[m.Format(time.DateOnly)] = true
@@ -107,7 +132,7 @@ func streak(mondays []time.Time, first, monday time.Time, toGo int, off breaks) 
 		switch {
 		case kept[m.Format(time.DateOnly)]:
 			return "kept"
-		case off.workdays(m, m.AddDate(0, 0, 6)) < 7:
+		case off.workdays(m, m.AddDate(0, 0, 6)) < 7 || slices.ContainsFunc(free, m.Equal):
 			return "off"
 		}
 		return "quiet"

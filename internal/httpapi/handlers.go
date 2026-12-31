@@ -368,6 +368,36 @@ func (d Deps) notToday(w http.ResponseWriter, r *http.Request) {
 	d.done(w, r, d.Goals.NotToday(r.Context(), user(r).ID, pathID(r)))
 }
 
+func (d Deps) move(w http.ResponseWriter, r *http.Request) {
+	var in struct{ To string }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.Move(r.Context(), user(r).ID, pathID(r), in.To))
+}
+
+func (d Deps) addAmount(w http.ResponseWriter, r *http.Request) {
+	var in goals.Amount
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.AddAmount(r.Context(), user(r).ID, pathID(r), in))
+}
+
+func (d Deps) dateStep(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Date *string
+		Own  bool
+	}
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.DateStep(r.Context(), user(r).ID, pathID(r), in.Date, in.Own))
+}
+
 func (d Deps) setPieces(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Pieces []goals.PieceInput }
 	if err := readJSON(w, r, &in); err != nil {

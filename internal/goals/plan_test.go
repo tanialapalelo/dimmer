@@ -35,18 +35,26 @@ func TestPlan(t *testing.T) {
 		list  []week
 		want  [][]int
 	}{
-		"days are apart, and goals keep out of each other's way": {4, []week{{3, old, nil, nil}, {2, old, nil, nil}}, [][]int{{4, 6, 8}, {7, 10}}},
-		"every goal gets days":                      {4, []week{{1, old, nil, nil}, {1, old, nil, nil}, {1, old, nil, nil}, {2, old, nil, nil}}, [][]int{{4}, {5}, {6}, {7, 10}}},
-		"a goal that rests gets none":               {4, []week{{0, old, nil, nil}, {1, old, nil, nil}}, [][]int{{}, {4}}},
-		"nothing before the goal existed":           {10, []week{{3, jan(11), nil, nil}}, [][]int{{}}},
-		"every day":                                 {4, []week{{7, old, nil, nil}}, [][]int{{4, 5, 6, 7, 8, 9, 10}}},
-		"not today moves to a free day":             {4, []week{{3, old, nil, []time.Time{jan(4)}}}, [][]int{{5, 6, 8}}},
-		"a missed step moves too":                   {5, []week{{3, old, nil, nil}}, [][]int{{5, 6, 8}}},
-		"an extra step frees the last day":          {5, []week{{3, old, []time.Time{jan(4), jan(5)}, nil}}, [][]int{{6}}},
-		"finished for the week":                     {7, []week{{2, old, []time.Time{jan(4), jan(5)}, nil}}, [][]int{{}}},
-		"no room left is no problem":                {10, []week{{3, old, nil, []time.Time{jan(10)}}}, [][]int{{}}},
-		"a goal made on Saturday has a light start": {9, []week{{3, jan(9), nil, nil}}, [][]int{{9}}},
-		"no goals": {4, nil, nil},
+		"days are apart, and goals keep out of each other's way": {4, []week{{perWeek: 3, started: old}, {perWeek: 2, started: old}}, [][]int{{4, 6, 8}, {7, 10}}},
+		"every goal gets days":                      {4, []week{{perWeek: 1, started: old}, {perWeek: 1, started: old}, {perWeek: 1, started: old}, {perWeek: 2, started: old}}, [][]int{{4}, {5}, {6}, {7, 10}}},
+		"a goal that rests gets none":               {4, []week{{perWeek: 0, started: old}, {perWeek: 1, started: old}}, [][]int{{}, {4}}},
+		"nothing before the goal existed":           {10, []week{{perWeek: 3, started: jan(11)}}, [][]int{{}}},
+		"every day":                                 {4, []week{{perWeek: 7, started: old}}, [][]int{{4, 5, 6, 7, 8, 9, 10}}},
+		"not today moves to a free day":             {4, []week{{perWeek: 3, started: old, skipped: []time.Time{jan(4)}}}, [][]int{{5, 6, 8}}},
+		"a missed step moves too":                   {5, []week{{perWeek: 3, started: old}}, [][]int{{5, 6, 8}}},
+		"an extra step frees the last day":          {5, []week{{perWeek: 3, started: old, done: []time.Time{jan(4), jan(5)}}}, [][]int{{6}}},
+		"finished for the week":                     {7, []week{{perWeek: 2, started: old, done: []time.Time{jan(4), jan(5)}}}, [][]int{{}}},
+		"no room left is no problem":                {10, []week{{perWeek: 3, started: old, skipped: []time.Time{jan(10)}}}, [][]int{{}}},
+		"a goal made on Saturday has a light start": {9, []week{{perWeek: 3, started: jan(9)}}, [][]int{{9}}},
+		"no goals":                           {4, nil, nil},
+		"chosen days stay":                   {5, []week{{own: []int{0, 2, 4}}, {perWeek: 2, started: old}}, [][]int{{6, 8}, {5, 7}}},
+		"chosen days don't fill a day":       {4, []week{{own: []int{0}}, {own: []int{0}}, {own: []int{0}}, {perWeek: 1, started: old}}, [][]int{{4}, {4}, {4}, {4}}},
+		"a chosen day moves only when asked": {4, []week{{own: []int{0, 2}, skipped: []time.Time{jan(4)}, moves: []move{{jan(4), jan(5)}}}}, [][]int{{5, 6}}},
+		"moved to another day":               {4, []week{{perWeek: 1, started: old, skipped: []time.Time{jan(4)}, moves: []move{{jan(4), jan(9)}}}}, [][]int{{9}}},
+		"moved to next week":                 {4, []week{{perWeek: 2, started: old, skipped: []time.Time{jan(4)}, moves: []move{{jan(4), jan(12)}}}}, [][]int{{7}}},
+		"moved here from last week":          {4, []week{{perWeek: 1, started: old, moves: []move{{jan(2), jan(9)}}}}, [][]int{{4, 9}}},
+		"steps are on their dates":           {5, []week{{steps: []Piece{{due: new(jan(4))}, {due: new(jan(6))}, {due: new(jan(6))}, {}, {due: new(jan(12))}}}}, [][]int{{6}}},
+		"others go around three dated steps": {5, []week{{perWeek: 1, started: old}, {steps: []Piece{{due: new(jan(5))}}}, {steps: []Piece{{due: new(jan(5))}}}, {steps: []Piece{{due: new(jan(5))}}}}, [][]int{{6}, {5}, {5}, {5}}},
 	} {
 		if got := planOf(t, c.today, c.list...); !slices.EqualFunc(got, c.want, slices.Equal) {
 			t.Errorf("%s: got %v, want %v", name, got, c.want)
@@ -57,7 +65,7 @@ func TestPlan(t *testing.T) {
 func TestPlanNeverChangesTheDaysAheadByItself(t *testing.T) {
 	done := []time.Time{}
 	for day := 4; day <= 10; day++ {
-		got := planOf(t, day, week{3, jan(1), done, nil})[0]
+		got := planOf(t, day, week{perWeek: 3, started: jan(1), done: done})[0]
 		want := []int{}
 		for _, d := range []int{4, 6, 8} {
 			if d >= day {
@@ -76,7 +84,7 @@ func TestPlanNeverChangesTheDaysAheadByItself(t *testing.T) {
 func TestPlanNeverFillsADayTooFull(t *testing.T) {
 	friday := make([]week, 10) // everything of Monday to Thursday was missed
 	for i := range friday {
-		friday[i] = week{3, jan(1), nil, nil}
+		friday[i] = week{perWeek: 3, started: jan(1)}
 	}
 	load := func(list [][]int) map[int]int {
 		days := map[int]int{}
@@ -109,7 +117,7 @@ func TestPlanNeverFillsADayTooFull(t *testing.T) {
 
 func TestPlanLeavesDaysOffAlone(t *testing.T) {
 	off := breaks{{jan(4), jan(7)}}
-	for i, days := range plan([]week{{3, jan(1), nil, nil}, {7, jan(1), nil, nil}}, jan(4), off) {
+	for i, days := range plan([]week{{perWeek: 3, started: jan(1)}, {perWeek: 7, started: jan(1)}}, jan(4), off) {
 		if len(days) == 0 {
 			t.Errorf("goal %d got nothing after the break", i)
 		}
@@ -124,7 +132,7 @@ func TestPlanLeavesDaysOffAlone(t *testing.T) {
 func TestEveryGoalKeepsADay(t *testing.T) {
 	list := make([]week, 20)
 	for i := range list {
-		list[i] = week{7, jan(1), nil, nil}
+		list[i] = week{perWeek: 7, started: jan(1)}
 	}
 	list[5].perWeek = 0
 	for i, days := range planOf(t, 4, list...) {
