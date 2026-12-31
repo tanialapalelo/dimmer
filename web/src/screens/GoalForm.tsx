@@ -44,7 +44,7 @@ export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCanc
     return { kind, title, why, line, stepLow, stepMedium, stepFull, perWeek, days, deadline, start, target, unit, topic }
   })
   const [own, setOwn] = useState<Partial<Record<Filled | 'kind' | 'deadline' | 'steps' | 'target' | 'perWeek', boolean>>>({}) // what the person wrote or chose
-  const [numbers, setNumbers] = useState({ start: written(goal?.start ?? null), target: written(goal?.target ?? null) })
+  const [numbers, setNumbers] = useState({ start: written(goal?.start ?? null), target: written(goal?.target ?? null), now: written(goal?.kind === 'number' ? goal.value ?? goal.start : null) })
   const [steps, setSteps] = useState<Step[]>(() => stepsFrom(goal?.pieces ?? []))
   const [photo, setPhoto] = useState<Blob>()
   const [preview, setPreview] = useState<string>()
@@ -101,7 +101,7 @@ export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCanc
       setInput((old) => ({ ...old, topic: p.topic, stepLow: p.stepLow, stepMedium: p.stepMedium, stepFull: p.stepFull, ...(goal ? {} : { line: p.line, unit: p.unit }), ...(!goal && !own.kind && p.hasNumber && { kind: 'number' as const }) }))
       setOwn((old) => ({ ...old, line: true, stepLow: true, stepMedium: true, stepFull: true, unit: true, steps: true, target: true }))
       setSteps((old) => keepFinished(goal ? old : [], stepsOf(p.pieces.map((s) => s.title))))
-      if (!goal) setNumbers(p.hasNumber ? { start: written(p.start), target: written(p.target) } : { start: '', target: '' })
+      if (!goal) setNumbers(p.hasNumber ? { start: written(p.start), target: written(p.target), now: '' } : { start: '', target: '', now: '' })
       setPlanned(true)
     } catch (e) {
       explain(messageOf(e), e instanceof ApiError ? e.field : undefined)
@@ -152,6 +152,7 @@ export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCanc
     if (kind === 'project' && inputOf(steps).every((s) => s.heading)) return ['Add a step.', 'pieces']
     if (kind === 'number' && readNumber(numbers.target) === undefined) return ['Fill in the number you want to reach.', 'target']
     if (kind === 'number' && readNumber(numbers.start || '0') === undefined) return [goal ? 'Fill in where you started.' : 'Fill in where you are now.', 'start']
+    if (kind === 'number' && goal?.kind === 'number' && readNumber(numbers.now) === undefined) return ['Fill in where you are now.', 'now']
   }
 
   async function submit(event: FormEvent) {
@@ -167,6 +168,8 @@ export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCanc
       if (savedId.current) await api.updateGoal(savedId.current, complete)
       else savedId.current = (await api.createGoal({ ...complete, key: key.current })).id
       if (showSteps && changed) await api.setPieces(savedId.current, pieces)
+      const now = readNumber(numbers.now)
+      if (kind === 'number' && goal?.kind === 'number' && now !== undefined && now !== (goal.value ?? goal.start)) await api.checkIn([{ goalId: goal.id, value: now }])
       if (photo) await api.setPhoto(savedId.current, photo)
       await onSaved()
     })
@@ -248,6 +251,7 @@ export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCanc
                     <label className="field">{t('Unit')}<input {...text('unit', 12, t('IDR, km'))} /></label>
                     <label className="field">{goal ? t('Started at') : t('I have now')}<input inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
                   </div>
+                  {goal?.kind === 'number' && <label className="field">{t('I have now')}<input inputMode="decimal" name="now" value={numbers.now} onChange={(e) => setNumbers({ ...numbers, now: e.target.value })} /></label>}
                   {target !== undefined && start !== undefined && <p className="soft">{t('From {from} to {to}.', { from: amount(start, ''), to: amount(target, input.unit) })} {t('On Today you fill in what you added, and Dimmer counts.')}</p>}
                   {goal && !rests && <Days legend={t('When do you want to add to it?')} days={days} own={input.days.length > 0} onChange={pickDays} />}
                 </div>

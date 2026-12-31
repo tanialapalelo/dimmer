@@ -11,6 +11,7 @@ import { Mix, Move, Pencil, Up } from './Icons'
 import { Photo } from './Photo'
 import { Share } from './Share'
 import { Way } from './Way'
+import { Hint } from './Hint'
 import { t } from '../lib/words'
 
 /** A new arrangement every day, by the person's own calendar. */
@@ -46,6 +47,7 @@ export function Board({ goals, me, board, opened, arranging, sharing, checking, 
   const open = (pin: Pin, id: string) => { setTapped({ id: pin.id, goalId: id, src: 'src' in pin ? pin.src : undefined }); onPin(id) }
   return (
     <section className="board" data-kept={board.pins !== null} aria-label={t('Vision board')}>
+      <Hint of="board" />
       <Columns goals={goals} pins={pins}>
         {(pin, face) => {
           const goal = 'goal' in pin ? pin.goal : undefined

@@ -3,7 +3,7 @@ import { ideaFor } from './ideas'
 import { matchBoard } from './photo'
 import { picturesOf } from './photos'
 import { arrangedPins, inColumns, pinsFor, toSaved, trade } from './pins'
-import { boardYear, checkInDue, progressOf, readNumber, rungs, suggested, written } from './progress'
+import { boardYear, progressOf, readNumber, rungs, suggested, written } from './progress'
 
 const piece = (title: string, done = false, heading = false) => ({ id: title, title, heading, done, doneOn: null, due: null, own: false })
 
@@ -42,13 +42,6 @@ describe('breaking a goal down', () => {
     expect(['5.000.000', '5,000,000', '5.000', '67.5', '67,5', '1.234,5', '1,234.5', '0.125', ' 24 000 ', '-3'].map(readNumber)).toEqual([5e6, 5e6, 5000, 67.5, 67.5, 1234.5, 1234.5, 0.125, 24000, -3])
     expect(['', '5 juta', '1.2.3', '5e6', '1,23,456'].map(readNumber)).toEqual([undefined, undefined, undefined, undefined, undefined])
     expect([24e6, 67.5, 0.25].map((n) => readNumber(written(n)))).toEqual([24e6, 67.5, 0.25])
-  })
-
-  it('asks for a check-in after a week, but not about steps', () => {
-    const now = new Date(2027, 0, 15)
-    expect(checkInDue([goal('a', 'A', { started: '2027-01-08' })], now)).toBe(true)
-    expect(checkInDue([goal('a', 'A', { started: '2027-01-01', checkedIn: '2027-01-09' })], now)).toBe(false)
-    expect(checkInDue([goal('a', 'A', { started: '2027-01-01', pieces: [piece('1')] })], now)).toBe(false)
   })
 
   it('shows the coming year from December on', () => {
