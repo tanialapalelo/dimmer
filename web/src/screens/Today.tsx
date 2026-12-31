@@ -90,7 +90,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
       <Row key={item.id} title={item.title} about={goal?.title} name={goal ? `${item.title}, ${goal.title}` : item.title} done={item.done} disabled={checking}
         picture={goal && pictureOf(goal, pictures)} color={goal && colors.get(goal.id)}
         save={async (on) => { await api.tickTodo(item.id, on); onTodos((old) => old.map((o) => (o.id === item.id ? { ...o, done: on } : o))) }}
-        action={{ label: t('Remove'), name: `${t('Remove')}: ${item.title}`, run: async () => { await api.deleteTodo(item.id); onTodos((old) => old.filter((o) => o.id !== item.id)) } }} />
+        action={{ label: t('Remove'), danger: true, name: `${t('Remove')}: ${item.title}`, run: async () => { await api.deleteTodo(item.id); onTodos((old) => old.filter((o) => o.id !== item.id)) } }} />
     )
   }
 
@@ -203,7 +203,7 @@ interface RowProps {
   picture?: string
   color?: string
   save: (done: boolean) => Promise<void>
-  action?: { label: string; name: string; run: () => Promise<void> }
+  action?: { label: string; name: string; danger?: boolean; run: () => Promise<void> }
   children?: ReactNode // more to do with it, before the action
 }
 
@@ -247,7 +247,7 @@ export function Row({ title, extra, about, name, done, disabled, picture, color,
       {(action || children) && (
         <div className="acts">
           {children}
-          {action && <button className="act" aria-label={action.name} aria-disabled={busy} disabled={disabled} onClick={act}>{action.label}</button>}
+          {action && <button className={action.danger ? 'act danger' : 'act'} aria-label={action.name} aria-disabled={busy} disabled={disabled} onClick={act}>{action.label}</button>}
         </div>
       )}
       {error && <p role="alert">{error}</p>}
