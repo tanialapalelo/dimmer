@@ -38,6 +38,14 @@ async function ownGoal() {
   await user.click(await screen.findByRole('button', { name: 'Write my own goal' }))
   return screen.getByLabelText('What do you want?')
 }
+/** From the ideas to the plan, without answering a question. */
+async function choose(...titles: string[]) {
+  for (const title of titles) await user.click(await screen.findByRole('button', { name: title }))
+  await user.click(screen.getByRole('button', { name: /^Go on with/ }))
+  await user.click(await screen.findByRole('button', { name: titles.length > 1 ? 'Skip all questions' : 'Skip' }))
+  await screen.findByRole('heading', { name: 'This is your plan' })
+}
+const begin = () => user.click(screen.getByRole('button', { name: 'Start with this plan' }))
 async function fillGoal() {
   await user.type(await ownGoal(), 'Run a race')
 }
@@ -64,8 +72,8 @@ describe('joining', () => {
     expect(await screen.findByRole('heading', { name: /What do you want in 20/ })).toBeVisible()
     expect(calls.find((c) => c.route === 'POST /api/join')!.body).toEqual({ timezone: zone, language: 'en' })
     expect(screen.queryByLabelText('Your restore link')).toBeNull() // nothing to lose yet
-    await user.click(screen.getByRole('button', { name: 'Save money' }))
-    await user.click(screen.getByRole('button', { name: 'Start with 1 goal' }))
+    await choose('Emergency fund')
+    await begin()
     expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#x`)
     await user.click(await screen.findByRole('button', { name: 'Turn on reminders' }))
     expect(enable).toHaveBeenCalledWith('key')
@@ -88,8 +96,8 @@ describe('joining', () => {
     first.unmount()
     sessionStorage.clear() // the phone closed the app
     const next = render(<App />)
-    await user.click(await screen.findByRole('button', { name: 'Save money' }))
-    await user.click(screen.getByRole('button', { name: 'Start with 1 goal' }))
+    await choose('Emergency fund')
+    await begin()
     await user.click(await screen.findByRole('button', { name: 'Make my link' }))
     expect(await screen.findByRole('alert')).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Not now' })) // nobody gets stuck here
@@ -114,8 +122,8 @@ describe('joining', () => {
     await user.click(screen.getByRole('button', { name: 'Make a restore link' }))
     expect(await screen.findByLabelText('Your restore link')).toHaveValue(`${window.location.origin}/restore#newer`)
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    await user.click(await screen.findByRole('button', { name: 'Save money' }))
-    await user.click(screen.getByRole('button', { name: 'Start with 1 goal' }))
+    await choose('Emergency fund')
+    await begin()
     expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
   })
 
@@ -162,43 +170,102 @@ describe('first goals', () => {
     const calls = fakeServer({
       'GET /api/me': me, 'GET /api/goals': () => ({ body: list }),
       'POST /api/goals': (body) => ({ status: 201, body: goal((body as { topic: string }).topic, 'x') }),
-      'PUT /api/goals/money/pieces': {},
-      'PUT /api/goals/read/pieces': () => (working ? {} : { status: 500, body: { message: 'Something went wrong on our side. Try again.' } }),
+      'PUT /api/goals/tidy/pieces': {}, 'PUT /api/goals/travel': { body: goal('travel', 'x') },
+      'PUT /api/goals/travel/pieces': () => (working ? {} : { status: 500, body: { message: 'Something went wrong on our side. Try again.' } }),
     })
     render(<App />)
-    await user.click(await screen.findByRole('button', { name: 'Save money' }))
-    await user.click(screen.getByRole('button', { name: 'Read more books' }))
-    await user.click(screen.getByRole('button', { name: 'Start with 2 goals' }))
+    await choose('Clear out my room', 'Take a dream trip')
+    await begin()
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong on our side')
     working = true
-    list = [goal('money', 'Save money'), goal('read', 'Read more books')]
-    await user.click(screen.getByRole('button', { name: 'Start with 2 goals' }))
+    list = [goal('tidy', 'Clear out my room'), goal('travel', 'Take a dream trip')]
+    const trip = within(screen.getByRole('region', { name: 'Take a dream trip' }))
+    await user.type(trip.getByRole('textbox', { name: 'Goal' }), ' to Japan') // changed after it was half saved
+    await begin()
     expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
-    const made = calls.filter((c) => c.route === 'POST /api/goals').map((c) => c.body as { title: string; topic: string; stepLow: string })
-    expect(made).toHaveLength(2)
-    expect(made[0]).toMatchObject({ title: 'Save money', topic: 'money', stepLow: 'Look at my balance', perWeek: 3 })
+    expect(calls.filter((c) => c.route === 'POST /api/goals').map((c) => c.body)).toMatchObject([{ kind: 'project', topic: 'tidy' }, { kind: 'project', topic: 'travel' }])
+    expect(calls.findLast((c) => c.route === 'PUT /api/goals/travel')!.body).toMatchObject({ title: 'Take a dream trip to Japan' })
   })
 
-  it('keeps the other picks when the connection drops halfway', async () => {
+  it('keeps the plan when the connection drops halfway', async () => {
     let list: unknown[] = []
     fakeServer({
-      'GET /api/me': me, 'GET /api/goals': () => ({ body: list }), 'PUT /api/goals/money/pieces': {},
+      'GET /api/me': me, 'GET /api/goals': () => ({ body: list }), 'PUT /api/goals/tidy/pieces': {},
       'POST /api/goals': (body) => {
         const { topic, title } = body as { topic: string; title: string }
-        if (topic !== 'money') return { status: 500, body: { message: 'Something went wrong on our side. Try again.' } }
+        if (topic !== 'tidy') return { status: 500, body: { message: 'Something went wrong on our side. Try again.' } }
         list = [goal(topic, title)]
         return { status: 201, body: list[0] }
       },
     })
     render(<App />)
-    await user.click(await screen.findByRole('button', { name: 'Save money' }))
-    await user.click(screen.getByRole('button', { name: 'Read more books' }))
-    await user.click(screen.getByRole('button', { name: 'Start with 2 goals' }))
+    await choose('Clear out my room', 'Take a dream trip')
+    await begin()
     await screen.findByRole('alert')
     fireEvent(document, new Event('visibilitychange')) // back from the wifi settings
     await new Promise((done) => setTimeout(done, 50))
-    expect(screen.getByRole('button', { name: 'Start with 2 goals' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Read more books' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Start with this plan' })).toBeEnabled()
+    expect(screen.getByRole('region', { name: 'Take a dream trip' })).toBeVisible()
+  })
+
+  it('asks two quick questions, and the plan follows the answers', async () => {
+    let list: unknown[] = []
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': () => ({ body: list }), 'POST /api/goals': (body) => { list = [goal('a', (body as { title: string }).title)]; return { status: 201, body: list[0] } } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Exercise 3 times a week' }))
+    await user.click(screen.getByRole('button', { name: 'Go on with 1 goal' }))
+    await user.click(await screen.findByRole('button', { name: 'Never' }))
+    await user.click(screen.getByRole('button', { name: 'On weekdays' }))
+    await user.click(screen.getByRole('button', { name: 'Show my plan' }))
+    expect(await screen.findByRole('textbox', { name: 'Goal' })).toHaveValue('Exercise 2 times a week')
+    await user.click(screen.getByRole('button', { name: 'Try another: What I do' }))
+    expect(screen.getByRole('textbox', { name: 'What I do' })).toHaveValue('Follow a workout video')
+    await user.clear(screen.getByRole('textbox', { name: 'What I do' }))
+    await begin()
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill in what you do.')
+    await user.type(screen.getByRole('textbox', { name: 'What I do' }), 'Swim')
+    // Looking back at the questions keeps what was written.
+    await back()
+    await user.click(await screen.findByRole('button', { name: 'Show my plan' }))
+    expect(await screen.findByRole('textbox', { name: 'What I do' })).toHaveValue('Swim')
+    await begin()
+    await screen.findByRole('region', { name: 'Vision board' })
+    expect(calls.find((c) => c.route === 'POST /api/goals')!.body).toMatchObject({ stepMedium: 'Swim', perWeek: 2, days: [2, 4], kind: 'habit' })
+  })
+
+  it('finds a goal by a word, and hands the word to the form when there is none', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Faith and giving' }))
+    expect(screen.getByRole('button', { name: 'Weekly worship' })).toBeVisible()
+    await user.type(screen.getByRole('searchbox'), 'passport')
+    expect(within(screen.getByRole('list', { name: 'Ideas' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Get a passport'])
+    await user.clear(screen.getByRole('searchbox'))
+    await user.type(screen.getByRole('searchbox'), 'Adopt a cat')
+    await user.click(screen.getByRole('button', { name: 'Write my own goal' }))
+    expect(screen.getByLabelText('What do you want?')).toHaveValue('Adopt a cat')
+  })
+
+  it('returns to the goals after writing one, not to the list of ideas', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Job')] }, 'POST /api/goals': { status: 201, body: goal('b', 'Swim') } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Add a goal' }))
+    await user.type(await ownGoal(), 'Swim every week')
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    expect(await screen.findByRole('button', { name: 'Add a goal' })).toBeVisible()
+  })
+
+  it('adds a goal from the list to a board that has some', async () => {
+    let list = [goal('a', 'Job')]
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': () => ({ body: list }), 'POST /api/goals': (body) => { list = [...list, goal('b', (body as { title: string }).title)]; return { status: 201, body: list[1] } } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Add a goal' }))
+    await choose('Read 12 books')
+    await begin()
+    expect(await screen.findByText('Read 12 books', { selector: 'b' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Add a goal' })).toBeVisible()
   })
 
   it('reaches Settings without a goal', async () => {
@@ -207,25 +274,7 @@ describe('first goals', () => {
     await user.click(await screen.findByRole('button', { name: 'Settings' }))
     expect(await screen.findByRole('button', { name: 'Delete my account' })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(await screen.findByRole('button', { name: 'Save money' })).toBeVisible()
-  })
-
-  it('takes as many goals as someone wants, with fewer days for each', async () => {
-    let list: unknown[] = []
-    const calls = fakeServer({
-      'GET /api/me': me, 'GET /api/goals': () => ({ body: list }),
-      'POST /api/goals': (body) => { list = [...list, goal((body as { topic: string }).topic, 'x')]; return { status: 201, body: list.at(-1) } },
-      ...Object.fromEntries(['money', 'read', 'run', 'travel', 'food', 'move', 'work', 'care', 'calm', 'people'].map((id) => [`PUT /api/goals/${id}/pieces`, {}])),
-    })
-    render(<App />)
-    await screen.findByRole('button', { name: 'Save money' })
-    const ideas = within(screen.getByRole('list')).getAllByRole('button')
-    expect(ideas).toHaveLength(10)
-    for (const idea of ideas) await user.click(idea)
-    await user.click(screen.getByRole('button', { name: 'Start with 10 goals' }))
-    expect(await screen.findByRole('region', { name: 'Vision board' })).toBeVisible()
-    const made = calls.filter((c) => c.route === 'POST /api/goals').map((c) => (c.body as { perWeek: number }).perWeek)
-    expect(made).toEqual(Array(10).fill(1))
+    expect(await screen.findByRole('button', { name: 'Emergency fund' })).toBeVisible()
   })
 
   it('fills the form from an idea', async () => {
@@ -1407,6 +1456,7 @@ describe('review', () => {
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Goals' }))
     await user.click(screen.getByRole('button', { name: 'Add a goal' }))
+    await user.click(await screen.findByRole('button', { name: 'Write my own goal' }))
     await user.type(screen.getByLabelText('What do you want?'), 'Run')
     vi.stubGlobal('fetch', (url: string, init: RequestInit) => (init.method === 'GET' ? Promise.resolve(new Response(JSON.stringify(url === '/api/streak' ? { weeks: 0, kept: false, toGo: 1, past: [] } : goals)))
       : init.method === 'POST' ? new Promise((resolve) => { finish = () => resolve(new Response(JSON.stringify(goals[0]), { status: 201 })) }) : Promise.resolve(new Response(null, { status: 204 }))))

@@ -21,6 +21,7 @@ interface Props {
   ai: boolean
   openId?: string // a goal to show right away, tapped on the board
   form?: string // the goal to change, or "new"
+  title: string // what someone searched for, to start a new goal with
   checking: boolean // the goals may have changed since they were saved here
   reload: () => Promise<void>
   onSwitch: (to: 'plan' | 'progress') => void
@@ -31,7 +32,7 @@ interface Props {
 }
 
 /** Every goal in order of priority, from the big aim down to today's step. */
-export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onForm, onBack, breakUntil, onBreak }: Props) {
+export function Goals({ goals, ai, openId, form, title, checking, reload, onSwitch, onForm, onBack, breakUntil, onBreak }: Props) {
   const [open, setOpen] = useState(openId ?? goals[0]?.id)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -40,7 +41,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
 
   const editing = goals.find((g) => g.id === form)
   if (form === 'new' || editing) {
-    return <GoalForm key={form} ai={ai} heading={editing ? t('Edit goal') : t('New goal')} goal={editing} goals={goals} breakUntil={breakUntil} onCancel={onBack} onSaved={async () => { await reload(); onBack() }} />
+    return <GoalForm key={form} ai={ai} heading={editing ? t('Edit goal') : t('New goal')} title={title} goal={editing} goals={goals} breakUntil={breakUntil} onCancel={onBack} onSaved={async () => { await reload(); onBack() }} />
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -102,7 +103,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
           )
         })}
       </ol>
-      <button className="primary" onClick={() => onForm('new')}>{t('Add a goal')}</button>
+      <button className="primary" onClick={() => onForm('choose')}>{t('Add a goal')}</button>
       <div className="rhythm">
         <Streak goals={goals} today={today} breakUntil={breakUntil} disabled={checking} onChange={onBreak} />
       </div>

@@ -141,7 +141,21 @@ func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"calendar": user(r).Calendar, "breakUntil": breakUntil, "timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil, "language": user(r).Language})
+	asksPace, err := d.Goals.AsksPace(r.Context(), user(r).ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"calendar": user(r).Calendar, "breakUntil": breakUntil, "asksPace": asksPace, "timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil, "language": user(r).Language})
+}
+
+func (d Deps) setPace(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Pace string }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.SetPace(r.Context(), user(r).ID, in.Pace))
 }
 
 func (d Deps) setPreferences(w http.ResponseWriter, r *http.Request) {

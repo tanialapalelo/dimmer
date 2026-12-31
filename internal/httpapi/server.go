@@ -113,6 +113,7 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("DELETE /api/calendar-link", d.endCalendarLink)
 	private.HandleFunc("PUT /api/break", d.startBreak)
 	private.HandleFunc("DELETE /api/break", d.endBreak)
+	private.HandleFunc("PUT /api/pace", d.setPace)
 	private.HandleFunc("PUT /api/goals/{id}/pieces", d.setPieces)
 	private.HandleFunc("POST /api/pieces/{id}/done", d.tickPiece)
 	private.HandleFunc("DELETE /api/pieces/{id}/done", d.tickPiece)
