@@ -32,10 +32,13 @@ A vision board that sends you one small step a day, sized to your energy.
   all of it, or the top of it for a phone, a post, a square or a laptop. Both
   have the same arrangement, and a goal can be hidden from the picture only.
 
-A new board starts with photos to tap: as many goals as you like, with their
-steps written for you. A goal of your own needs a name; Dimmer fills in the
-rest, and you can change every line of it.
-For 30 subjects, from paying off a debt to finishing a thesis, Dimmer knows steps in English and Indonesian. With an Anthropic
+A new board starts with more than 70 goals to choose from, in ten groups and in
+English and Indonesian. After one or two quick questions, such as how often you
+do it now or how much can go in each month, you see your plan: the days, dates,
+amounts and steps. You can type over every line or ask for another suggestion.
+After the first week Dimmer asks once whether it is too much, just right or too
+little. All of this is plain code, without AI. You can also write a goal of your
+own. With an Anthropic
 API key, "Plan it with AI" breaks it into steps that you check before saving.
 It sends the goal's name, its date and the times a week to Claude, only when
 you press the button. Without a key, Dimmer suggests steps from the words in

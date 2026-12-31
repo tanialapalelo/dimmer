@@ -16,6 +16,7 @@ import { Check } from './Icons'
 import { InstallNotice } from './InstallApp'
 import { Move } from './Move'
 import { Note } from './Note'
+import { Pace } from './Pace'
 import { Photo } from './Photo'
 import { Reminders } from './Reminders'
 import { Week } from './Week'
@@ -32,12 +33,13 @@ interface Props {
   onTodos: (change: (old: Todo[]) => Todo[]) => void // after a to-do was saved
   reload: () => Promise<void>
   onReview: () => void
+  asksPace: boolean // the first week is over
   breakUntil: string // the last day of a break, empty without one
   onBreak: () => Promise<void> // after a break started or ended
 }
 
 /** Today's list: one step for each goal that Dimmer planned, and what you added yourself. */
-export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, onTodos, reload, onReview, breakUntil, onBreak }: Props) {
+export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, onTodos, reload, onReview, breakUntil, asksPace, onBreak }: Props) {
   const checking = link === 'checking'
   const [level, setLevel] = useState<Level>(energyToday)
   const [again, setAgain] = useState<string>() // a goal to add another amount to
@@ -105,6 +107,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
       <Energy level={level} onPick={(l) => { setLevel(l); setEnergy(l) }} />
       <div className="today">
         <Hint of="today" />
+        <Pace asks={asksPace && !checking} disabled={checking} onSaved={onBreak} />
         {resting && <OnBreak until={breakUntil} disabled={checking} onChange={onBreak} />}
         {goals.filter((g) => looksReached(g) && !notYet.includes(finishOf(g))).map((g) => <Reached key={g.id} goal={g} disabled={checking} reload={reload} onNotYet={() => setNotYet(keepNotYet(finishOf(g)))} />)}
         {planned.length === 0 && !resting && (

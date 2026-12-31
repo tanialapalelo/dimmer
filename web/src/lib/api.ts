@@ -78,6 +78,7 @@ export interface Me {
   ai: boolean // whether AI can plan a goal here
   language: Language
   breakUntil: string // the last day of a break, empty without one
+  asksPace?: boolean // the first week is over, and nobody said yet if the plan fits
   calendar: boolean // whether a calendar link is on
 }
 
@@ -231,6 +232,7 @@ export const api = {
   deleteBoardPhoto: (id: string) => call('DELETE', `/api/board/photos/${id}`),
   undoDone: (id: string, day?: string) => call('DELETE', `/api/goals/${id}/done${day ? `?day=${day}` : ''}`),
   setReached: (id: string, reached: boolean) => call(reached ? 'POST' : 'DELETE', `/api/goals/${id}/reached`),
+  setPace: (pace: 'less' | 'right' | 'more') => call('PUT', '/api/pace', { pace }),
   startBreak: (until: string) => call('PUT', '/api/break', { until }),
   endBreak: () => call('DELETE', '/api/break'),
   streak: () => call<Streak>('GET', '/api/streak'),

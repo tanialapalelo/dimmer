@@ -33,7 +33,9 @@ export function keepFinished(old: Step[], plan: Step[]): Step[] {
   return [...done, ...plan.filter((s) => !done.some((d) => d.title === s.title))]
 }
 
-interface About { goal?: Goal; deadline: string | null; others: Goal[]; breakUntil: string }
+/** The other goals, as far as they take days for their steps. */
+export type Others = Pick<Goal, 'kind' | 'reached' | 'perWeek' | 'pieces'>[]
+interface About { goal?: Goal; deadline: string | null; others: Others; breakUntil: string }
 
 /** The steps with the dates that Dimmer will choose for them. */
 export function withDates(steps: Step[], { goal, deadline, others, breakUntil }: About): Step[] {

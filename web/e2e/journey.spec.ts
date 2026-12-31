@@ -124,6 +124,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   // A goal with a number.
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Add a goal' }).click()
+  await page.getByRole('button', { name: 'Write my own goal' }).click()
   await page.getByLabel('What do you want?').fill('Save money')
   await page.getByRole('button', { name: /^Reach a number/ }).click()
   await page.getByLabel('How much?').fill('1.000')
@@ -134,6 +135,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByRole('list', { name: 'To do today' })).toBeVisible()
   const week = page.getByRole('region', { name: 'This week' })
+  await expect(week.getByRole('button', { name: /^Save money, / }).last()).toBeVisible() // the new goal has arrived
   const field = page.getByLabel('Amount in IDR: Save money')
   if (await field.isHidden()) await week.getByRole('button', { name: /^Save money, / }).last().click() // it may be planned for another day
   await field.fill('100')
@@ -150,6 +152,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   // A goal with steps: every date can be changed, and a step moves to another day.
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Add a goal' }).click()
+  await page.getByRole('button', { name: 'Write my own goal' }).click()
   await page.getByLabel('What do you want?').fill('Get a passport')
   await page.getByRole('button', { name: /^Finish it step by step/ }).click()
   for (const [i, step] of ['Collect the documents', 'Book an appointment'].entries()) await page.getByLabel(`Step ${i + 1}`, { exact: true }).fill(step)
@@ -235,11 +238,20 @@ test('three goals from ideas, a picture to share, in Indonesian, and leaving', a
   await page.goto('/')
   await page.getByRole('button', { name: 'Bahasa Indonesia' }).click()
   await page.getByRole('button', { name: 'Mulai papanku' }).click()
-  for (const name of ['Menabung', 'Olahraga rutin', 'Lebih banyak membaca buku']) await page.getByRole('button', { name }).click()
-  await page.getByRole('button', { name: 'Mulai dengan 3 tujuan' }).click()
+  // From here to a plan with one goal of each kind is meant to take about a minute, so it may only ask for a few taps.
+  for (const name of ['Dana darurat', 'Olahraga 3x seminggu', 'Liburan impian']) await page.getByRole('button', { name }).click()
+  await page.getByRole('button', { name: 'Lanjut dengan 3 tujuan' }).click()
+  await page.getByRole('button', { name: '500.000 IDR', exact: true }).click()
+  await page.getByRole('button', { name: 'Tujuan berikutnya' }).click()
+  await page.getByRole('button', { name: 'Belum pernah' }).click()
+  await page.getByRole('button', { name: 'Tujuan berikutnya' }).click()
+  await page.getByRole('button', { name: 'Lewati', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Ini rencanamu' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Tujuan' }).nth(1)).toHaveValue('Olahraga 2x seminggu')
+  await page.getByRole('button', { name: 'Mulai dengan rencana ini' }).click()
   const link = await page.getByLabel('Link pemulihanmu').inputValue()
   await page.getByRole('button', { name: 'Sudah kusimpan, lanjut' }).click()
-  await expect(page.getByRole('region', { name: 'Vision board' })).toContainText('Aku membaca sebelum membuka HP.')
+  await expect(page.getByRole('region', { name: 'Vision board' })).toContainText('Aku bergerak, dan aku merasakannya.')
 
   // The picture is drawn for real, and taking a goal off changes it.
   await page.getByRole('button', { name: 'Bagikan' }).click()
@@ -247,10 +259,10 @@ test('three goals from ideas, a picture to share, in Indonesian, and leaving', a
   await expect(poster).toBeVisible()
   expect(await poster.evaluate(async (img: HTMLImageElement) => { await img.decode(); return img.naturalHeight })).toBeGreaterThan(1000)
   const before = await poster.getAttribute('src')
-  await page.getByRole('button', { name: 'Aku membaca sebelum membuka HP.' }).click()
+  await page.getByRole('button', { name: 'Aku bergerak, dan aku merasakannya.' }).click()
   await page.getByRole('button', { name: 'Sembunyikan tujuan ini' }).click()
   await expect(poster).not.toHaveAttribute('src', before!)
-  await expect(page.getByRole('button', { name: 'Tampilkan lagi: Lebih banyak membaca buku' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Tampilkan lagi: Olahraga 2x seminggu' })).toBeVisible()
   await page.getByRole('button', { name: 'Laptop' }).click()
   await expect.poll(() => poster.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1920, 1080])
   const picture = page.waitForEvent('download')
