@@ -48,6 +48,7 @@ type Deps struct {
 	SiteURL string // the public address, for search engines and shared links
 	Local   bool   // only for the computer it runs on, without https
 	Contact string // a public link for questions, or empty
+	CountID string // the website in Umami; empty counts nothing
 	Logger  *slog.Logger
 	Version string
 	// TrustProxy reads the client address from X-Forwarded-For (set it only
@@ -150,7 +151,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/restore", d.restore)
 	mux.HandleFunc("GET /api/calendar/{file}", d.calendar) // the secret in the address opens it
 	mux.Handle("/api/", d.requireSession(private))         // new routes are private unless listed above
-	mux.Handle("/", spaHandler(d.Static, d.SiteURL, d.Contact, d.Planner != nil))
+	mux.Handle("/", spaHandler(d.Static, d.SiteURL, d.Contact, d.CountID, d.Planner != nil))
 
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }

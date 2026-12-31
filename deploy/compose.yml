@@ -33,6 +33,7 @@ services:
       SITE_URL: ${SITE_URL:?is required}
       MAX_PEOPLE: ${MAX_PEOPLE:-500}
       CONTACT: ${CONTACT:?is required, people must know who to ask about their data}
+      UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:?is required}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:?is required}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
