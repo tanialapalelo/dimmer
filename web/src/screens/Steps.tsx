@@ -7,11 +7,12 @@ import { Close } from './Icons'
 interface Props {
   steps: Step[] // with the dates they get
   dated: boolean
+  onAnother?: (title: string) => string // another way to do a step
   onChange: (change: (steps: Step[]) => Step[]) => void
 }
 
 /** The steps of a goal, one under the other, each with its date. */
-export function Steps({ steps, dated, onChange }: Props) {
+export function Steps({ steps, dated, onAnother, onChange }: Props) {
   const list = useRef<HTMLOListElement>(null)
   const focus = useRef<string>(undefined) // the step to type in after the next change
 
@@ -67,6 +68,7 @@ export function Steps({ steps, dated, onChange }: Props) {
                 aria-label={step.heading ? t('Heading') : t('Step {n}', { n })}
                 onChange={(e) => change(step, { title: e.target.value.replace(/\n/g, ' ') })} onKeyDown={(e) => press(e, i)} onPaste={(e) => paste(e, step)} />
               <button type="button" className="away" aria-label={t('Remove {name}', { name })} onClick={() => remove(step, steps[i - 1] ?? steps[i + 1])}><Close /></button>
+              {onAnother && step.title && !step.heading && <button type="button" className="word another" aria-label={`${t('Try another')}: ${name}`} onClick={() => change(step, { title: onAnother(step.title) })}>{t('Try another')}</button>}
               {dated && !step.heading && (step.done ? <span className="soft">{t('done')}</span> : <DatePick name={name} date={step.due} own={step.own} onPick={(due, own) => change(step, { due, own })} />)}
             </li>
           )

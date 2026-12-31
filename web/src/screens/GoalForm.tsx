@@ -29,6 +29,7 @@ type Filled = 'line' | 'stepLow' | 'stepMedium' | 'stepFull' | 'unit'
 
 interface Props {
   heading: string
+  title?: string // what a new goal starts with
   ai: boolean // whether AI can plan it
   goal?: Goal
   goals: Goal[] // all of them, because they share the week
@@ -37,7 +38,7 @@ interface Props {
   onCancel?: () => void
 }
 
-export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCancel }: Props) {
+export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, breakUntil, onSaved, onCancel }: Props) {
   const [input, setInput] = useState<GoalInput>(() => {
     if (!goal) return EMPTY
     const { kind, title, why, line, stepLow, stepMedium, stepFull, perWeek, days, deadline, start, target, unit, topic } = goal
@@ -60,6 +61,8 @@ export function GoalForm({ heading, ai, goal, goals, breakUntil, onSaved, onCanc
   const key = useRef(crypto.randomUUID()) // the same for every try to save this goal
   const form = useRef<HTMLFormElement>(null)
 
+  // What was typed in the search box is the name already.
+  useEffect(() => { if (!goal && startTitle) name(startTitle.slice(0, 80)) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   function set<K extends keyof GoalInput>(key: K, value: GoalInput[K]) {
