@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, api, exportAll, messageOf, type Me } from '../lib/api'
 import { disableReminders, renewReminders } from '../lib/push'
+import { linkChanged } from '../lib/saved'
 import { saveFile } from '../lib/save'
 import { t } from '../lib/words'
 import { Banner } from './Banner'
@@ -42,10 +43,12 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
 
   const makeLink = () => run(async () => {
     setLink((await api.newRestoreLink()).restore)
+    linkChanged()
     return ''
   })
   const signOutOthers = () => run(async () => {
     setLink((await api.signOutOthers()).restore)
+    linkChanged()
     setCalendar('')
     await reload()
     return t('Other phones are signed out, and the old link is off. Here is your new one.')
@@ -76,15 +79,19 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
     onLeft()
     return ''
   })
+  const sent = useRef(me.remindAt) // so Enter and leaving the field save it once
   const pickTime = (value: string) => {
     setTime(value)
+    sent.current = value
     void run(async () => {
       if (!value) return t('Pick a time.')
-      await api.setPreferences(value, me.boardLines)
+      await api.setPreferences(value, me.boardLines).catch((e: unknown) => { sent.current = me.remindAt; throw e })
       await reload()
       return t('Your daily step comes at {time}.', { time: value })
     })
   }
+
+  const saveTime = () => { if (time && time !== sent.current) pickTime(time) }
 
   const test = () => run(async () => {
     try {
@@ -116,7 +123,7 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
         <div className="row" role="group" aria-label={t('Time of the daily step')}>
           {TIMES.map(([value, name]) => <button key={value} className="word" aria-pressed={time === value} onClick={() => pickTime(value)}>{t(name)}, {value}</button>)}
         </div>
-        <label className="field">{t('Another time')}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} onBlur={() => { if (time && time !== me.remindAt) pickTime(time) }} /></label>
+        <label className="field">{t('Another time')}<input type="time" value={time} onChange={(e) => setTime(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveTime() }} onBlur={saveTime} /></label>
       </section>
       <section className="stack panel">
         <h2>{t('Language')}</h2>

@@ -3,7 +3,7 @@ import { sendWaiting } from './lib/arrangement'
 import { ApiError, api, type Arranged, type Goal, type Me, type Todo } from './lib/api'
 import { pictureOf, picturesOf } from './lib/photos'
 import { refreshReminders } from './lib/push'
-import { forgetBoard, nextDay, saveBoard, savedBoard, today } from './lib/saved'
+import { forgetBoard, keepNewLink, linkChanged, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, today } from './lib/saved'
 import { dropTimer, timerNow } from './lib/timer'
 import { useView, type Tab } from './lib/view'
 import { language, onLanguage, setLanguage, t } from './lib/words'
@@ -63,7 +63,7 @@ function Dimmer() {
   // Keeps the first form open until its photo is saved too, even if a refresh already sees the goal.
   const [starting, setStarting] = useState(false)
   const [token, setToken] = useState(restoreToken)
-  const [fresh, setFresh] = useState<string>() // the restore link of a board that was just made
+  const [fresh, setFresh] = useState(newLink) // the restore link of a board that was just made
   const [own, setOwn] = useState(false) // writing the first goal instead of picking one
   const [picking, setPicking] = useState(false) // keeps the ideas open until all picked goals are saved
 
@@ -75,7 +75,7 @@ function Dimmer() {
     shown.current = turn
     // With a board already on screen, a failed refresh is no reason to hide it.
     setState((old) => (next.name === 'unreachable' && old.name === 'in' ? { ...old, link: 'offline' } : next))
-    if (next.name === 'out') forgetBoard()
+    if (next.name === 'out') { forgetBoard(); setFresh(undefined) }
     if (next.name === 'in') {
       setLanguage(next.me.language)
       refreshReminders(next.me.pushKey).catch(() => {})
@@ -127,6 +127,8 @@ function Dimmer() {
     if (timerNow()?.goalId === focus) dropTimer()
     back({ tab: 'Today', focus })
   }, [over, focus, back])
+
+  useEffect(() => onLinkChanged(() => { keepNewLink(); setFresh(undefined) }), [])
 
   // The long title is for people who don't know Dimmer yet.
   const known = state.name === 'in'
@@ -188,10 +190,16 @@ function Dimmer() {
   }, [unsure, load])
 
   if (token) {
-    return <Restore token={token} onLeave={() => { window.history.replaceState(null, '', '/'); setToken(null) }} />
+    return <Restore token={token} onLeave={() => { window.history.replaceState(null, '', '/'); setFresh(newLink()); setToken(null) }} />
   }
   if (state.name === 'loading') return <main className="page" aria-busy="true" />
-  if (state.name === 'out') return <Join onJoined={(restore) => { setFresh(restore); return load() }} />
+  if (state.name === 'out') return <Join onJoined={(restore) => {
+    shown.current = ++latest.current // an answer from before joining would say there is no board
+    linkChanged()
+    keepNewLink(restore)
+    setFresh(restore)
+    return load()
+  }} />
   if (state.name === 'unreachable') {
     return (
       <main className="page narrow stack">
@@ -203,7 +211,7 @@ function Dimmer() {
   }
 
   const { me, goals, todos, board } = state
-  if (fresh) return <KeepLink token={fresh} onDone={() => setFresh(undefined)} />
+  if (fresh) return <KeepLink token={fresh} onDone={() => { keepNewLink(); setFresh(undefined) }} />
   const settings = <Settings me={me} reload={load} onLeft={() => {
     shown.current = ++latest.current // the old board may still be on its way
     forgetBoard()

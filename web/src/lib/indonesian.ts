@@ -143,6 +143,7 @@ export const INDONESIAN = {
   'This month': 'Bulan ini',
   'by {date}': 'sebelum {date}',
   'By {date}': 'Sebelum {date}',
+  'The date you picked, {date}, has passed. Pick a new one under Edit, or say that you reached this goal.': 'Tanggal pilihanmu, {date}, sudah lewat. Pilih tanggal baru lewat Ubah, atau tandai bahwa tujuan ini tercapai.',
   'Pieces of {goal}': 'Bagian dari {goal}',
   'The next step': 'Langkah berikutnya',
   'On a low day': 'Saat energi rendah',
