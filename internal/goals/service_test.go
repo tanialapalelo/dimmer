@@ -9,7 +9,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
-	"slices"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -304,8 +304,8 @@ func TestHistoryIsOneMonthOfOnesOwnSteps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []goals.DoneStep{{first, "2027-01-01"}, {second, "2027-01-01"}, {first, "2027-01-31"}}
-	if !slices.Equal(got.Steps, want) || !got.Earlier {
+	want := []goals.DoneStep{{GoalID: first, Date: "2027-01-01", Did: []string{}}, {GoalID: second, Date: "2027-01-01", Did: []string{}}, {GoalID: first, Date: "2027-01-31", Did: []string{}}}
+	if !reflect.DeepEqual(got.Steps, want) || !got.Earlier {
 		t.Errorf("January: got %+v, want %v and earlier steps", got, want)
 	}
 	if got, err := s.History(ctx, u, "2026-12"); err != nil || len(got.Steps) != 1 || got.Earlier {

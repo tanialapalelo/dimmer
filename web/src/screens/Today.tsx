@@ -258,6 +258,8 @@ function AddTodo({ goals, disabled, onAdded }: { goals: Goal[]; disabled: boolea
   const [goalId, setGoalId] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const pictures = picturesOf(goals)
+  const colors = colorsOf(goals)
   const id = useRef(crypto.randomUUID()) // the same for every try to save this one
 
   async function submit(event: FormEvent) {
@@ -283,10 +285,10 @@ function AddTodo({ goals, disabled, onAdded }: { goals: Goal[]; disabled: boolea
       <input className="text" aria-label={t('Add a to-do')} placeholder={t('Add a to-do')} maxLength={120} enterKeyHint="done" value={title} onChange={(e) => setTitle(e.target.value)} />
       {title.trim() && (
         <>
-          <select className="text" aria-label={t('For which goal?')} value={goalId} onChange={(e) => setGoalId(e.target.value)}>
-            <option value="">{t('No goal')}</option>
-            {goals.map((g) => <option key={g.id} value={g.id}>{t('For: {goal}', { goal: g.title })}</option>)}
-          </select>
+          <div className="for" role="group" aria-label={t('For which goal?')}>
+            <button type="button" className="word" aria-pressed={!goalId} onClick={() => setGoalId('')}>{t('No goal')}</button>
+            {goals.map((g) => <button key={g.id} type="button" className="word" style={tinted(colors.get(g.id))} aria-pressed={goalId === g.id} onClick={() => setGoalId(g.id)}><Photo src={pictureOf(g, pictures)} width="40px" />{g.title}</button>)}
+          </div>
           <button className="primary" disabled={busy || disabled}>{t('Add')}</button>
         </>
       )}

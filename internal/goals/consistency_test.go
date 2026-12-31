@@ -30,7 +30,7 @@ func TestYesterdayCanStillBeTicked(t *testing.T) {
 	}
 	h, err := b.s.History(ctx, b.u, "2027-01")
 	b.must(err)
-	if len(h.Steps) != 1 || h.Steps[0].Date != "2027-01-10" {
+	if len(h.Steps) != 1 || h.Steps[0].Date != "2027-01-10" || !slices.Equal(h.Steps[0].Did, []string{"One"}) {
 		t.Fatalf("history %+v", h)
 	}
 	b.must(b.s.UndoDone(ctx, b.u, id, "2027-01-10"))

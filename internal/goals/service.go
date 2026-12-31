@@ -306,6 +306,10 @@ func (s *Service) moves(ctx context.Context, userID string, first, last time.Tim
 type DoneStep struct {
 	GoalID string `json:"goalId"`
 	Date   string `json:"date"` // "2027-01-05"
+	// Did names the steps of a project that were finished on that day.
+	Did []string `json:"did,omitempty"`
+	// Added is what was added to a number on that day.
+	Added float64 `json:"added,omitempty"`
 }
 
 // History is one month or year of finished steps.
@@ -331,7 +335,9 @@ func (s *Service) History(ctx context.Context, userID, period string) (History, 
 	if err != nil {
 		return History{}, wrap("history", err)
 	}
-	rows, err := s.pool.Query(ctx, `SELECT d.goal_id::text, to_char(d.local_date, 'YYYY-MM-DD')
+	rows, err := s.pool.Query(ctx, `SELECT d.goal_id::text, to_char(d.local_date, 'YYYY-MM-DD'),
+			ARRAY(SELECT p.title FROM pieces p WHERE p.goal_id = g.id AND p.done_on = d.local_date AND NOT p.heading ORDER BY p.position),
+			(SELECT COALESCE(sum(a.amount), 0) FROM amounts a WHERE a.goal_id = g.id AND a.local_date = d.local_date)
 		FROM done_steps d JOIN goals g ON g.id = d.goal_id
 		WHERE g.user_id = $1 AND d.local_date >= $2 AND d.local_date < $3
 		ORDER BY d.local_date, g.position, g.created_at`, userID, from, to)

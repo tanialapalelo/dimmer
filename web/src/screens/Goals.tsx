@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, messageOf, stepCount, timesAWeek, type Goal, type Piece } from '../lib/api'
+import { api, dayCount, messageOf, stepCount, timesAWeek, type Goal, type Piece } from '../lib/api'
 import { colorsOf } from '../lib/ideas'
 import { dateOf, weekday } from '../lib/month'
 import { picturesOf } from '../lib/photos'
@@ -150,7 +150,7 @@ function Ladder({ goal, disabled, onTick, onDate }: LadderProps) {
           </>
         )}
         {goal.kind !== 'project' && goal.usual.length > 0 && <div><dt>{t('Days')}</dt><dd>{goal.usual.map((d) => weekday(d)).join(', ')} <span className="soft">{goal.days.length ? t('you chose') : t('by Dimmer')}</span></dd></div>}
-        <div><dt>{t('So far')}</dt><dd>{stepCount(goal.steps)}</dd></div>
+        {goal.steps > 0 && <div><dt>{t(goal.kind === 'habit' ? 'Done on' : 'Worked on it on')}</dt><dd>{dayCount(goal.steps)}</dd></div>}
       </dl>
     </>
   )

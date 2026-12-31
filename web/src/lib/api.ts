@@ -147,7 +147,7 @@ export interface Streak {
 
 /** One month or year of finished steps. */
 export interface History {
-  steps: { goalId: string; date: string }[] // date like "2027-01-05"
+  steps: { goalId: string; date: string; did?: string[]; added?: number }[] // date like "2027-01-05", with the steps of a project or what was added to a number
   earlier: boolean // whether there are steps before it
 }
 
@@ -265,5 +265,6 @@ export function extraFor(goal: Goal, level: Level): string {
   return goal.stepFull === goal.stepMedium ? t('a little more than usual') : ''
 }
 export const stepCount = (n: number) => (n === 1 ? t('1 step') : t('{n} steps', { n }))
+export const dayCount = (n: number) => (n === 1 ? t('1 day') : t('{n} days', { n }))
 export const timesAWeek = (n: number) => (n === 0 ? t('Let it rest') : n === 1 ? t('once a week') : t('{n} times a week', { n }))
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : t('Something went wrong. Try again.'))
