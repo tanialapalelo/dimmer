@@ -237,7 +237,9 @@ export const INDONESIAN = {
   'Heading': 'Judul',
   'What do you do then?': 'Lalu apa yang kamu lakukan?',
   'Dimmer shows you one at a time. Tap a date to change it: a date you chose stays, and the others move along.': 'Dimmer menampilkannya satu per satu. Ketuk tanggal untuk mengubahnya: tanggal pilihanmu tetap, dan yang lain menyesuaikan.',
-  'These are from before this was a goal of this kind.': 'Ini dari sebelum tujuan ini menjadi jenis yang sekarang.',
+  'Its {steps} are put away, not deleted. Choose "Finish it step by step" to see them again.': '{steps} miliknya disimpan, tidak dihapus. Pilih "Selesaikan bertahap" untuk melihatnya lagi.',
+  'Dimmer stops counting towards {target}.': 'Dimmer berhenti menghitung menuju {target}.',
+  'It goes on every week, so it has no end date.': 'Tujuan ini berjalan setiap minggu, jadi tidak ada tanggal akhirnya.',
   'Take it up again': 'Lanjutkan lagi',
   'Days': 'Hari',
 

@@ -602,6 +602,25 @@ describe('goal form', () => {
     ] } }))
   })
 
+  it('puts away what another kind does not use, and gives it back', async () => {
+    const old = goal('A', 'A', { kind: 'project', deadline: '2999-12-31', stepMedium: 'Do it', stepLow: 'Start', pieces: [piece('q', 'Pick a place'), piece('s', 'Save')] })
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [old] }, 'PUT /api/goals/A': { body: old } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Edit A' }))
+    await user.click(screen.getByRole('button', { name: /^Do it every week/ }))
+    expect(screen.queryByRole('heading', { name: 'Steps' })).toBeNull()
+    expect(screen.queryByText('By when?')).toBeNull()
+    expect(screen.getByText(/^Its 2 steps are put away, not deleted\..* no end date\.$/)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: /^Finish it step by step/ }))
+    expect(screen.getByLabelText('Step 2')).toHaveValue('Save')
+    expect(screen.getByRole('button', { name: /31 December 2999/ })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: /^Do it every week/ }))
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    await waitFor(() => expect(calls.find((c) => c.route === 'PUT /api/goals/A')?.body).toMatchObject({ kind: 'habit', deadline: null }))
+    expect(calls.some((c) => c.route.endsWith('/pieces'))).toBe(false) // they stay as they were
+  })
+
   it('keeps the typed goal when the photo cannot be read', async () => {
     vi.mocked(photo.shrinkPhoto).mockRejectedValue(new Error('bad'))
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
