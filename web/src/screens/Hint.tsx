@@ -4,7 +4,7 @@ import { t, type Text } from '../lib/words'
 const HINTS = {
   today: 'Tap a line when it is done. That is all you have to do here.',
   goals: 'Tap a goal to see its days or steps. Everything in it can be changed.',
-  board: 'Tap a picture to open its goal.',
+  board: 'Tap what has an arrow to open its goal. The rest is there to look at.',
   progress: 'Here you only look back. You tick and fill in everything on Today.',
   settings: 'Choose when your reminder comes. The rest can stay as it is.',
 } as const satisfies Record<string, Text>

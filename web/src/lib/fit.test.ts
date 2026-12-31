@@ -51,15 +51,20 @@ it('finds goals in both languages, by all words', () => {
 })
 
 it('starts small for someone who never did it, and adds for someone who often does', () => {
-  const days = (often: string) => draftOf(choice('exercise'), { often }, [], now)
-  expect([days('never'), days('sometimes'), days('often')].map((d) => [d.perWeek, d.title])).toEqual([[2, 'Exercise 2 times a week'], [3, 'Exercise 3 times a week'], [4, 'Exercise 4 times a week']])
+  const days = (often: string) => draftOf(choice('journal'), { often }, [], now)
+  expect([days('never'), days('sometimes'), days('often')].map((d) => d.perWeek)).toEqual([2, 3, 4])
+  // A number in a name is a promise: what someone picks is what they get.
+  for (const part of ['week', 'weekend', 'any']) for (const times of ['2', '3', '4', '5']) {
+    const d = draftOf(choice('exercise'), { times, days: part }, [], now)
+    expect([d.title, d.days.length || d.perWeek]).toEqual([`Exercise ${times} times a week`, Number(times)])
+  }
   // Every day stays every day: the amount changes.
   expect(draftOf(choice('eat-well'), { often: 'never' }, [], now)).toMatchObject({ perWeek: 7, medium: 'Eat a piece of fruit', low: 'Drink a glass of water' })
 })
 
 it('puts days where they fit', () => {
   expect(draftOf(choice('exercise'), { days: 'week' }, [], now).days).toEqual([1, 3, 5])
-  expect(draftOf(choice('exercise'), { days: 'weekend' }, [], now)).toMatchObject({ days: [6, 7], perWeek: 2, title: 'Exercise 2 times a week' })
+  expect(draftOf(choice('exercise'), { days: 'weekend' }, [], now)).toMatchObject({ days: [3, 6, 7], perWeek: 3, title: 'Exercise 3 times a week' })
   expect(draftOf(choice('family-time'), { days: 'weekend' }, [[6]], now).days).toEqual([7])
   expect(draftOf(choice('exercise'), { days: 'any' }, [], now).days).toEqual([])
 })
@@ -103,12 +108,14 @@ it('offers a step in another way, and then as it was', () => {
 })
 
 it('keeps a week with many goals light, but not by taking chosen days', () => {
-  const drafts = ['exercise', 'journal', 'eat-well', 'language', 'buy-less'].map((id) => draftOf(choice(id), id === 'journal' ? { days: 'week' } : {}, [], now))
+  const drafts = ['body', 'journal', 'eat-well', 'language', 'buy-less'].map((id) => draftOf(choice(id), id === 'journal' ? { days: 'week' } : {}, [], now))
   const light = lighten(drafts)
   expect(light.reduce((sum, d) => sum + d.perWeek, 0)).toBeLessThanOrEqual(14)
   expect(light[1]!.days).toEqual([1, 3, 5])
   expect(light[2]!.perWeek).toBe(7)
-  expect(light[0]!.title).toBe('Exercise once a week')
+  expect(light[0]!.perWeek).toBeLessThan(3)
+  const promised = lighten(['exercise', 'journal', 'eat-well', 'language', 'buy-less'].map((id) => draftOf(choice(id), {}, [], now)))
+  expect(promised[0]!.title).toBe('Exercise 3 times a week')
   expect(lighten([drafts[0]!], [goal('a', 'A', { perWeek: 13 })])[0]!.perWeek).toBe(1)
 })
 

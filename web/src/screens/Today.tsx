@@ -10,7 +10,9 @@ import { finishOf, keepNotYet, notYetGoals } from '../lib/saved'
 import { clock, useSecondsLeft, useTimer } from '../lib/timer'
 import { Banner } from './Banner'
 import { OnBreak } from './Break'
+import { tickOf } from '../lib/units'
 import { AddAmount } from './AddAmount'
+import { AddOne } from './AddOne'
 import { Hint } from './Hint'
 import { Check } from './Icons'
 import { InstallNotice } from './InstallApp'
@@ -65,10 +67,11 @@ export function Today({ goals, todos, link, pushKey, onStep, onAmount, onNote, o
   const done = planned.filter((g) => g.doneToday).length + todos.filter((item) => item.done).length
 
   const step = (g: Goal) => {
+    const ticks = tickOf(g)
     const looks = { disabled: checking, picture: pictureOf(g, pictures), color: colors.get(g.id) }
     const move = !g.doneToday && (isPlanned(g) || isLate(g)) && <Move goal={g} now={now} late={isLate(g)} disabled={checking} onMoved={async (to) => { setMoved(`${g.title}: ${to}`); await reload() }} />
     const undo = async () => { await api.undoDone(g.id); await reload() }
-    if (g.kind === 'number' && (!g.doneToday || again === g.id)) {
+    if (g.kind === 'number' && !ticks && (!g.doneToday || again === g.id)) {
       return <AddAmount key={g.id} goal={g} level={level} {...looks} onAdded={(value) => { onAmount(g.id, value); setAgain(undefined) }}>{g.doneToday ? <button className="act" onClick={() => setAgain(undefined)}>{t('Cancel')}</button> : move}</AddAmount>
     }
     const title = !g.doneToday ? stepFor(g, level) : g.kind === 'number' && g.added > 0 ? t('Added {amount}', { amount: amount(g.added, g.unit) }) : doneStepOf(g) || stepFor(g, level)
@@ -78,12 +81,17 @@ export function Today({ goals, todos, link, pushKey, onStep, onAmount, onNote, o
         about={isLate(g) ? t('{goal}. {date} has passed.', { goal: g.title, date: shortDate(g.next!.due!) }) : about}
         save={async (on) => {
           if (!on && g.kind === 'number') return undo()
+          if (ticks === 'day') {
+            await api.addAmount(g.id, crypto.randomUUID(), 1)
+            return onAmount(g.id, 1)
+          }
           await (on ? api.markDone(g.id, level, g.next?.id) : api.undoDone(g.id))
           onStep(g.id, on, g.kind === 'project' && g.next ? g.next.title : title, level)
           if (g.kind === 'project') await reload() // the next step takes its place, and dates move along
         }}>
-        {g.doneToday ? <Note goal={g} day={today} disabled={checking} onSaved={(note) => onNote(g.id, note, today)} /> : <TimerButton goal={g} onClick={() => onFocus(g.id)} />}
-        {g.doneToday && g.kind === 'number' && <button className="act" aria-label={`${t('Add more')}: ${g.title}`} disabled={checking} onClick={() => setAgain(g.id)}>{t('Add more')}</button>}
+        {g.doneToday ? <Note goal={g} day={today} disabled={checking} onSaved={(note) => onNote(g.id, note, today)} /> : ticks !== 'day' && <TimerButton goal={g} onClick={() => onFocus(g.id)} />}
+        {ticks === 'step' && <AddOne goal={g} disabled={checking} onAdded={() => onAmount(g.id, 1)} />}
+        {g.doneToday && g.kind === 'number' && !ticks && <button className="act" aria-label={`${t('Add more')}: ${g.title}`} disabled={checking} onClick={() => setAgain(g.id)}>{t('Add more')}</button>}
         {move}
       </Row>
     )

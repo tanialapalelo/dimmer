@@ -223,6 +223,10 @@ nav button[aria-current] { background: var(--cream); color: var(--night); }
 .pin img { height: auto; transition: scale 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
 :is(.pin[data-say='true'] > button, .pin[data-say='true']:not(:has(> button)))::after { content: ''; position: absolute; inset: 25% 0 0; background: linear-gradient(transparent, rgb(20 7 12 / 0.55) 45%, rgb(20 7 12 / 0.9)); }
 .say { position: absolute; z-index: 1; inset: auto 14px 16px; font-style: italic; font-size: clamp(1.105rem, 6vw, 1.474rem); line-height: 1.08; text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 1px 3px rgb(14 6 4 / 0.8); }
+/* Only what can be opened has an arrow, so nobody has to search for it */
+.opens { position: absolute; z-index: 1; right: 10px; bottom: 10px; width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--cream); border-radius: 50%; background: rgb(23 10 18 / 0.7); color: var(--cream); }
+.opens svg { width: 18px; height: 18px; }
+.about > button > span:last-of-type { padding-right: 34px; }
 .pin .pen { display: block; width: 30px; height: 23px; margin-top: 8px; }
 .board[data-kept='true'] :is(.words, .about) { min-height: calc(var(--height) * 100cqi); }
 .board[data-kept='true'] .about { display: grid; }
@@ -499,12 +503,11 @@ a.secondary { justify-self: start; text-decoration: none; }
 .goals { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .goals > ol { display: grid; gap: 12px; margin: 0 -8px; }
 .goal { overflow: hidden; border-radius: 20px; background: var(--goal, var(--espresso)); scroll-margin-top: 12px; }
-.strip { position: relative; isolation: isolate; width: 100%; height: 168px; display: grid; grid-template-columns: 1.3fr 1fr 1.15fr 0.8fr; overflow: hidden; }
+.strip { position: relative; isolation: isolate; width: 100%; min-height: 128px; display: grid; align-items: center; overflow: hidden; text-align: left; }
 .strip:focus-visible { outline-offset: -6px; }
-.strip::after { content: ''; position: absolute; z-index: 1; inset: 0; background: rgb(12 6 4 / 0.3); }
-.strip .pool { position: absolute; z-index: 2; left: 50%; top: 50%; translate: -50% -50%; width: max-content; max-width: 84%; font-style: italic; line-height: 1.1; overflow-wrap: anywhere; }
-.strip b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 0 0.1em 0.12em; font-weight: 400; font-size: 1.684rem; }
-.strip .pool span { display: block; margin-top: 5px; }
+.strip img { position: absolute; z-index: -1; inset: 0 0 0 auto; width: 44%; height: 100%; mask-image: linear-gradient(90deg, transparent, #000 65%); }
+.strip .about { display: grid; gap: 5px; width: 74%; padding: 18px 0 18px 20px; line-height: 1.2; overflow-wrap: anywhere; text-shadow: 0 1px 4px rgb(14 6 4 / 0.7); }
+.strip b { font-weight: 400; font-style: italic; font-size: 1.474rem; line-height: 1.1; }
 .open { position: absolute; z-index: 2; right: 14px; bottom: 14px; width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--cream); border-radius: 50%; background: rgb(23 10 18 / 0.7); }
 [aria-expanded='true'] .open { rotate: 180deg; }
 .verdicts > li { --soft: #f5e1da; }
@@ -566,12 +569,14 @@ a.secondary { justify-self: start; text-decoration: none; }
 .calendar ol > li[data-photos='2'] { grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); }
 .calendar ol > li[data-photos='3'], .calendar ol > li[data-photos='4'] { grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr)); }
 .calendar ol > li[data-photos='3'] button + * { grid-row: span 2; }
-.calendar [aria-current] { outline: 1px solid var(--cream); outline-offset: 1px; color: var(--cream); }
+/* A ring inside the day: around it, the days beside it would cover a part */
+.calendar [aria-current] { --ring: var(--cream); color: var(--cream); }
+.calendar [data-open] { --ring: var(--do); --wide: 3px; }
+:is(.calendar [aria-current], .calendar [data-open], .year-days [data-now], .year-days button[aria-expanded='true'])::after { content: ''; position: absolute; z-index: 2; inset: 0; border: var(--wide, 2px) solid var(--ring); border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--night); pointer-events: none; }
 
 .calendar ol > li button { position: absolute; inset: 0; z-index: 1; border-radius: 7px; }
 .calendar ol > li button:focus-visible { outline-offset: -3px; }
 .calendar ol > li > b { display: grid; place-items: center; background: var(--cream); color: var(--night); font-weight: 400; font-size: 0.947rem; }
-.calendar [data-open] { outline: 3px solid var(--do); }
 :is(.that-day, .seven-days) li small { display: block; font-size: 0.895rem; font-style: italic; }
 .that-day { display: grid; gap: 8px; margin-top: 14px; }
 /* Everything that was done on a day, by name */
@@ -615,8 +620,9 @@ a.secondary { justify-self: start; text-decoration: none; }
 .year-days i[data-many='2'], .year-days button[data-many='2'] { background: #d4808a; }
 .year-days i[data-many='3'], .year-days button[data-many='3'] { background: #efb59f; }
 .year-days i[data-many='4'], .year-days button[data-many='4'] { background: #fbeedd; }
-.year-days [data-now] { outline: 1.5px solid var(--cream); outline-offset: 1px; }
-.year-days button[aria-expanded='true'] { outline: 3px solid var(--do); }
+.year-days [data-now] { --ring: var(--cream); }
+.year-days button[aria-expanded='true'] { --ring: var(--do); --wide: 3px; }
+.year-days li > div > button:focus-visible { outline-color: var(--night); outline-offset: -5px; }
 .peek { display: none; }
 @media (max-width: 479px) {
   .year-days .only .word { padding-inline: 10px; font-size: 0.947rem; }
@@ -670,8 +676,10 @@ a.secondary { justify-self: start; text-decoration: none; }
   .banner img:nth-of-type(n + 5) { display: block; }
   .banner[data-of='form'] { height: 190px; }
   .switch { width: 100%; max-width: 420px; justify-self: center; }
-  .strip { height: 210px; }
-  .strip b { font-size: 2.105rem; }
+  .strip { min-height: 150px; }
+  .strip img { width: 46%; }
+  .strip .about { width: 60%; padding-left: 30px; }
+  .strip b { font-size: 1.947rem; }
 }
 @media (max-width: 350px) {
   .periods { gap: 3px; }
@@ -762,10 +770,10 @@ a.secondary { justify-self: start; text-decoration: none; }
 }
 
 /* Under the mouse everything that can be tapped changes, so it shows that it can */
-button, a, input, textarea, .face span, .cells button, .check i, .tick i, .open, .pin, .tiles li { transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, scale 0.15s; }
+button, a, input, textarea, .face span, .cells button, .check i, .tick i, .open, .opens, .pin, .tiles li { transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, scale 0.15s; }
 @media (hover: hover) {
   .year-days li > div > button:hover { z-index: 3; scale: 1.12; }
-  .quarter .weeks > button:hover { scale: 1.08; }
+  .quarter .weeks > button:hover { z-index: 1; scale: 1.08; }
   .year-days h3 button:hover { text-decoration-color: var(--cream); }
   .year-days li > div > button:hover .peek { position: absolute; z-index: 4; bottom: calc(100% + 6px); left: 50%; translate: -50%; display: grid; gap: 2px; width: max-content; max-width: 220px; padding: 9px 13px; border: 1px solid var(--edge); border-radius: 12px; background: var(--night); color: var(--cream); font-size: 0.895rem; line-height: 1.25; text-align: left; pointer-events: none; }
   .year-days button[data-side='left'] .peek { left: 0 !important; translate: 0 !important; }
@@ -779,7 +787,8 @@ button, a, input, textarea, .face span, .cells button, .check i, .tick i, .open,
   .gear:hover, .arrow:hover:not([aria-disabled='true']), .strip:hover .open, .face:hover span { background: var(--cream); color: var(--night); }
   .check:hover:not(:disabled, [aria-disabled='true']) i, .tick:hover i, .cells button:hover:not(:disabled, [aria-disabled='true']) { box-shadow: 0 0 0 4px rgb(251 238 221 / 0.35); }
   .check:hover:not(:disabled, [aria-disabled='true'], [aria-checked='true']) i { background: rgb(251 238 221 / 0.3); }
-  .strip:hover::after { background: rgb(12 6 4 / 0.08); }
+  .strip:hover img { filter: brightness(1.15) saturate(1.08); }
+  .pin > button:hover .opens { background: var(--cream); color: var(--night); }
   /* A ring over the photo, not behind it */
   .pin > button:hover::before, .tiles li button:hover:not(:disabled, [aria-pressed='true'])::before { content: ''; position: absolute; z-index: 2; inset: 0; border: 3px solid var(--cream); border-radius: 16px; pointer-events: none; }
   .pin.words > button:hover::before { border-color: #a8436a; }
@@ -809,7 +818,7 @@ button, a, input, textarea, .face span, .cells button, .check i, .tick i, .open,
   .banner img:nth-of-type(4) { animation-delay: 0.12s; }
   .banner img:nth-of-type(5) { animation-delay: 0.16s; }
   .banner img:nth-of-type(6) { animation-delay: 0.2s; }
-  @media (hover: hover) { .pin:hover img { scale: 1.05; } }
+  @media (hover: hover) { .pin:has(> button):hover img { scale: 1.05; } }
   @supports (animation-timeline: view()) {
     .board:not(.arranging) .column:nth-child(even) { animation: drift linear both; animation-timeline: scroll(); }
     .pin { animation: arrive linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
