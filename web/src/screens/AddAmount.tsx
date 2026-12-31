@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, messageOf, type Goal, type Level } from '../lib/api'
-import { howMany } from '../lib/counts'
+import { howMany } from '../lib/units'
 import { amount, readNumber, suggested, wayOf } from '../lib/progress'
 import { tinted } from '../lib/tinted'
 import { t } from '../lib/words'

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { stepCount, type Goal, type Kind } from '../lib/api'
-import { howMany } from '../lib/counts'
+import { howMany } from '../lib/units'
 import { isCurrency, setCurrency } from '../lib/currency'
 import { another, anotherStep, inOther, missing, monthsUntil, named, type Draft, type Line } from '../lib/fit'
 import { ideaFor } from '../lib/ideas'

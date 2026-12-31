@@ -1,4 +1,4 @@
-import { tickOf } from './counts'
+import { tickOf } from './units'
 import { fromServer, t, type Language } from './words'
 
 export type Level = 'low' | 'medium' | 'full'

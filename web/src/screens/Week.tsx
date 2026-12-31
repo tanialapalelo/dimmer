@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, messageOf, type Goal, type Level } from '../lib/api'
-import { tickOf } from '../lib/counts'
+import { tickOf } from '../lib/units'
 import { dateOf } from '../lib/month'
 import { daysAfter } from '../lib/spread'
 import { tinted } from '../lib/tinted'

@@ -1,5 +1,5 @@
 import { stepFor, type Goal, type Level } from './api'
-import { tickOf } from './counts'
+import { tickOf } from './units'
 import { dateOf } from './month'
 import { amount, shortDate, suggested } from './progress'
 import { daysAfter } from './spread'

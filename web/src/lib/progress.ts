@@ -1,6 +1,6 @@
 import { stepCount, type Goal, type Level } from './api'
 import { dateOf } from './month'
-import { isCount, unitOf } from './counts'
+import { isCount, unitOf } from './units'
 import { CURRENCIES, isCurrency } from './currency'
 import { locale, t } from './words'
 
