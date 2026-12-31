@@ -43,7 +43,7 @@ export function Focus({ goal, picture, disabled, onDone, onLeave }: Props) {
     // Past midnight the step still belongs to the day it was started on.
     const before = timer && timer.day !== dateOf(new Date()) ? timer.day : undefined
     try {
-      await api.markDone(goal.id, level, level === 'low' ? undefined : timer ? timer.pieceId : goal.next?.id, before)
+      await api.markDone(goal.id, level, timer ? timer.pieceId : goal.next?.id, before)
       dropTimer()
       onDone(title, before === undefined)
     } catch (e) {

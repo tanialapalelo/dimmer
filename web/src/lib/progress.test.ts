@@ -1,12 +1,11 @@
 import { goal } from '../test/server'
 import { ideaFor } from './ideas'
-import { readOutline, writeOutline } from './outline'
 import { matchBoard } from './photo'
 import { picturesOf } from './photos'
 import { arrangedPins, inColumns, pinsFor, toSaved, trade } from './pins'
-import { boardYear, checkInDue, dueDates, progressOf, readNumber, rungs, written } from './progress'
+import { boardYear, checkInDue, progressOf, readNumber, rungs, suggested, written } from './progress'
 
-const piece = (title: string, done = false, pieces: ReturnType<typeof goal>['pieces'] = []) => ({ id: title, title, done, pieces })
+const piece = (title: string, done = false, heading = false) => ({ id: title, title, heading, done, doneOn: null, due: null, own: false })
 
 describe('breaking a goal down', () => {
   const save = goal('a', 'Save', { start: 0, target: 1200, value: 100, deadline: '2027-12-31' })
@@ -23,12 +22,18 @@ describe('breaking a goal down', () => {
     expect(rungs(goal('a', 'Read'))).toEqual([])
   })
 
-  it('spreads the pieces until the deadline', () => {
-    expect(dueDates(goal('a', 'Run', { started: '2027-01-01', deadline: '2027-01-31', pieces: [piece('1'), piece('2'), piece('3')] }))).toEqual(['2027-01-11', '2027-01-21', '2027-01-31'])
+  it('suggests an amount that fits the pace, or the last one', () => {
+    const now = new Date(2027, 0, 1)
+    const saving = goal('a', 'Save', { start: 0, target: 24e6, deadline: '2027-12-31', perWeek: 1 })
+    expect((['low', 'medium', 'full'] as const).map((l) => suggested(saving, l, now))).toEqual([250000, 450000, 700000])
+    expect((['low', 'medium', 'full'] as const).map((l) => suggested({ ...saving, lastAmount: 500000 }, l, now))).toEqual([250000, 500000, 750000])
+    expect(suggested({ ...saving, lastAmount: 500000, value: 23.9e6 }, 'medium', now)).toBe(100000)
+    expect((['low', 'medium', 'full'] as const).map((l) => suggested(goal('b', 'Read', { start: 0, target: 12, lastAmount: 1 }), l, now))).toEqual([1, 1, 2])
+    expect(suggested(goal('a', 'Calm'), 'medium', now)).toBeUndefined()
   })
 
-  it('counts only the smallest pieces, and goes down for a number that should', () => {
-    expect(progressOf(goal('a', 'Run', { pieces: [piece('1', false, [piece('x', true), piece('y')]), piece('2'), piece('3')] }))).toBe(0.25)
+  it('counts steps but not headings, and goes down for a number that should', () => {
+    expect(progressOf(goal('a', 'Run', { pieces: [piece('1', false, true), piece('x', true), piece('y'), piece('2'), piece('3')] }))).toBe(0.25)
     expect(progressOf(goal('a', 'Weight', { start: 70, target: 60, value: 67.5 }))).toBe(0.25)
     expect(progressOf(goal('a', 'Calm'))).toBeUndefined()
   })
@@ -39,13 +44,7 @@ describe('breaking a goal down', () => {
     expect([24e6, 67.5, 0.25].map((n) => readNumber(written(n)))).toEqual([24e6, 67.5, 0.25])
   })
 
-  it('reads and writes the outline', () => {
-    const text = 'Learn\n- One\n- Two\nRace'
-    expect(readOutline('\n- Learn\n  - One\n* Two\n\n -  \nRace ')).toEqual([{ title: 'Learn', pieces: ['One', 'Two'] }, { title: 'Race', pieces: [] }])
-    expect(writeOutline([{ title: 'Learn', pieces: ['One', 'Two'] }, { title: 'Race', pieces: [] }])).toBe(text)
-  })
-
-  it('asks for a check-in after a week, but not about pieces', () => {
+  it('asks for a check-in after a week, but not about steps', () => {
     const now = new Date(2027, 0, 15)
     expect(checkInDue([goal('a', 'A', { started: '2027-01-08' })], now)).toBe(true)
     expect(checkInDue([goal('a', 'A', { started: '2027-01-01', checkedIn: '2027-01-09' })], now)).toBe(false)

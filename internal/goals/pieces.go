@@ -18,10 +18,11 @@ type Piece struct {
 	Title   string  `json:"title"`
 	Heading bool    `json:"heading"`
 	Done    bool    `json:"done"`
+	DoneOn  *string `json:"doneOn"`
 	Due     *string `json:"due"` // "2027-03-14"
 	Own     bool    `json:"own"` // the person chose the date, or that there is none
 
-	due, doneOn *time.Time
+	due *time.Time
 }
 
 // PieceInput is a step as a person writes it down.
@@ -74,9 +75,12 @@ func (s *Service) pieces(ctx context.Context, userID string) (map[string][]Piece
 	}
 	result := map[string][]Piece{}
 	for _, p := range all {
-		one := Piece{ID: p.ID, Title: p.Title, Heading: p.Heading, Done: p.DoneOn != nil, Own: p.Own, due: p.Due, doneOn: p.DoneOn}
+		one := Piece{ID: p.ID, Title: p.Title, Heading: p.Heading, Done: p.DoneOn != nil, Own: p.Own, due: p.Due}
 		if p.Due != nil {
 			one.Due = new(p.Due.Format(time.DateOnly))
+		}
+		if p.DoneOn != nil {
+			one.DoneOn = new(p.DoneOn.Format(time.DateOnly))
 		}
 		result[p.GoalID] = append(result[p.GoalID], one)
 	}

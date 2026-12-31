@@ -115,7 +115,7 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
     const change = r.change ? `, ${r.change > 0 ? '+' : '−'}${amount(Math.abs(r.change), goal.unit)} ${t(`this ${period}`)}` : ''
     facts.push(t('{now} of {target}', { now: amount(r.value, goal.unit), target: amount(goal.target, goal.unit) }) + change)
   } else if (r.before !== null && r.after !== null) {
-    facts.push(t('{after}% of the pieces done, from {before}%', { after: Math.round(r.after * 100), before: Math.round(r.before * 100) }))
+    facts.push(t('{after}% of the steps done, from {before}%', { after: Math.round(r.after * 100), before: Math.round(r.before * 100) }))
   }
   if (r.pace === 'behind' && r.expected !== null) {
     const even = goal.target !== null && goal.start !== null ? amount(goal.start + (goal.target - goal.start) * r.expected, goal.unit) : `${Math.round(r.expected * 100)}%`

@@ -2,14 +2,19 @@ import { fromServer, t, type Language } from './words'
 
 export type Level = 'low' | 'medium' | 'full'
 
+/** Something for every week, something with steps to finish, or a number to reach. */
+export type Kind = 'habit' | 'project' | 'number'
+
 export interface GoalInput {
+  kind: Kind
   title: string
   why: string // may be empty
   line: string // the sentence on the board; may be empty
-  stepLow: string
+  stepLow: string // the three sizes are only needed for a habit
   stepMedium: string
   stepFull: string
   perWeek: number // 0 is a goal that rests: on the board, without days
+  days: number[] // the days of the week someone chose, 1 = Monday; empty lets Dimmer choose
   deadline: string | null // "2027-12-31"
   start: number | null // where a goal with a number began
   target: number | null
@@ -17,30 +22,41 @@ export interface GoalInput {
   topic: string // chosen by AI; empty lets the words in the name decide
 }
 
+/** A step of a goal, or a heading above the steps that follow it. */
 export interface Piece {
   id: string
   title: string
+  heading: boolean
   done: boolean
-  pieces: Piece[]
+  doneOn: string | null // "2027-03-14"
+  due: string | null
+  own: boolean // the person chose the date, or that there is none
 }
 
 export interface PieceInput {
+  id?: string // empty for a new one
   title: string
-  pieces: string[]
+  heading?: boolean
+  due?: string | null // only counts with own; Dimmer chooses the others
+  own?: boolean
 }
 
 export interface Goal extends GoalInput {
   id: string
   steps: number
   doneToday: boolean
-  doneStep: string // what was done today, empty before that
+  doneLevel: Level | '' // empty before that
+  doneStep: string // what was done; on a low day of a goal with steps, the step it was about
+  added: number // what was added to its number today
+  lastAmount: number | null // the latest amount that was added
   photoVersion: number // 0 without a photo
   started: string // the day the goal was made
   value: number | null // the latest number
   checkedIn: string | null // the day of the latest check-in
   pieces: Piece[]
-  next: Piece | null // the piece to work on now
-  week: { date: string; done: boolean }[] // finished and planned days, this week only
+  next: Piece | null // the step to work on, for a goal with steps
+  week: { date: string; done: boolean; step?: string }[] // finished and planned days, this week only
+  usual: number[] // the days of the week it usually gets, 1 = Monday
   yesterday: { done: boolean; step: string } | null // set when yesterday had a step for it
   reached: string | null // the day the person said it is reached; it gets no days from then on
   note: string // what was written about today, empty without one
@@ -194,6 +210,12 @@ export const api = {
   endCalendarLink: () => call('DELETE', '/api/calendar-link'),
   notToday: (id: string) => call('POST', `/api/goals/${id}/not-today`),
   setPieces: (id: string, pieces: PieceInput[]) => call('PUT', `/api/goals/${id}/pieces`, { pieces }),
+  /** Puts today's step on another day. */
+  move: (id: string, to: string) => call('POST', `/api/goals/${id}/move`, { to }),
+  /** key is the same for every try to add this amount. day is only given for yesterday. */
+  addAmount: (id: string, key: string, amount: number, day?: string) => call('POST', `/api/goals/${id}/amounts`, { id: key, amount, day }),
+  /** Without own, Dimmer chooses the date. */
+  dateStep: (id: string, date: string | null, own: boolean) => call('PUT', `/api/pieces/${id}/date`, { date, own }),
   tickPiece: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/pieces/${id}/done`),
   plan: (goal: { title: string; deadline: string; perWeek: number }) => call<Plan>('POST', '/api/plan', goal),
   todos: () => call<Todo[]>('GET', '/api/todos'),
@@ -223,11 +245,23 @@ export const api = {
 
 export const photoUrl = (goal: Goal) => `/api/goals/${goal.id}/photo?v=${goal.photoVersion}`
 export const boardPhotoUrl = (id: string) => `/api/board/photos/${id}`
-/** On a day with enough energy the next piece comes first, like in the notification. */
-export const stepFor = (goal: Goal, level: Level) => (level !== 'low' && goal.next ? goal.next.title : { low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull }[level])
+/** What to do today, like in the notification. */
+export function stepFor(goal: Goal, level: Level): string {
+  if (goal.kind === 'project' && goal.next) return stepOf(goal.next.title, level)
+  if (goal.kind === 'number') return goal.stepMedium || t('Add an amount')
+  if (goal.kind === 'project' && !goal.stepMedium) return goal.title
+  return { low: goal.stepLow, medium: goal.stepMedium, full: goal.stepFull }[level]
+}
+/** On a low day it is enough to start on a step. */
+export const stepOf = (step: string, level: Level | '') => (level === 'low' ? t('10 minutes on: {step}', { step }) : step)
+/** What was done today, in the same words. */
+export const doneStepOf = (goal: Goal) => (goal.kind === 'project' && goal.doneStep !== goal.stepLow ? stepOf(goal.doneStep, goal.doneLevel) : goal.doneStep)
 /** What a day with much energy adds, so it always asks for more than a normal day. */
-export const extraFor = (goal: Goal, level: Level) =>
-  level !== 'full' || (!goal.next && goal.stepFull !== goal.stepMedium) ? '' : goal.next && goal.stepFull !== goal.stepMedium ? goal.stepFull : t('a little more than usual')
+export function extraFor(goal: Goal, level: Level): string {
+  if (level !== 'full' || goal.kind === 'number') return ''
+  if (goal.kind === 'project') return goal.pieces.find((p) => !p.heading && !p.done && p.id !== goal.next?.id)?.title ?? t('a little more than usual')
+  return goal.stepFull === goal.stepMedium ? t('a little more than usual') : ''
+}
 export const stepCount = (n: number) => (n === 1 ? t('1 step') : t('{n} steps', { n }))
 export const timesAWeek = (n: number) => (n === 0 ? t('Let it rest') : n === 1 ? t('once a week') : t('{n} times a week', { n }))
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : t('Something went wrong. Try again.'))
