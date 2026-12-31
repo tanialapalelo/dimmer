@@ -1060,6 +1060,7 @@ describe('today', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'I reached this goal' })).toBeNull())
     expect(screen.queryByRole('button', { name: 'Do something extra' })).toBeNull() // it asks for nothing more
     await user.click(screen.getByRole('button', { name: 'Goals' }))
+    await user.click(within(screen.getByRole('list', { name: 'Goals' })).getByRole('button', { name: /^A/ }))
     expect(screen.getByText(/^Reached on /)).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Put A back in my plan' }))
     expect(await screen.findByRole('button', { name: 'I reached A' })).toBeVisible()
@@ -1441,6 +1442,8 @@ describe('board and goals', () => {
 
   it('moves a goal down by sending the whole order', async () => {
     const calls = await open('Goals', four().slice(0, 3), { 'PUT /api/goals/order': {} })
+    expect(screen.queryByRole('button', { name: 'Move A up' })).toBeNull() // with more goals none is open at first
+    await user.click(within(screen.getByRole('list', { name: 'Goals' })).getByRole('button', { name: /^A/ }))
     expect(screen.getByRole('button', { name: 'Move A up' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Move A down' }))
     expect(calls).toContainEqual({ route: 'PUT /api/goals/order', body: { ids: ['B', 'A', 'C'] } })
@@ -1456,8 +1459,18 @@ describe('board and goals', () => {
     expect(calls.some((c) => c.route.endsWith('/pieces'))).toBe(false)
   })
 
+  it('puts an arrow on what opens a goal, and on nothing else', async () => {
+    await open('Board', four().slice(0, 2))
+    const pins = [...screen.getByRole('region', { name: 'Vision board' }).querySelectorAll('.pin')]
+    const arrows = pins.map((p) => p.querySelector('.opens') !== null)
+    expect(arrows).toContain(true)
+    expect(arrows).toContain(false)
+    expect(arrows).toEqual(pins.map((p) => p.querySelector('button') !== null))
+  })
+
   it('asks before deleting a goal', async () => {
     const calls = await open('Goals', four(), { 'DELETE /api/goals/A': {} })
+    await user.click(within(screen.getByRole('list', { name: 'Goals' })).getByRole('button', { name: /^A/ }))
     await user.click(screen.getByRole('button', { name: 'Edit A' }))
     await user.click(screen.getByRole('button', { name: 'Delete goal' }))
     expect(calls.some((c) => c.route.startsWith('DELETE'))).toBe(false)

@@ -179,6 +179,7 @@ export const INDONESIAN = {
   'Started at': 'Mulai dari',
   'Now': 'Sekarang',
   'Unit': 'Satuan',
+  'Every day': 'Setiap hari',
   'How many {unit}?': 'Berapa {unit}?', 'One more day': 'Satu hari lagi', 'I finished a book': 'Aku selesai satu buku',
   'What to do on a day, if you like. You tick it on Today, and add one when you finish it.': 'Yang dilakukan di satu hari, kalau mau. Centang di Hari ini, dan tambah satu saat selesai.',
   'You start at 0. On Today you tick what you did, and add one when you finish it.': 'Kamu mulai dari 0. Di Hari ini kamu mencentang yang kamu lakukan, dan menambah satu saat selesai.',
@@ -283,7 +284,7 @@ export const INDONESIAN = {
   'Got it': 'Oke',
   'Tap a line when it is done. That is all you have to do here.': 'Ketuk satu baris kalau sudah selesai. Cukup itu saja di sini.',
   'Tap a goal to see its days or steps. Everything in it can be changed.': 'Ketuk tujuan untuk melihat hari atau langkahnya. Semuanya bisa kamu ubah.',
-  'Tap a picture to open its goal.': 'Ketuk gambar untuk membuka tujuannya.',
+  'Tap what has an arrow to open its goal. The rest is there to look at.': 'Ketuk yang ada panahnya untuk membuka tujuannya. Sisanya untuk dilihat saja.',
   'Here you only look back. You tick and fill in everything on Today.': 'Di sini kamu hanya melihat ke belakang. Mencentang dan mengisi semuanya di Hari ini.',
   'Choose when your reminder comes. The rest can stay as it is.': 'Pilih kapan pengingatmu datang. Sisanya boleh dibiarkan.',
 

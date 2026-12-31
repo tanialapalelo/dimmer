@@ -182,7 +182,7 @@ const IDEAS: [Topic, RegExp, Idea][] = [
   }],
   ['move', /\b(gym|olahraga|workout|exercise|work out|sehat|healthy|fit|fitness|yoga|pilates|jalan kaki|walk\w*|diet|kurus|weight|berat badan)\b/i, {
     color: '#8a2a52',
-    photos: ['lift', 'gym', 'shoes', 'salad', 'sun'], kind: 'habit', icon: 'up',
+    photos: ['lift', 'gym', 'shoes', 'view', 'sun'], kind: 'habit', icon: 'up',
     title: 'Work out every week',
     line: 'My body is strong.', low: 'Stretch for 5 minutes', medium: 'Work out for 20 minutes', full: 'Do a full workout',
     steps: ['Try one class', 'Try one workout at home', 'Pick fixed days', 'Pack my bag the night before', 'Write down my weights', 'Add a little each week'],
