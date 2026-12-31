@@ -118,34 +118,34 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
 
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Am I closer?' }).click()
-  await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('Run a 10KNot checked yet1 of')
+  await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('Run a 10KKept going1 of')
   await expect(page.getByRole('region', { name: 'What you wrote' })).toContainText('It rained, and I went anyway')
 
-  // A goal with a number, checked in once.
+  // A goal with a number.
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Add a goal' }).click()
   await page.getByLabel('What do you want?').fill('Save money')
   await page.getByRole('button', { name: /^Reach a number/ }).click()
   await page.getByLabel('How much?').fill('1.000')
+  await page.getByLabel('I have now').fill('250')
   await page.getByRole('button', { name: 'Save goal' }).click()
-  await page.getByRole('button', { name: 'Goals', exact: true }).click()
-  await page.getByRole('button', { name: 'Am I closer?' }).click()
-  await page.getByRole('button', { name: 'Check in' }).click()
-  await page.getByLabel(/^Save money, in IDR/).fill('250')
-  await page.getByRole('button', { name: 'Save check-in' }).click()
-  await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('250 IDR of 1,000 IDR, +250 IDR this week')
 
   // An amount is typed on Today, or taken back.
   await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(page.getByRole('list', { name: 'To do today' })).toBeVisible()
+  const week = page.getByRole('region', { name: 'This week' })
   const field = page.getByLabel('Amount in IDR: Save money')
-  if (await field.isHidden()) await page.getByRole('button', { name: 'Do something extra' }).click() // it may be planned for another day
+  if (await field.isHidden()) await week.getByRole('button', { name: /^Save money, / }).last().click() // it may be planned for another day
   await field.fill('100')
   await field.press('Enter')
   await expect(page.getByText('Added 100 IDR')).toBeVisible()
   await expect(page.getByText('Save money, 350 IDR of 1,000 IDR')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Added 100 IDR, Save money' }).click()
   await expect(page.getByText('Added 100 IDR')).toBeHidden()
+  await week.getByRole('checkbox', { name: /^Run a 10K, / }).last().click()
+  await expect(page.getByText('Run a 10K, 1 step so far')).toBeHidden()
+  await week.getByRole('checkbox', { name: /^Run a 10K, / }).last().click()
+  await expect(page.getByText('Run a 10K, 1 step so far')).toBeVisible()
 
   // A goal with steps: every date can be changed, and a step moves to another day.
   await page.getByRole('button', { name: 'Goals', exact: true }).click()

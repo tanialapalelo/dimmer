@@ -129,7 +129,7 @@ func TestReviewOfPiecesAndFeelings(t *testing.T) {
 	}
 	b.on(1, 17)
 	r = b.review("week", "")
-	if r.Goals[0].Verdict != "still" || r.Goals[1].Verdict != "unknown" {
+	if r.Goals[0].Verdict != "still" || r.Goals[1].Verdict != "still" {
 		t.Errorf("a quiet week: %+v", r.Goals)
 	}
 	if !r.Earlier || r.Later || b.review("week", "2027-01-05").Later != true {
@@ -331,5 +331,21 @@ func TestMigrationKeepsAnEarlierBoard(t *testing.T) {
 	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil || len(got) != 2 || got[0] != "3 06:15" || got[1] != "1 06:15" {
 		t.Fatalf("got %v, err %v", got, err)
+	}
+}
+
+// Ticks say enough about a habit: nobody has to fill in how it went.
+func TestReviewOfAHabitByItsTicks(t *testing.T) {
+	b := newBook(t)
+	id := b.add(input("Run"))
+	if g := b.review("week", "").Goals[0]; g.Verdict != "unknown" {
+		t.Errorf("before any day passed: %+v", g)
+	}
+	b.on(1, 5)
+	b.must(b.s.MarkDone(context.Background(), b.u, id, "", "low", ""))
+	for _, period := range []string{"week", "month"} {
+		if g := b.review(period, "").Goals[0]; g.Verdict != "going" || g.Done != 1 {
+			t.Errorf("%s with a step: %+v", period, g)
+		}
 	}
 }

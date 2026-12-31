@@ -5,9 +5,10 @@ A vision board that sends you one small step a day, sized to your energy.
 - **Today**: a list to tick off. It holds one step for each goal planned today
   and the to-dos you add yourself. Your energy decides its size: Low is the
   smallest step, Medium the planned one, High adds a little more.
+- **This week**: under the list, a row for each goal and a column for each day.
+  Today and yesterday can be tapped, for a step you forgot to tick.
 - **Streak**: counted in weeks. Half of a week's plan keeps it, low steps
-  included, and one quiet week a month is forgiven. A step you forgot to tick
-  yesterday still counts, and during a break the streak waits. A whole year of
+  included, and one quiet week a month is forgiven. During a break the streak waits. A whole year of
   steps, day by day, stands under "Am I closer?".
 - **Timer and notes**: a timer of 5, 15 or 25 minutes for a step that is hard to
   start, and a short note about how it went. "Am I closer?" shows the notes

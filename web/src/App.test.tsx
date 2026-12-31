@@ -462,6 +462,17 @@ describe('goal form', () => {
     await waitFor(() => expect(calls.find((c) => c.route === 'PUT /api/goals/a')?.body).toMatchObject({ kind: 'number', start: 0, target: 24000000, unit: 'IDR' }))
   })
 
+  it('corrects the number so far', async () => {
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Save', { kind: 'number', start: 0, target: 100, value: 30, unit: 'IDR' })] }, 'PUT /api/goals/a': { body: goal('a', 'Save') }, 'POST /api/checkins': {} })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Edit Save' }))
+    await user.clear(screen.getByLabelText('I have now'))
+    await user.type(screen.getByLabelText('I have now'), '25')
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    await waitFor(() => expect(calls).toContainEqual({ route: 'POST /api/checkins', body: { items: [{ goalId: 'a', value: 25 }] } }))
+  })
+
   it('reads the kind and the number from the name, until someone chooses', async () => {
     fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [] } })
     render(<App />)
@@ -672,13 +683,12 @@ describe('today', () => {
     expect(calls).toContainEqual({ route: 'POST /api/goals/D/done', body: { level: 'medium' } })
   })
 
-  it('keeps goals for other days within reach', async () => {
+  it('ticks a goal of another day in the week', async () => {
     const calls = fakeServer({ 'GET /api/me': me, 'POST /api/goals/b/done': {}, 'GET /api/goals': { body: [goal('a', 'A'), goal('b', 'B', free)] } })
     render(<App />)
-    const more = await screen.findByRole('button', { name: 'Do something extra' })
+    const week = within(await screen.findByRole('region', { name: 'This week' }))
     expect(screen.queryByText('B medium')).toBeNull()
-    await user.click(more)
-    await user.click(tick('B'))
+    await user.click(week.getAllByRole('checkbox', { name: /^B, / }).at(-1)!)
     expect(calls).toContainEqual({ route: 'POST /api/goals/b/done', body: { level: 'medium' } })
   })
 
@@ -858,14 +868,14 @@ describe('today', () => {
       [`DELETE /api/goals/a/done?day=${yesterday}`]: () => { done = false; return {} },
     })
     render(<App />)
-    const late = within(await screen.findByRole('region', { name: 'Yesterday' }))
-    expect(late.getAllByRole('checkbox')).toHaveLength(1)
-    await user.click(late.getByRole('checkbox', { name: 'Yesterday: First, A' }))
-    await waitFor(() => expect(late.getByRole('checkbox')).toBeChecked())
+    await screen.findByText(/forgot to tick/)
+    const cell = () => within(screen.getByRole('region', { name: 'This week' })).getAllByRole('checkbox', { name: /^A, / })[0]!
+    await user.click(cell())
+    await waitFor(() => expect(cell()).toBeChecked())
     expect(calls).toContainEqual({ route: 'POST /api/goals/a/done', body: { level: 'medium', pieceId: 'p', day: yesterday } })
-    await waitFor(() => expect(late.getByRole('checkbox')).toHaveAttribute('aria-disabled', 'false'))
-    await user.click(late.getByRole('checkbox'))
-    await waitFor(() => expect(late.getByRole('checkbox')).not.toBeChecked())
+    await waitFor(() => expect(cell()).toHaveAttribute('aria-disabled', 'false'))
+    await user.click(cell())
+    await waitFor(() => expect(cell()).not.toBeChecked())
   })
 
   it('goes on with a goal that is all done, without asking again', async () => {
@@ -932,11 +942,60 @@ describe('today', () => {
     expect(calls.some((c) => c.route === 'DELETE /api/goals/a/reached')).toBe(true)
   })
 
-  it('invites to look back once a week', async () => {
-    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A', { started: '2026-01-01' })] } })
+  it('counts the week, and only today and yesterday can be tapped', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 13, 9) }) // a Wednesday
+    try {
+      const week = ['2027-01-11', '2027-01-13', '2027-01-15'].map((date, i) => ({ date, done: i === 0 }))
+      fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A', { week, started: '2027-01-01' }), goal('b', 'B', { week: [], started: '2027-01-13' })] } })
+      render(<App />)
+      const table = within(await screen.findByRole('region', { name: 'This week' }))
+      expect(table.getByText('1 of 3 done this week')).toBeVisible()
+      expect(table.getAllByRole('checkbox').map((c) => c.getAttribute('aria-label'))).toEqual(['A, Tuesday 12 January', 'A, Wednesday 13 January', 'B, Wednesday 13 January']) // B started today
+      expect(table.getByText('Friday 15 January: planned')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Look back on earlier weeks' }))
+      expect(await screen.findByRole('button', { name: 'Previous week' })).toBeVisible()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('can still tick Sunday on a Monday', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 11, 9) })
+    try {
+      fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A', { week: [], started: '2027-01-01', yesterday: { done: true, step: 'A medium' } })] } })
+      render(<App />)
+      const table = within(await screen.findByRole('region', { name: 'This week' }))
+      expect(table.getByRole('checkbox', { name: 'A, Sunday 10 January' })).toBeChecked()
+      expect(table.getByText('Nothing is planned this week.')).toBeVisible() // Sunday was last week
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('adds an amount for yesterday in the week', async () => {
+    const now = new Date()
+    const yesterday = dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1))
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Save', { kind: 'number', week: [], start: 0, target: 100, unit: 'IDR', started: '2020-01-01' })] }, 'POST /api/goals/a/amounts': {} })
     render(<App />)
-    await user.click(await screen.findByRole('button', { name: 'Look back, one minute' }))
-    expect(await screen.findByRole('form', { name: 'Check in' })).toBeVisible()
+    const table = within(await screen.findByRole('region', { name: 'This week' }))
+    await user.click(table.getAllByRole('button', { name: /^Save, .*: Add an amount/ })[0]!)
+    await user.type(table.getByLabelText('Amount in IDR: Save'), '5{Enter}')
+    await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/goals/a/amounts')?.body).toMatchObject({ amount: 5, day: yesterday }))
+    await waitFor(() => expect(table.queryByLabelText('Amount in IDR: Save')).toBeNull())
+  })
+
+  it('explains a screen once', async () => {
+    fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'A')] } })
+    const view = render(<App />)
+    await user.click(within(await screen.findByRole('complementary', { name: 'Hint' })).getByRole('button', { name: 'Got it' }))
+    expect(screen.queryByRole('complementary', { name: 'Hint' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Goals' }))
+    expect(screen.getByRole('complementary', { name: 'Hint' })).toHaveTextContent('Tap a goal')
+    view.unmount()
+    render(<App />)
+    await screen.findByRole('button', { name: 'Goals' })
+    await user.click(screen.getByRole('button', { name: 'Goals' }))
+    expect(screen.queryByRole('complementary', { name: 'Hint' })).toBeNull()
   })
 
   it('says next to the goal that saving failed', async () => {
@@ -1318,25 +1377,9 @@ describe('review', () => {
     const calls = await openReview({ 'GET /api/review?period=week&at=2020-01-05': { body: earlier } })
     await user.click(screen.getByRole('button', { name: 'Previous week' }))
     expect(await screen.findByText('Nothing to compare yet')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Check in' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Previous week' })).toHaveAttribute('aria-disabled', 'true')
     await user.click(screen.getByRole('button', { name: 'Year' }))
     await waitFor(() => expect(calls.some((c) => c.route === 'GET /api/review?period=year')).toBe(true))
-  })
-
-  it('offers the check-in again after going back and forward', async () => {
-    const now = new Date()
-    const days = (n: number) => dateOf(new Date(now.getFullYear(), now.getMonth(), now.getDate() + n))
-    const current = { ...week, from: days(-3), to: days(3) }
-    await openReview({
-      'GET /api/review?period=week': { body: current },
-      [`GET /api/review?period=week&at=${days(-4)}`]: { body: { ...current, from: days(-10), to: days(-4), later: true, goals: [] } },
-      [`GET /api/review?period=week&at=${days(-3)}`]: { body: current },
-    })
-    await user.click(screen.getByRole('button', { name: 'Previous week' }))
-    await screen.findByText('Nothing to compare yet')
-    await user.click(screen.getByRole('button', { name: 'Next week' }))
-    expect(await screen.findByRole('button', { name: 'Check in' })).toBeVisible()
   })
 
   it('colors the days of the year', async () => {
@@ -1374,41 +1417,6 @@ describe('review', () => {
     expect(screen.getByRole('button', { name: 'Add a goal' })).toBeVisible()
   })
 
-  it('saves a look back on Monday for the week that just ended', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 11, 9) })
-    try {
-      const older = goals.map((g) => ({ ...g, started: '2027-01-01' }))
-      const calls = await openReview({ 'GET /api/goals': { body: [...older, goal('c', 'New', { started: '2027-01-11' })] }, 'POST /api/checkins': {} })
-      const form = within(screen.getByRole('form', { name: 'Check in' }))
-      expect(form.getByRole('button', { name: 'Last week' })).toHaveAttribute('aria-pressed', 'true')
-      expect(form.queryByText('New')).toBeNull() // it didn't exist yet
-      await user.click(form.getByRole('button', { name: 'Closer' }))
-      await user.click(form.getByRole('button', { name: 'Save check-in' }))
-      await waitFor(() => expect(calls).toContainEqual({ route: 'GET /api/review?period=week&at=2027-01-10', body: undefined }))
-      expect(calls).toContainEqual({ route: 'POST /api/checkins', body: { items: [{ goalId: 'b', feeling: 1 }], day: '2027-01-10' } })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('checks in with a number and a feeling, and skips what is left empty', async () => {
-    const calls = await openReview({ 'POST /api/checkins': {} })
-    await user.click(screen.getByRole('button', { name: 'Check in' }))
-    const value = screen.getByLabelText(/^Save, in IDR/)
-    expect(screen.getByText('Last time 20 IDR')).toBeVisible()
-    expect(value).toHaveValue('') // so a goal nobody touched isn't saved
-    await user.click(screen.getByRole('button', { name: 'Save check-in' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Fill in at least one goal.')
-    await user.type(value, 'lots')
-    await user.click(screen.getByRole('button', { name: 'Save check-in' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Fill in a number for Save.')
-    await user.clear(value)
-    await user.type(value, '35,5')
-    await user.click(screen.getByRole('button', { name: 'Further' }))
-    await user.click(screen.getByRole('button', { name: 'Save check-in' }))
-    await waitFor(() => expect(screen.queryByRole('form', { name: 'Check in' })).toBeNull())
-    expect(calls).toContainEqual({ route: 'POST /api/checkins', body: { items: [{ goalId: 'a', value: 35.5 }, { goalId: 'b', feeling: -1 }] } })
-  })
 })
 
 describe('calendar', () => {

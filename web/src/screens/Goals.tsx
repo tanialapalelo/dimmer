@@ -8,12 +8,12 @@ import { tinted } from '../lib/tinted'
 import { Check, Down } from './Icons'
 import { Banner } from './Banner'
 import { DatePick } from './DatePick'
+import { Hint } from './Hint'
 import { Switch } from './Switch'
 import { GoalForm } from './GoalForm'
 import { Photo } from './Photo'
 import { Streak } from './Streak'
 import { Way } from './Way'
-import { Week } from './Week'
 import { t } from '../lib/words'
 
 interface Props {
@@ -71,6 +71,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
       <Banner of="goals"><h1>{t('Goals')}</h1></Banner>
       <div className="goals">
       <Switch on="plan" onChange={onSwitch} />
+      <Hint of="goals" />
       <p className="soft">{t('In order of priority: when goals share a day, the higher one comes first in your reminder. Together they ask for {steps} a week.', { steps: stepCount(week) })}{week > 21 && ` ${t('A day gets 3 steps at most, so goals further down get fewer days. Let one rest, or give it fewer days.')}`}</p>
       {error && <p role="alert">{error}</p>}
       <ol aria-label={t('Goals')}>
@@ -103,7 +104,6 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
       </ol>
       <button className="primary" onClick={() => onForm('new')}>{t('Add a goal')}</button>
       <div className="rhythm">
-        <Week goals={goals.filter((g) => g.week.length > 0)} today={today} pictures={pictures} />
         <Streak goals={goals} today={today} breakUntil={breakUntil} disabled={checking} onChange={onBreak} />
       </div>
       </div>
