@@ -108,7 +108,12 @@ export const INDONESIAN = {
   '{year}, day by day': '{year}, hari demi hari',
   '1 day with a step': '1 hari dengan langkah',
   '{n} days with a step': '{n} hari dengan langkah',
-  'More than one': 'Lebih dari satu',
+  'Day by day': 'Hari demi hari',
+  'Week by week': 'Minggu demi minggu',
+  'Each box is a week, with how many steps you did in it.': 'Satu kotak adalah satu minggu, dengan jumlah langkahmu.',
+  'Tap a day to see all of it.': 'Ketuk satu hari untuk melihat semuanya.',
+  'still to come': 'belum tiba',
+  'Nothing yet': 'Belum ada',
   'No steps': 'Tidak ada langkah',
   'MTWTFSS': 'SSRKJSM',
 
