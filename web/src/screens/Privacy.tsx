@@ -1,40 +1,48 @@
+import type { ReactNode } from 'react'
 import { ready } from '../lib/photos'
 import { tinted } from '../lib/tinted'
 import { t, type Text } from '../lib/words'
 import { Banner } from './Banner'
 import { Photo } from './Photo'
 
-/** Five short points. People have a right to know each of them, so none can go. */
-const POINTS: [Text, Text, string, string][] = [
-  ['What is saved', 'Your goals, notes, photos and settings, with a copy on this device, a cookie that keeps you signed in, and for a short time your IP address in a technical log.', '#94405b', 'peony'],
-  ['Who can see it', 'Only you, and anyone who has your restore link: they can open, change and delete your board. The person who runs this server could technically read it.', '#1f4a3c', 'arch'],
-  ['What passes through others', 'Reminders and a calendar link go through other companies, and on some servers all traffic and backups do too. A plan from AI goes to Anthropic, only when you ask for one.', '#2c4a78', 'wing'],
-  ['Take it along, or delete it', 'In Settings you can download or delete everything, and backups are gone after 30 days at most. If you lose both this device and your restore link, nobody can open or delete your board, and it stays saved.', '#5b2a5e', 'page'],
-  ['Where to ask', 'Ask the person who runs this Dimmer.', '#0f5c6c', 'sun'],
-]
+/** What the server wrote into the page. */
+const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content ?? ''
 
-/** Where to ask, if whoever runs this Dimmer filled it in. The server writes it into the page. */
-function contact(): string | undefined {
-  const link = document.querySelector<HTMLMetaElement>('meta[name="contact"]')?.content ?? ''
-  return /^(https:\/\/|mailto:)/.test(link) ? link : undefined
+/** Where to ask, if whoever runs this Dimmer filled it in. */
+function contact(): { link: string; name: string } | undefined {
+  const link = meta('contact')
+  return /^(https:\/\/|mailto:)/.test(link) ? { link, name: link.replace(/^(https:\/\/|mailto:)/, '').replace(/\?.*$/, '') } : undefined
+}
+
+/** Short points, each with only what is true for this Dimmer. */
+function points(): [Text, Text[], string, string][] {
+  const online = !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) // on someone's own computer there is no hosting and there are no backups
+  return [
+    ['What is saved', ['Your goals, notes, photos and settings, also on this device, and a cookie that keeps you signed in.', 'No name, no email, no trackers.'], '#94405b', 'peony'],
+    ['Who can see it', ['Your board is not public.', 'Anyone who has your restore link can open and change it, so keep that link to yourself.'], '#1f4a3c', 'arch'],
+    ['What goes through others', ['Reminders go through the maker of your browser, and a calendar link through your calendar app, only if you turn them on.', ...(meta('ai') === 'on' ? ['An AI plan goes through Anthropic, only when you ask for one.' as const] : []), ...(online ? ['Dimmer itself runs at hosting companies.' as const] : [])], '#2c4a78', 'wing'],
+    ['Take it along, or delete it', ['In Settings you can download everything, or delete it for good.', ...(online ? ['It is gone from the backups within 30 days.' as const] : [])], '#5b2a5e', 'page'],
+  ]
 }
 
 export function Privacy() {
-  const link = contact()
+  const ask = contact()
+  const card = (title: Text, color: string, photo: string, text: ReactNode) => (
+    <li key={title} style={tinted(color)}>
+      <Photo src={ready(photo)} width="(min-width: 1000px) 360px, 60vw" />
+      <div>
+        <h2>{t(title)}</h2>
+        <p>{text}</p>
+      </div>
+    </li>
+  )
   return (
     <main className="page">
       <Banner of="form"><h1>{t('Privacy')}</h1></Banner>
       <div className="privacy">
         <ul>
-          {POINTS.map(([title, text, color, photo], i) => (
-            <li key={title} style={tinted(color)}>
-              <Photo src={ready(photo)} width="(min-width: 1000px) 360px, 60vw" />
-              <div>
-                <h2>{t(title)}</h2>
-                <p>{link && i === POINTS.length - 1 ? <a href={link}>{t('Write to the person who runs this Dimmer.')}</a> : t(text)}</p>
-              </div>
-            </li>
-          ))}
+          {points().map(([title, texts, color, photo]) => card(title, color, photo, texts.map((text) => t(text)).join(' ')))}
+          {ask && card('Questions?', '#0f5c6c', 'sun', <>{t('Write to')} <a href={ask.link}>{ask.name}</a></>)}
         </ul>
         <a className="secondary" href="/">{t('Back to Dimmer')}</a>
       </div>

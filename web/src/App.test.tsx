@@ -1697,21 +1697,25 @@ describe('settings', () => {
 })
 
 describe('privacy page', () => {
-  it('opens without an account and has five short points', () => {
+  const headings = () => screen.getAllByRole('listitem').map((point) => within(point).getByRole('heading').textContent)
+  const say = (name: string, content: string) => { const tag = Object.assign(document.createElement('meta'), { name, content }); document.head.append(tag); return tag }
+
+  it('opens without an account, and says only what is true on this computer', () => {
     window.history.replaceState(null, '', '/privacy')
     render(<App />)
-    const points = screen.getAllByRole('listitem')
-    expect(points.map((point) => within(point).getByRole('heading').textContent)).toEqual(['What is saved', 'Who can see it', 'What passes through others', 'Take it along, or delete it', 'Where to ask'])
-    for (const point of points) expect(point.querySelector('p')!.textContent!.match(/\./g)!.length).toBeLessThanOrEqual(2)
+    expect(headings()).toEqual(['What is saved', 'Who can see it', 'What goes through others', 'Take it along, or delete it']) // nobody to ask was filled in
+    expect(document.body).not.toHaveTextContent(/hosting|backups|Anthropic/)
   })
 
-  it('links to whoever runs the server', () => {
+  it('speaks of AI, hosting and backups where they are, and shows where to ask', () => {
     window.history.replaceState(null, '', '/privacy')
-    const meta = Object.assign(document.createElement('meta'), { name: 'contact', content: 'mailto:hello@dimmer.example' })
-    document.head.append(meta)
+    const tags = [say('contact', 'mailto:hello@dimmer.example'), say('ai', 'on')]
+    vi.stubGlobal('location', { ...window.location, hostname: 'dimmer.example', pathname: '/privacy' })
     render(<App />)
-    meta.remove()
-    expect(screen.getByRole('link', { name: 'Write to the person who runs this Dimmer.' })).toHaveAttribute('href', 'mailto:hello@dimmer.example')
+    vi.unstubAllGlobals()
+    tags.forEach((tag) => tag.remove())
+    expect(document.body).toHaveTextContent(/Anthropic.*hosting companies.*backups within 30 days/)
+    expect(screen.getByRole('link', { name: 'hello@dimmer.example' })).toHaveAttribute('href', 'mailto:hello@dimmer.example')
   })
 })
 
