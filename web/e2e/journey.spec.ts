@@ -8,7 +8,12 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   page.on('console', (m) => { if (m.type() === 'error' && !m.text().includes('401')) problems.push(m.text()) })
   page.on('pageerror', (e) => problems.push(e.message))
 
-  await page.goto('/')
+  const start = await page.goto('/')
+  expect(start!.status()).toBe(200)
+  // A visitor sees what Dimmer is, and can try a day.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Your 20\d\d vision board/)
+  await page.getByRole('checkbox', { name: 'Walk for 10 minutes, Run 5 km' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Walk for 10 minutes, Run 5 km' })).toBeChecked()
   await page.getByLabel('Invite code or restore link').fill(code)
   await page.getByRole('button', { name: 'Join' }).click()
 
@@ -95,8 +100,19 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Buy running shoes, Run a 10K' }).click()
   await expect(page.getByText('1 of 2 done')).toBeVisible()
-  await page.getByRole('checkbox', { name: 'Run and walk for 20 minutes, Run a 10K' }).click()
+  // Started with the timer, finished from it, with a note about how it went.
+  await page.getByRole('button', { name: 'Timer: Run a 10K' }).click()
+  await page.getByRole('button', { name: '5 minutes', exact: true }).click()
+  await expect(page.getByRole('timer')).toHaveText(/^4:5\d$/)
+  await page.reload()
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await page.getByRole('button', { name: 'Timer is running: Run a 10K' }).click()
+  await page.getByRole('button', { name: 'I did it' }).click()
   await expect(page.getByText('Run a 10K, 1 step so far')).toBeVisible()
+  await page.getByRole('button', { name: 'Write a note: Run a 10K' }).click()
+  await page.getByLabel('How did it go? Run a 10K').fill('It rained, and I went anyway')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Change your note: It rained, and I went anyway' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Streak' })).toContainText(/This week is safe|week/)
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Run and walk for 20 minutes' })).toBeChecked()
@@ -104,6 +120,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
   await page.getByRole('button', { name: 'Am I closer?' }).click()
   await expect(page.getByRole('list', { name: 'Goals by priority' })).toContainText('Run a 10KCloser')
+  await expect(page.getByRole('region', { name: 'What you wrote' })).toContainText('It rained, and I went anyway')
 
   // A goal with a number, checked in once.
   await page.getByRole('button', { name: 'Goals', exact: true }).click()
@@ -127,6 +144,17 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await expect(page.getByRole('button', { name: 'Do something extra' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Settings' }).click()
+  // The calendar can be read without signing in, until its link is turned off.
+  await page.getByRole('button', { name: 'Make a calendar link' }).click()
+  const feed = await page.getByLabel('Your calendar link').inputValue()
+  const stranger = await browser.newContext()
+  const calendar = await stranger.request.get(feed)
+  expect(calendar.headers()['content-type']).toContain('text/calendar')
+  expect(await calendar.text()).toMatch(/^BEGIN:VCALENDAR[\s\S]*Run a 10K/)
+  await page.getByRole('button', { name: 'Turn off the calendar link' }).click()
+  await expect(page.getByRole('button', { name: 'Make a calendar link' })).toBeVisible()
+  expect((await stranger.request.get(feed)).status()).toBe(404)
+  await stranger.close()
   await page.getByRole('button', { name: 'Make a restore link' }).click()
   const link = await page.getByLabel('Your restore link').inputValue()
 

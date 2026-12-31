@@ -86,6 +86,7 @@ type Goal struct {
 	// done but not ticked can still be.
 	Yesterday *Yesterday `json:"yesterday"`
 	Reached   *string    `json:"reached"` // the day the person said it is reached; it gets no days from then on
+	Note      string     `json:"note"`    // what was written about today
 	days      int        // how many days a week it really gets, next to the other goals
 }
 
@@ -162,7 +163,8 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 			(SELECT to_char(max(local_date), 'YYYY-MM-DD') FROM checkins c WHERE c.goal_id = g.id),
 			ARRAY(SELECT local_date FROM done_steps d WHERE d.goal_id = g.id AND d.local_date >= $3::date AND d.local_date < $5::date),
 			ARRAY(SELECT local_date FROM skips k WHERE k.goal_id = g.id AND k.local_date >= $3::date AND k.local_date < $5::date),
-			g.reached_on
+			g.reached_on,
+			COALESCE((SELECT n.note FROM notes n WHERE n.goal_id = g.id AND n.local_date = $2), '')
 		FROM goals g WHERE g.user_id = $1 ORDER BY g.position, g.created_at`, userID, today, Monday(yesterday), tz, Monday(today).AddDate(0, 0, 7))
 	if err != nil {
 		return nil, fmt.Errorf("goals: list: %w", err)
@@ -174,7 +176,7 @@ func (s *Service) listOn(ctx context.Context, userID, tz string, today time.Time
 		var reached *time.Time
 		err := row.Scan(&g.ID, &g.Title, &g.Why, &g.Line, &g.StepLow, &g.StepMedium, &g.StepFull, &g.PerWeek,
 			&g.Deadline, &g.Start, &g.Target, &g.Unit, &g.Topic,
-			&g.Steps, &g.DoneStep, &did, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped, &reached)
+			&g.Steps, &g.DoneStep, &did, &g.PhotoVersion, &w.started, &g.Value, &g.CheckedIn, &w.done, &w.skipped, &reached, &g.Note)
 		w.perWeek = g.PerWeek
 		g.DoneToday = g.DoneStep != ""
 		if reached != nil {

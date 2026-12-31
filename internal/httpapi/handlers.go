@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tanialapalelo/dimmer/internal/account"
+	"github.com/tanialapalelo/dimmer/internal/calendar"
 	"github.com/tanialapalelo/dimmer/internal/goals"
 	"github.com/tanialapalelo/dimmer/internal/planner"
 	"github.com/tanialapalelo/dimmer/internal/push"
@@ -140,7 +141,7 @@ func (d Deps) me(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"breakUntil": breakUntil, "timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil, "language": user(r).Language})
+	writeJSON(w, http.StatusOK, map[string]any{"calendar": user(r).Calendar, "breakUntil": breakUntil, "timezone": user(r).Timezone, "pushKey": d.PushKey, "remindAt": user(r).RemindAt, "boardLines": user(r).BoardLines, "ai": d.Planner != nil, "language": user(r).Language})
 }
 
 func (d Deps) setPreferences(w http.ResponseWriter, r *http.Request) {
@@ -288,6 +289,66 @@ func (d Deps) markDone(w http.ResponseWriter, r *http.Request) {
 
 func (d Deps) setReached(w http.ResponseWriter, r *http.Request) {
 	d.done(w, r, d.Goals.SetReached(r.Context(), user(r).ID, pathID(r), r.Method == http.MethodPost))
+}
+
+func (d Deps) setNote(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Day, Note string }
+	if err := readJSON(w, r, &in); err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	d.done(w, r, d.Goals.SetNote(r.Context(), user(r).ID, pathID(r), in.Day, in.Note))
+}
+
+func (d Deps) newCalendarLink(w http.ResponseWriter, r *http.Request) {
+	token, err := d.Accounts.NewCalendarLink(r.Context(), user(r).ID)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"calendar": token})
+}
+
+func (d Deps) endCalendarLink(w http.ResponseWriter, r *http.Request) {
+	d.done(w, r, d.Accounts.EndCalendarLink(r.Context(), user(r).ID))
+}
+
+// calendar is read by calendar apps, which can't sign in: whoever has the
+// address can read the plan, and nothing more.
+func (d Deps) calendar(w http.ResponseWriter, r *http.Request) {
+	token, ok := strings.CutSuffix(r.PathValue("file"), ".ics")
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "That no longer exists.")
+		return
+	}
+	u, err := d.Accounts.CalendarUser(r.Context(), token)
+	if errors.Is(err, account.ErrNoSession) {
+		writeError(w, http.StatusNotFound, "not_found", "That no longer exists.")
+		return
+	}
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	now := time.Now()
+	if !d.calendarLimit.Allow(u.ID, now) {
+		writeError(w, http.StatusTooManyRequests, "slow_down", "That was a lot at once. Wait a minute and try again.")
+		return
+	}
+	weeks, err := d.Goals.Upcoming(r.Context(), u.ID, calendar.Weeks)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	loc, err := time.LoadLocation(u.Timezone)
+	if err != nil {
+		d.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
+	w.Header().Set("Content-Disposition", `inline; filename="dimmer.ics"`)
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(calendar.Write(weeks, u.RemindAt, loc, u.Language, now)) //nolint:gosec // G705: a calendar file, sent as one with nosniff
 }
 
 func (d Deps) startBreak(w http.ResponseWriter, r *http.Request) {

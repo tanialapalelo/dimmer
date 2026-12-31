@@ -43,6 +43,7 @@ export interface Goal extends GoalInput {
   week: { date: string; done: boolean }[] // finished and planned days, this week only
   yesterday: { done: boolean; step: string } | null // set when yesterday had a step for it
   reached: string | null // the day the person said it is reached; it gets no days from then on
+  note: string // what was written about today, empty without one
 }
 
 /** Something to do once, added by hand. */
@@ -61,6 +62,7 @@ export interface Me {
   ai: boolean // whether AI can plan a goal here
   language: Language
   breakUntil: string // the last day of a break, empty without one
+  calendar: boolean // whether a calendar link is on
 }
 
 /** What AI suggests for a goal. Nothing is saved yet. */
@@ -113,6 +115,7 @@ export interface Review {
   later: boolean
   goals: GoalReview[]
   advice: { goalId: string; otherId: string } | null
+  notes: { goalId: string; date: string; note: string }[] // newest first
 }
 
 export type CheckIn = { goalId: string; value: number } | { goalId: string; feeling: -1 | 0 | 1 }
@@ -185,6 +188,10 @@ export const api = {
   setPhoto: (id: string, photo: Blob) => call('PUT', `/api/goals/${id}/photo`, photo),
   /** day is only given for yesterday. */
   markDone: (id: string, level: Level, pieceId?: string, day?: string) => call('POST', `/api/goals/${id}/done`, { level, pieceId, day }),
+  /** day is the day it is about, today or yesterday. An empty note takes it away. */
+  setNote: (id: string, day: string, note: string) => call('PUT', `/api/goals/${id}/note`, { day, note }),
+  newCalendarLink: () => call<{ calendar: string }>('POST', '/api/calendar-link'),
+  endCalendarLink: () => call('DELETE', '/api/calendar-link'),
   notToday: (id: string) => call('POST', `/api/goals/${id}/not-today`),
   setPieces: (id: string, pieces: PieceInput[]) => call('PUT', `/api/goals/${id}/pieces`, { pieces }),
   tickPiece: (id: string, done: boolean) => call(done ? 'POST' : 'DELETE', `/api/pieces/${id}/done`),

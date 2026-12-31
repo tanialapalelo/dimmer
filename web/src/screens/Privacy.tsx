@@ -3,7 +3,7 @@ import { Banner } from './Banner'
 
 const PARTS: [Text, Text[]][] = [
   ['What Dimmer saves', [
-    'Your goals, steps, to-dos, check-ins, breaks, sentences and photos, and your time zone, language and reminder time. No name, email or phone number.',
+    'Your goals, steps, notes, to-dos, check-ins, breaks, sentences and photos, and your time zone, language and reminder time. No name, email or phone number.',
     'With reminders on: the address your browser gave for them, and which reminders were sent and answered.',
     'Photos are made smaller on your phone first. The place where they were taken is removed before they are sent.',
     'One cookie keeps you signed in. There are no ads and no trackers.',
@@ -12,10 +12,12 @@ const PARTS: [Text, Text[]][] = [
   ['Who can see it', [
     'Nobody else who uses Dimmer. The person who runs this Dimmer looks after the server and could technically read what is saved there, so leave out what you would not tell them.',
     'Anyone who has your restore link can open your board.',
+    'Anyone who has your calendar link can read the names of your goals and your planned steps, and nothing else. It is off until you make one.',
   ]],
   ['What goes to other companies', [
     'Everything you send can pass through a company that protects the server, such as Cloudflare. Backups can be kept with a storage company.',
     'Reminders travel through the notification service of your browser, such as Google, Apple or Mozilla. Their text is encrypted on the way.',
+    'With a calendar link: the company of the calendar you put it in, such as Google, reads the names of your goals and your planned steps.',
     'If this Dimmer has AI, the name of a goal, its date and times a week go to Claude, made by Anthropic. That only happens when you tap the button for it.',
   ]],
   ['Taking it along, or leaving', [

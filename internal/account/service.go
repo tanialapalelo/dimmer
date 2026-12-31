@@ -65,6 +65,7 @@ type User struct {
 	RemindAt     string   // "19:30"
 	BoardLines   []string // extra sentences on the vision board
 	Language     string   // "en" or "id"
+	Calendar     bool     // whether a calendar link is on
 	// SessionHash identifies the phone this request came from.
 	SessionHash []byte
 	// Renewed tells that the session was just extended, so the cookie has to be too.
@@ -166,13 +167,45 @@ func (s *Service) NewRestoreLink(ctx context.Context, userID string) (string, er
 	return token, nil
 }
 
+// NewCalendarLink makes the token a calendar app reads the plan with. It can do
+// nothing else, and an older one stops working.
+func (s *Service) NewCalendarLink(ctx context.Context, userID string) (string, error) {
+	token, tokenHash := newToken()
+	if _, err := s.pool.Exec(ctx, "UPDATE users SET calendar_hash = $2 WHERE id = $1", userID, tokenHash); err != nil {
+		return "", fmt.Errorf("account: new calendar link: %w", err)
+	}
+	return token, nil
+}
+
+// EndCalendarLink turns the calendar link off.
+func (s *Service) EndCalendarLink(ctx context.Context, userID string) error {
+	if _, err := s.pool.Exec(ctx, "UPDATE users SET calendar_hash = NULL WHERE id = $1", userID); err != nil {
+		return fmt.Errorf("account: end calendar link: %w", err)
+	}
+	return nil
+}
+
+// CalendarUser returns whose plan a calendar token reads, or ErrNoSession.
+func (s *Service) CalendarUser(ctx context.Context, token string) (User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, "SELECT id, timezone, remind_at, language FROM users WHERE calendar_hash = $1", hash(token)).
+		Scan(&u.ID, &u.Timezone, &u.RemindAt, &u.Language)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNoSession
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("account: read calendar link: %w", err)
+	}
+	return u, nil
+}
+
 // SignOutOthers ends every session but the one u came with, stops reminders on
-// those phones and replaces the restore link, so nobody who had access keeps it.
+// those phones, turns off the calendar link and replaces the restore link, so nobody who had access keeps it.
 func (s *Service) SignOutOthers(ctx context.Context, u User) (string, error) {
 	token, tokenHash := newToken()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// First the link, which also makes a Restore in progress finish or fail.
-		if _, err := tx.Exec(ctx, "UPDATE users SET restore_hash = $2 WHERE id = $1", u.ID, tokenHash); err != nil {
+		if _, err := tx.Exec(ctx, "UPDATE users SET restore_hash = $2, calendar_hash = NULL WHERE id = $1", u.ID, tokenHash); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "DELETE FROM push_subscriptions WHERE user_id = $1 AND session_hash IS DISTINCT FROM $2", u.ID, u.SessionHash); err != nil {
@@ -191,8 +224,8 @@ func (s *Service) SignOutOthers(ctx context.Context, u User) (string, error) {
 func (s *Service) User(ctx context.Context, session string) (User, error) {
 	u := User{SessionHash: hash(session)}
 	var expires time.Time
-	err := s.pool.QueryRow(ctx, `SELECT u.id, u.timezone, u.remind_at, u.board_lines, u.language, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > $2`, u.SessionHash, s.now()).Scan(&u.ID, &u.Timezone, &u.RemindAt, &u.BoardLines, &u.Language, &expires)
+	err := s.pool.QueryRow(ctx, `SELECT u.id, u.timezone, u.remind_at, u.board_lines, u.language, u.calendar_hash IS NOT NULL, s.expires_at FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = $1 AND s.expires_at > $2`, u.SessionHash, s.now()).Scan(&u.ID, &u.Timezone, &u.RemindAt, &u.BoardLines, &u.Language, &u.Calendar, &expires)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return User{}, ErrNoSession
 	}

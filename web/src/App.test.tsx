@@ -1152,7 +1152,7 @@ describe('board and goals', () => {
 describe('review', () => {
   const row = (goalId: string, more = {}) => ({ goalId, verdict: 'unknown', before: null, after: null, expected: null, pace: '', value: null, change: null, done: 0, planned: 3, ...more })
   const goals = [goal('a', 'Save', { start: 0, target: 100, unit: 'IDR', value: 20 }), goal('b', 'Read')]
-  const week = { from: '2020-01-06', to: '2020-01-12', earlier: true, later: false, advice: { goalId: 'a', otherId: 'b' },
+  const week = { from: '2020-01-06', to: '2020-01-12', earlier: true, later: false, advice: { goalId: 'a', otherId: 'b' }, notes: [],
     goals: [row('a', { verdict: 'further', before: 0.3, after: 0.2, expected: 0.5, pace: 'behind', value: 20, change: -10, done: 1 }), row('b', { verdict: 'closer', done: 3 })] }
 
   async function openReview(routes = {}) {
@@ -1180,7 +1180,7 @@ describe('review', () => {
   })
 
   it('goes back in time and changes the period', async () => {
-    const earlier = { ...week, from: '2019-12-30', to: '2020-01-05', earlier: false, later: true, goals: [], advice: null }
+    const earlier = { ...week, from: '2019-12-30', to: '2020-01-05', earlier: false, later: true, goals: [], advice: null, notes: [] }
     const calls = await openReview({ 'GET /api/review?period=week&at=2020-01-05': { body: earlier } })
     await user.click(screen.getByRole('button', { name: 'Previous week' }))
     expect(await screen.findByText('Nothing to compare yet')).toBeVisible()
@@ -1287,7 +1287,7 @@ describe('calendar', () => {
   afterEach(() => { vi.useRealTimers() })
 
   async function openBoard(routes: Parameters<typeof fakeServer>[0]) {
-    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: goals }, 'GET /api/review?period=month': { body: { from: '2027-01-01', to: '2027-01-31', earlier: true, later: false, goals: [], advice: null } }, ...routes })
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: goals }, 'GET /api/review?period=month': { body: { from: '2027-01-01', to: '2027-01-31', earlier: true, later: false, goals: [], advice: null, notes: [] } }, ...routes })
     render(<App />)
     await user.click(await screen.findByRole('button', { name: 'Goals' }))
     await user.click(screen.getByRole('button', { name: 'Am I closer?' }))
@@ -1314,7 +1314,7 @@ describe('calendar', () => {
     await openBoard({
       'GET /api/steps?month=2027-01': { body: { steps: [], earlier: true } },
       'GET /api/steps?month=2026-12': { body: { steps: [step('b', '2026-12-31')], earlier: false } },
-      'GET /api/review?period=month&at=2026-12-31': { body: { from: '2026-12-01', to: '2026-12-31', earlier: false, later: true, goals: [], advice: null } },
+      'GET /api/review?period=month&at=2026-12-31': { body: { from: '2026-12-01', to: '2026-12-31', earlier: false, later: true, goals: [], advice: null, notes: [] } },
     })
     await screen.findByText('0 steps')
     await user.click(screen.getByRole('button', { name: 'Previous month' }))
@@ -1405,7 +1405,7 @@ describe('settings', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, sign out' }))
     expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
     expect(off).toHaveBeenCalled()
-    expect(localStorage.getItem('dimmer-board-5')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-6')).toBeNull()
   })
 
   it('stays signed out when the old board arrives late', async () => {
@@ -1427,7 +1427,7 @@ describe('settings', () => {
     answer!()
     await new Promise((done) => setTimeout(done, 50))
     expect(screen.getByLabelText('Invite code or restore link')).toBeVisible()
-    expect(localStorage.getItem('dimmer-board-5')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-6')).toBeNull()
   })
 
   it('keeps the account when deleting fails', async () => {
@@ -1479,7 +1479,7 @@ describe('without a connection', () => {
   })
 
   it("does not carry yesterday's Done into today", async () => {
-    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job', { doneToday: true })] }))
+    localStorage.setItem('dimmer-board-6', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job', { doneToday: true })] }))
     fakeServer({})
     render(<App />)
     expect(await screen.findByText('Job medium')).toBeVisible()
@@ -1488,7 +1488,7 @@ describe('without a connection', () => {
   it('notices by itself that the server is back', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     try {
-      localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+      localStorage.setItem('dimmer-board-6', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
       fakeServer({})
       render(<App />)
       await screen.findByText(/No connection/)
@@ -1502,7 +1502,7 @@ describe('without a connection', () => {
   })
 
   it('waits for the server before Done can be tapped', async () => {
-    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: new Date().toDateString(), me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+    localStorage.setItem('dimmer-board-6', JSON.stringify({ date: new Date().toDateString(), me: me.body, todos: [], goals: [goal('a', 'Job')] }))
     vi.stubGlobal('fetch', () => new Promise(() => {}))
     render(<App />)
     expect(await screen.findByText('Job medium')).toBeVisible()
@@ -1527,7 +1527,7 @@ describe('without a connection', () => {
   })
 
   it("says that last week's plan is over, instead of telling to rest", async () => {
-    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-05', me: me.body, todos: [], goals: [goal('a', 'Job', { week: [{ date: '2020-01-05', done: true }] })] }))
+    localStorage.setItem('dimmer-board-6', JSON.stringify({ date: '2020-01-05', me: me.body, todos: [], goals: [goal('a', 'Job', { week: [{ date: '2020-01-05', done: true }] })] }))
     fakeServer({})
     render(<App />)
     expect(await screen.findByText(/Your plan for this week/)).toHaveTextContent('comes when you are online.')
@@ -1555,7 +1555,7 @@ describe('without a connection', () => {
   it('lets a slow answer finish before trying again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     try {
-      localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+      localStorage.setItem('dimmer-board-6', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
       fakeServer({})
       render(<App />)
       await screen.findByText(/No connection/)
@@ -1572,24 +1572,24 @@ describe('without a connection', () => {
     fakeServer(online)
     render(<App />)
     await screen.findByText(/, 3 steps so far$/)
-    await waitFor(() => expect(localStorage.getItem('dimmer-board-5')).not.toBeNull()) // the online one was saved
-    localStorage.setItem('dimmer-board-5', 'untouched')
+    await waitFor(() => expect(localStorage.getItem('dimmer-board-6')).not.toBeNull()) // the online one was saved
+    localStorage.setItem('dimmer-board-6', 'untouched')
     fakeServer({})
     window.dispatchEvent(new Event('online'))
     await screen.findByText(/No connection/)
-    expect(localStorage.getItem('dimmer-board-5')).toBe('untouched')
+    expect(localStorage.getItem('dimmer-board-6')).toBe('untouched')
   })
 
   it('forgets the board once this phone is signed out', async () => {
-    localStorage.setItem('dimmer-board-5', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+    localStorage.setItem('dimmer-board-6', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
     fakeServer({ 'GET /api/me': { status: 401, body: {} } })
     render(<App />)
     expect(await screen.findByLabelText('Invite code or restore link')).toBeVisible()
-    expect(localStorage.getItem('dimmer-board-5')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-6')).toBeNull()
   })
 
   it('ignores a damaged saved board', async () => {
-    localStorage.setItem('dimmer-board-5', '{"goals":')
+    localStorage.setItem('dimmer-board-6', '{"goals":')
     fakeServer({})
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent("Dimmer can't be reached")
