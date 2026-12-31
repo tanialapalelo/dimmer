@@ -28,6 +28,7 @@ interface Props {
   link?: 'checking' | 'offline' // the goals may have changed since they were saved here
   pushKey: string
   onStep: (id: string, done: boolean, step: string, level: Level) => void // after a goal's step was saved
+  onAmount: (id: string, value: number, day?: string) => void // after an amount was saved, for today without a day
   onNote: (id: string, note: string, day: string) => void // after a note was saved
   onFocus: (id: string) => void
   onTodos: (change: (old: Todo[]) => Todo[]) => void // after a to-do was saved
@@ -39,7 +40,7 @@ interface Props {
 }
 
 /** Today's list: one step for each goal that Dimmer planned, and what you added yourself. */
-export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, onTodos, reload, onReview, breakUntil, asksPace, onBreak }: Props) {
+export function Today({ goals, todos, link, pushKey, onStep, onAmount, onNote, onFocus, onTodos, reload, onReview, breakUntil, asksPace, onBreak }: Props) {
   const checking = link === 'checking'
   const [level, setLevel] = useState<Level>(energyToday)
   const [again, setAgain] = useState<string>() // a goal to add another amount to
@@ -68,7 +69,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
     const move = !g.doneToday && (isPlanned(g) || isLate(g)) && <Move goal={g} now={now} late={isLate(g)} disabled={checking} onMoved={async (to) => { setMoved(`${g.title}: ${to}`); await reload() }} />
     const undo = async () => { await api.undoDone(g.id); await reload() }
     if (g.kind === 'number' && (!g.doneToday || again === g.id)) {
-      return <AddAmount key={g.id} goal={g} level={level} {...looks} onAdded={async () => { await reload(); setAgain(undefined) }}>{g.doneToday ? <button className="act" onClick={() => setAgain(undefined)}>{t('Cancel')}</button> : move}</AddAmount>
+      return <AddAmount key={g.id} goal={g} level={level} {...looks} onAdded={(value) => { onAmount(g.id, value); setAgain(undefined) }}>{g.doneToday ? <button className="act" onClick={() => setAgain(undefined)}>{t('Cancel')}</button> : move}</AddAmount>
     }
     const title = !g.doneToday ? stepFor(g, level) : g.kind === 'number' && g.added > 0 ? t('Added {amount}', { amount: amount(g.added, g.unit) }) : doneStepOf(g) || stepFor(g, level)
     const about = g.kind !== 'habit' ? `${g.title}, ${wayOf(g)}` : g.doneToday ? t('{goal}, {steps} so far', { goal: g.title, steps: stepCount(g.steps) }) : g.title
@@ -122,7 +123,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, on
           </section>
         )}
         <AddTodo goals={goals} disabled={checking} onAdded={(added) => onTodos((old) => [...old.filter((o) => o.id !== added.id), added])} />
-        {!noPlan && <Week goals={goals} now={now} level={level} colors={colors} disabled={checking} reload={reload} />}
+        {!noPlan && <Week goals={goals} now={now} level={level} colors={colors} disabled={checking} reload={reload} onAmount={onAmount} />}
         <button className="more" onClick={onReview}>{t('Look back on earlier weeks')}</button>
       </div>
       {/* Room for it only where the list stands beside it */}

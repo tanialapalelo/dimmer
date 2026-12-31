@@ -242,6 +242,11 @@ func TestInputIsChecked(t *testing.T) {
 			t.Errorf("%s: got %v", field, err)
 		}
 	}
+	tiny := input("Run")
+	tiny.Kind, tiny.Target = goals.Number, new(5e-324)
+	if _, err := s.Create(context.Background(), u, tiny); err == nil {
+		t.Error("a target nobody can see was saved")
+	}
 	huge := input("Run")
 	huge.Target = new(math.Inf(1))
 	if _, err := s.Create(context.Background(), u, huge); err == nil {

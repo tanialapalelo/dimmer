@@ -18,6 +18,9 @@ type Amount struct {
 	Amount float64 `json:"amount"`
 }
 
+// maxAmounts is how many amounts a goal takes for one day, so nobody can fill the disk.
+const maxAmounts = 50
+
 // AddAmount brings a goal with a number closer by an amount. That is also what
 // was done for it that day.
 func (s *Service) AddAmount(ctx context.Context, userID, goalID string, a Amount) error {
@@ -51,6 +54,13 @@ func (s *Service) AddAmount(ctx context.Context, userID, goalID string, a Amount
 			id, goalID, date, a.Amount, s.now())
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
+		}
+		var count int
+		if err := tx.QueryRow(ctx, "SELECT count(*) FROM amounts WHERE goal_id = $1 AND local_date = $2", goalID, date).Scan(&count); err != nil {
+			return err
+		}
+		if count > maxAmounts {
+			return &InvalidError{"amount", "That's a lot of amounts for one day. Add the rest tomorrow."}
 		}
 		if err := shift(ctx, tx, goalID, date, a.Amount); err != nil {
 			return err

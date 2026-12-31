@@ -263,10 +263,14 @@ func (s *Service) Answer(ctx context.Context, userID, language, reminderID, answ
 		}
 		return &push.Message{ReminderID: TestID, Title: say(language, "Done works"), Body: say(language, "You're all set."), Actions: []string{}, Language: language}, nil
 	}
+	today, err := s.goals.Today(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("reminder: answer: %w", err)
+	}
 	var next *push.Message
 	var level string
 	var date time.Time
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var g goals.Goal
 		var piece, step string
 		if err := tx.QueryRow(ctx, `SELECT g.id, g.kind, g.title, g.step_low, r.level, r.local_date, COALESCE(r.piece_id::text, ''), COALESCE(p.title, '')
@@ -289,7 +293,7 @@ func (s *Service) Answer(ctx context.Context, userID, language, reminderID, answ
 			if err != nil || tag.RowsAffected() == 0 {
 				return err // the same tap again must not move the next step too
 			}
-			return s.goals.PutOff(ctx, tx, g.ID, date)
+			return s.goals.PutOff(ctx, tx, g.ID, date, today)
 		}
 		if err := s.goals.Finish(ctx, tx, g.ID, date, level, piece); err != nil {
 			return err

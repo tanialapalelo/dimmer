@@ -3,7 +3,7 @@ import { ideaFor } from './ideas'
 import { matchBoard } from './photo'
 import { picturesOf } from './photos'
 import { arrangedPins, inColumns, pinsFor, toSaved, trade } from './pins'
-import { boardYear, progressOf, readNumber, rungs, suggested, written } from './progress'
+import { boardYear, progressOf, readNumber, rungs, suggested, withAmount, written } from './progress'
 
 const piece = (title: string, done = false, heading = false) => ({ id: title, title, heading, done, doneOn: null, due: null, own: false })
 
@@ -124,5 +124,17 @@ describe('pictures', () => {
     const flat = new Uint8ClampedArray([255, 255, 255, 255])
     matchBoard(flat)
     expect(flat[0]).toBeLessThan(230) // a white page doesn't shine
+  })
+})
+
+describe('withAmount', () => {
+  const debt = goal('a', 'Debt', { kind: 'number', start: 100, target: 0, value: 80, steps: 3 })
+  it('brings a debt down, and counts one step a day', () => {
+    const once = withAmount(debt, 30)
+    expect(once).toMatchObject({ value: 50, added: 30, lastAmount: 30, doneToday: true, steps: 4 })
+    expect(withAmount(once, 5)).toMatchObject({ value: 45, added: 35, steps: 4 })
+  })
+  it('leaves today open when it was for yesterday', () => {
+    expect(withAmount(debt, 30, '2027-01-04')).toMatchObject({ value: 50, doneToday: false, yesterday: { done: true } })
   })
 })
