@@ -9,6 +9,11 @@ A vision board that sends you one small step a day, sized to your energy.
   included, and one quiet week a month is forgiven. A step you forgot to tick
   yesterday still counts, and during a break the streak waits. A whole year of
   steps, day by day, stands under "Am I closer?".
+- **Timer and notes**: a timer of 5, 15 or 25 minutes for a step that is hard to
+  start, and a short note about how it went. "Am I closer?" shows the notes
+  again.
+- **Your own calendar**: a private link shows the planned steps of the next four
+  weeks in Google Calendar, Apple Calendar or Outlook.
 - **Goals**: a big goal broken down to the smallest piece. A number is split
   into quarters, months and weeks. The next open piece becomes today's step.
   "Am I closer?" shows per week, month, quarter or year whether each goal came
@@ -40,6 +45,10 @@ invites you to look back on your week.
 The app speaks English and Indonesian. Every text is written in English in the
 code; `web/src/lib/indonesian.ts` has the translations, and TypeScript refuses a
 text without one.
+
+The front page explains Dimmer to people without a board. The server fills in
+its title, description and share picture, and serves `robots.txt` and
+`sitemap.xml` from `SITE_URL`. Everything private stays out of search engines.
 
 There are no names, emails or passwords: a restore link opens a board on another
 phone. In Settings people can download everything they saved, sign out, or

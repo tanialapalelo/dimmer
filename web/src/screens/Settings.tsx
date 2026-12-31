@@ -4,6 +4,7 @@ import { disableReminders, renewReminders } from '../lib/push'
 import { saveFile } from '../lib/save'
 import { t } from '../lib/words'
 import { Banner } from './Banner'
+import { CalendarLink } from './CalendarLink'
 import { InstallSettings } from './InstallApp'
 import { Language } from './Language'
 import { Reminders } from './Reminders'
@@ -16,6 +17,7 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
   const { pushKey } = me
   const [time, setTime] = useState(me.remindAt)
   const [link, setLink] = useState('')
+  const [calendar, setCalendar] = useState('')
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
   const [asking, setAsking] = useState<'out' | 'delete'>()
@@ -44,7 +46,20 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
   })
   const signOutOthers = () => run(async () => {
     setLink((await api.signOutOthers()).restore)
+    setCalendar('')
+    await reload()
     return t('Other phones are signed out, and the old link is off. Here is your new one.')
+  })
+  const makeCalendar = () => run(async () => {
+    setCalendar((await api.newCalendarLink()).calendar)
+    await reload()
+    return ''
+  })
+  const endCalendar = () => run(async () => {
+    await api.endCalendarLink()
+    setCalendar('')
+    await reload()
+    return t('The calendar link is off. Remove the calendar in your calendar app as well.')
   })
   const turnOff = () => run(async () => {
     await disableReminders()
@@ -107,18 +122,19 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
         <h2>{t('Language')}</h2>
         <Language onPick={(code) => run(async () => { await api.setLanguage(code); await reload(); return '' })} />
       </section>
+      <CalendarLink on={me.calendar || calendar !== ''} link={calendar} onMake={makeCalendar} onEnd={endCalendar} />
       <InstallSettings />
       <section className="stack panel">
         <h2>{t('Move to another phone')}</h2>
         <p>{t('A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one, but phones that already opened it stay signed in.')}</p>
         {link && <RestoreLink key={link} token={link} />}
         <button className="secondary" onClick={makeLink}>{link ? t('Make a new link') : t('Make a restore link')}</button>
-        <p>{t('Lost a phone, or shared the link by mistake? A phone without a connection keeps showing the last board until it goes online.')}</p>
+        <p>{t('Lost a phone, or shared a link by mistake? This also turns off your calendar link. A phone without a connection keeps showing the last board until it goes online.')}</p>
         <button className="secondary" onClick={signOutOthers}>{t('Sign out other phones')}</button>
       </section>
       <section className="stack panel">
         <h2>{t('Your data')}</h2>
-        <p>{t('Download your goals, steps, check-ins and photos as one file.')}</p>
+        <p>{t('Download your goals, steps, notes, check-ins and photos as one file.')}</p>
         <button className="secondary" onClick={download}>{t('Download everything')}</button>
         <a href="/privacy">{t('What Dimmer saves')}</a>
       </section>

@@ -49,7 +49,8 @@ async function openPage(event) {
     // Without a saved page, a slow answer is still better than none.
     response = await fetch(event.request, saved ? { signal: AbortSignal.timeout?.(5000) } : undefined)
     if (response.status < 500 && response.status !== 429) {
-      event.waitUntil(keep(response.clone()))
+      // Other addresses have a title of their own, and the app opens on this one.
+      if (new URL(event.request.url).pathname === '/') event.waitUntil(keep(response.clone()))
       return response
     }
   } catch {

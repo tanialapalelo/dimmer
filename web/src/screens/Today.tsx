@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { api, extraFor, messageOf, stepCount, stepFor, type Goal, type Level, type Todo } from '../lib/api'
 import { LEVELS, energyToday, setEnergy } from '../lib/energy'
 import { dateOf } from '../lib/month'
@@ -7,10 +7,12 @@ import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
 import { checkInDue, looksReached } from '../lib/progress'
 import { finishOf, keepNotYet, notYetGoals } from '../lib/saved'
+import { clock, timerNow, useSecondsLeft } from '../lib/timer'
 import { Banner } from './Banner'
 import { OnBreak } from './Break'
 import { Check } from './Icons'
 import { InstallNotice } from './InstallApp'
+import { Note } from './Note'
 import { Photo } from './Photo'
 import { Reminders } from './Reminders'
 import { Streak } from './Streak'
@@ -22,6 +24,8 @@ interface Props {
   link?: 'checking' | 'offline' // the goals may have changed since they were saved here
   pushKey: string
   onStep: (id: string, done: boolean, step: string) => void // after a goal's step was saved
+  onNote: (id: string, note: string) => void // after a note was saved
+  onFocus: (id: string) => void
   onTodos: (change: (old: Todo[]) => Todo[]) => void // after a to-do was saved
   reload: () => Promise<void>
   onReview: () => void
@@ -30,7 +34,7 @@ interface Props {
 }
 
 /** Today's list: one step for each goal that Dimmer planned, and what you added yourself. */
-export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, onReview, breakUntil, onBreak }: Props) {
+export function Today({ goals, todos, link, pushKey, onStep, onNote, onFocus, onTodos, reload, onReview, breakUntil, onBreak }: Props) {
   const checking = link === 'checking'
   const [level, setLevel] = useState<Level>(energyToday)
   const [more, setMore] = useState(false)
@@ -63,7 +67,9 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
           await (on ? api.markDone(g.id, level, level === 'low' ? undefined : g.next?.id) : api.undoDone(g.id))
           onStep(g.id, on, title)
         }}
-        action={planned.includes(g) && !g.doneToday ? { label: t('Not today'), name: `${t('Not today')}: ${g.title}`, run: async () => { await api.notToday(g.id); await reload() } } : undefined} />
+        action={planned.includes(g) && !g.doneToday ? { label: t('Not today'), name: `${t('Not today')}: ${g.title}`, run: async () => { await api.notToday(g.id); await reload() } } : undefined}>
+        {g.doneToday ? <Note goal={g} day={today} disabled={checking} onSaved={(note) => onNote(g.id, note)} /> : <TimerButton goal={g} onClick={() => onFocus(g.id)} />}
+      </Row>
     )
   }
   const lateStep = (g: Goal) => {
@@ -96,11 +102,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onTodos, reload, on
       </Banner>
       <div className="day">
       <div className="today">
-        <div className="energy" role="group" aria-label={t('Your energy today')}>
-          <p aria-hidden="true">{t('Your energy today')}</p>
-          <div>{LEVELS.map((l) => <button key={l.level} aria-pressed={level === l.level} onClick={() => { setLevel(l.level); setEnergy(l.level) }}><Dots n={LEVELS.indexOf(l) + 1} />{t(l.label)}</button>)}</div>
-          <p className="soft" aria-live="polite">{t(LEVELS.find((l) => l.level === level)!.about)}</p>
-        </div>
+        <Energy level={level} onPick={(l) => { setLevel(l); setEnergy(l) }} />
         {resting && <OnBreak until={breakUntil} disabled={checking} onChange={onBreak} />}
         {goals.filter((g) => looksReached(g) && !notYet.includes(finishOf(g))).map((g) => <Reached key={g.id} goal={g} disabled={checking} reload={reload} onNotYet={() => setNotYet(keepNotYet(finishOf(g)))} />)}
         {planned.length === 0 && !resting && (
@@ -174,6 +176,23 @@ function bannerOf(goals: Goal[], now: Date): string[] {
   return [...new Set([...own, ...rest.map((_, i) => pick(rest, i))])].slice(0, 6)
 }
 
+export const Energy = ({ level, onPick }: { level: Level; onPick: (level: Level) => void }) => (
+  <div className="energy" role="group" aria-label={t('Your energy today')}>
+    <p aria-hidden="true">{t('Your energy today')}</p>
+    <div>{LEVELS.map((l, i) => <button key={l.level} aria-pressed={level === l.level} onClick={() => onPick(l.level)}><Dots n={i + 1} />{t(l.label)}</button>)}</div>
+    <p className="soft" aria-live="polite">{t(LEVELS.find((l) => l.level === level)!.about)}</p>
+  </div>
+)
+
+/** Opens the timer of a step, and shows how much is left while it runs. */
+function TimerButton({ goal, onClick }: { goal: Goal; onClick: () => void }) {
+  const now = timerNow()
+  const timer = now?.goalId === goal.id ? now : undefined
+  const left = useSecondsLeft(timer)
+  const label = !timer ? t('Timer') : left > 0 ? t('{time} left', { time: clock(left) }) : t('Time is up')
+  return <button className="act" data-on={timer !== undefined} aria-label={`${timer && left > 0 ? t('Timer is running') : label}: ${goal.title}`} onClick={onClick}>{label}</button>
+}
+
 const Dots = ({ n }: { n: number }) => <span className="dots" aria-hidden="true">{[1, 2, 3].map((i) => <i key={i} data-on={i <= n} />)}</span>
 
 interface RowProps {
@@ -187,10 +206,11 @@ interface RowProps {
   color?: string
   save: (done: boolean) => Promise<void>
   action?: { label: string; name: string; run: () => Promise<void> }
+  children?: ReactNode // more to do with it, before the action
 }
 
 /** One line of the list. The whole line can be tapped. */
-function Row({ title, extra, about, name, done, disabled, picture, color, save, action }: RowProps) {
+export function Row({ title, extra, about, name, done, disabled, picture, color, save, action, children }: RowProps) {
   const [wanted, setWanted] = useState<boolean>() // while it is being saved
   const [acting, setActing] = useState(false)
   const [error, setError] = useState('')
@@ -225,8 +245,13 @@ function Row({ title, extra, about, name, done, disabled, picture, color, save, 
         <i><Check /></i>
         <span><b>{title}</b>{extra && <em>{t('Then: {step}', { step: extra })}</em>}{about && <small>{about}</small>}</span>
       </button>
-      {action && <button className="act" aria-label={action.name} aria-disabled={busy} disabled={disabled} onClick={act}>{action.label}</button>}
       {picture && <Photo src={picture} width="(min-width: 1000px) 320px, 45vw" />}
+      {(action || children) && (
+        <div className="acts">
+          {children}
+          {action && <button className="act" aria-label={action.name} aria-disabled={busy} disabled={disabled} onClick={act}>{action.label}</button>}
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
     </li>
   )

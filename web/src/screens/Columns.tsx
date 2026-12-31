@@ -11,6 +11,8 @@ import { Photo } from './Photo'
 import { Way } from './Way'
 
 interface Props {
+  count?: number // how many columns; as many as fit without it
+  example?: boolean // the page around it has a title of its own
   goals: Goal[]
   pins: Pin[]
   more?: (pin: Pin) => LiHTMLAttributes<HTMLLIElement>
@@ -18,15 +20,17 @@ interface Props {
 }
 
 /** The pins of a board, in as many columns as fit. */
-export function Columns({ goals, pins, more, children }: Props) {
-  const count = useColumns()
+export function Columns({ goals, pins, more, count: fixed, example, children }: Props) {
+  const fitting = useColumns()
+  const count = fixed ?? fitting
+  const Year = example ? 'p' : 'h1'
   const colors = colorsOf(goals)
   const width = `${Math.ceil(100 / count)}vw`
   return (
     <div className="columns" data-count={count}>
       {inColumns(pins, count, YEAR_ON_BOARD).map((column, i) => (
         <div key={i} className="column">
-          {i === 0 && <h1 className="year"><Flourish />{boardYear()}</h1>}
+          {i === 0 && <Year className="year"><Flourish />{boardYear()}</Year>}
           <ul>
             {column.map((pin) => {
               const color = 'goal' in pin && pin.goal ? colors.get(pin.goal.id) : undefined

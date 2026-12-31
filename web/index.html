@@ -3,14 +3,47 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#120c0a" />
+    <meta name="theme-color" content="#170a12" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <title>Dimmer</title>
+    <title>%TITLE%</title>
+    <!-- The server fills in what stands between percent signs, see internal/httpapi/spa.go -->
+    <meta name="description" content="%ABOUT%" />
+    <meta name="robots" content="%ROBOTS%" />
+    <link rel="canonical" href="%URL%" vite-ignore />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Dimmer" />
+    <meta property="og:title" content="%TITLE%" />
+    <meta property="og:description" content="%ABOUT%" />
+    <meta property="og:url" content="%URL%" vite-ignore />
+    <meta property="og:image" content="%SITE%/og.jpg" vite-ignore />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A vision board: photos in columns, with a sentence for each goal" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Dimmer",
+        "url": "%SITE%/",
+        "image": "%SITE%/og.jpg",
+        "description": "A vision board that turns goals into one small step a day, sized to your energy.",
+        "applicationCategory": "LifestyleApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "inLanguage": ["en", "id"]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <h1>Dimmer: your %YEAR% vision board, one small step a day</h1>
+      <p>Put what you want on a board of pictures. Dimmer breaks it into small steps, picks the days and fits them to your energy. Once a week it shows whether each goal is closer or further away.</p>
+      <p>Dimmer needs JavaScript. Turn it on in your browser, then load this page again. <a href="/privacy">What Dimmer saves</a></p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

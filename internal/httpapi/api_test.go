@@ -151,7 +151,7 @@ func TestEveryRouteNeedsASession(t *testing.T) {
 	for _, route := range []string{
 		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
 		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps", "GET /api/streak", "GET /api/board", "PUT /api/board", "GET /api/board/photos/x", "PUT /api/board/photos/x", "DELETE /api/board/photos/x",
-		"POST /api/goals/x/not-today", "POST /api/goals/x/reached", "DELETE /api/goals/x/reached", "PUT /api/break", "DELETE /api/break", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
+		"POST /api/goals/x/not-today", "POST /api/goals/x/reached", "DELETE /api/goals/x/reached", "PUT /api/break", "DELETE /api/break", "PUT /api/goals/x/note", "POST /api/calendar-link", "DELETE /api/calendar-link", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -369,9 +369,9 @@ func TestWrongInviteCode(t *testing.T) {
 
 func TestBadIDsAreNotFound(t *testing.T) {
 	c, _ := join(t, newServer(t))
-	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "GET /api/board/photos/x", "DELETE /api/board/photos/%00", "DELETE /api/goals/x/done", "POST /api/goals/x/not-today", "POST /api/goals/%00/reached", "POST /api/pieces/%00/done", "PUT /api/goals/x/pieces", "POST /api/reminders/%00/answer"} {
+	for _, route := range []string{"DELETE /api/goals/%00", "GET /api/goals/x/photo", "GET /api/board/photos/x", "DELETE /api/board/photos/%00", "DELETE /api/goals/x/done", "POST /api/goals/x/not-today", "POST /api/goals/%00/reached", "POST /api/pieces/%00/done", "PUT /api/goals/x/pieces", "PUT /api/goals/x/note", "PUT /api/goals/%00/note", "GET /api/calendar/x", "GET /api/calendar/%00.ics", "GET /api/calendar/.ics", "POST /api/reminders/%00/answer"} {
 		method, path, _ := strings.Cut(route, " ")
-		c.want(404, method, path, map[string]string{"answer": "done"})
+		c.want(404, method, path, map[string]string{"answer": "done", "note": "x"})
 	}
 }
 
@@ -456,6 +456,84 @@ func TestYesterdayBreakAndReached(t *testing.T) {
 	c.want(204, "DELETE", "/api/goals/"+id+"/reached", nil)
 }
 
+func TestCalendarLink(t *testing.T) {
+	srv := newServer(t)
+	c, _ := join(t, srv)
+	other, _ := join(t, srv)
+	other.want(201, "POST", "/api/goals", map[string]any{"title": "Somebody else", "stepLow": "a", "stepMedium": "b", "stepFull": "c", "perWeek": 7})
+	c.want(201, "POST", "/api/goals", map[string]any{"title": "Run", "stepLow": "Walk", "stepMedium": "3 km", "stepFull": "6 km", "perWeek": 7})
+	link := func() string {
+		var out struct{ Calendar string }
+		if err := json.Unmarshal(c.want(200, "POST", "/api/calendar-link", nil), &out); err != nil || len(out.Calendar) < 43 {
+			t.Fatalf("link %q, err %v", out.Calendar, err)
+		}
+		return "/api/calendar/" + out.Calendar + ".ics"
+	}
+	app := &client{t: t, base: srv.URL} // a calendar app has no cookie
+	first := link()
+	resp, data := app.do("GET", first, nil)
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/calendar; charset=utf-8" || resp.Header.Get("Cache-Control") != "no-store" {
+		t.Fatalf("got %d %v", resp.StatusCode, resp.Header)
+	}
+	if s := string(data); !strings.Contains(s, "SUMMARY:Run") || strings.Contains(s, "Somebody else") {
+		t.Fatalf("calendar: %s", s)
+	}
+	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), `"calendar":true`) {
+		t.Fatalf("me: %s", data)
+	}
+	// The address of a calendar opens nothing else.
+	token := strings.TrimSuffix(strings.TrimPrefix(first, "/api/calendar/"), ".ics")
+	app.want(401, "POST", "/api/restore", map[string]string{"restore": token})
+	thief := &client{t: t, base: srv.URL, cookie: &http.Cookie{Name: "__Host-session", Value: token}}
+	thief.want(401, "GET", "/api/goals", nil)
+
+	second := link()
+	app.want(404, "GET", first, nil)
+	app.want(200, "GET", second, nil)
+	c.want(204, "DELETE", "/api/calendar-link", nil)
+	app.want(404, "GET", second, nil)
+
+	third := link()
+	c.want(200, "POST", "/api/sign-out-others", nil)
+	app.want(404, "GET", third, nil)
+
+	fourth := link()
+	for range 58 { // two were used above
+		app.want(200, "GET", fourth, nil)
+	}
+	app.want(429, "GET", fourth, nil)
+}
+
+func TestNotes(t *testing.T) {
+	srv := newServer(t)
+	c, _ := join(t, srv)
+	other, _ := join(t, srv)
+	id := addGoal(c)
+	path := "/api/goals/" + id + "/note"
+	c.want(204, "PUT", path, map[string]string{"note": " It rained, and I went. "})
+	if data := c.want(200, "GET", "/api/goals", nil); !strings.Contains(string(data), `"note":"It rained, and I went."`) {
+		t.Fatalf("goals: %s", data)
+	}
+	if data := c.want(200, "GET", "/api/review?period=year", nil); !strings.Contains(string(data), `"note":"It rained, and I went."`) {
+		t.Fatalf("review: %s", data)
+	}
+	other.want(404, "PUT", path, map[string]string{"note": "mine now"})
+	other.want(204, "PUT", path, map[string]string{"note": ""}) // takes nothing away
+	if data := other.want(200, "GET", "/api/review?period=year", nil); !strings.Contains(string(data), `"notes":[]`) {
+		t.Fatalf("someone else's review: %s", data)
+	}
+	c.want(400, "PUT", path, map[string]string{"note": strings.Repeat("a", 241)})
+	c.want(400, "PUT", path, map[string]string{"note": "a\nb"})
+	c.want(400, "PUT", path, map[string]string{"note": "a", "day": "2020-01-01"})
+	if data := c.want(200, "GET", "/api/goals", nil); !strings.Contains(string(data), `"note":"It rained, and I went."`) {
+		t.Fatalf("goals: %s", data)
+	}
+	c.want(204, "PUT", path, map[string]string{"note": ""})
+	if data := c.want(200, "GET", "/api/goals", nil); !strings.Contains(string(data), `"note":""`) {
+		t.Fatalf("goals: %s", data)
+	}
+}
+
 func TestPreferences(t *testing.T) {
 	c, _ := join(t, newServer(t))
 	if data := c.want(200, "GET", "/api/me", nil); !strings.Contains(string(data), `"remindAt":"19:30"`) || !strings.Contains(string(data), "Small steps count.") {
@@ -483,6 +561,8 @@ func TestTakingDataAlongAndLeaving(t *testing.T) {
 	c.want(204, "PUT", "/api/goals/"+id+"/photo", photo.Bytes())
 	c.want(204, "PUT", "/api/board/photos/"+id, photo.Bytes())
 	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low"})
+	c.want(204, "PUT", "/api/goals/"+id+"/note", map[string]string{"note": "It rained."})
+	c.want(200, "POST", "/api/calendar-link", nil)
 
 	data := c.want(200, "GET", "/api/export", nil)
 	z, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
@@ -500,11 +580,12 @@ func TestTakingDataAlongAndLeaving(t *testing.T) {
 		Account map[string]any
 		Goals   []map[string]any
 		Steps   []map[string]any `json:"finished_steps"`
+		Notes   []map[string]any
 	}
 	if err := json.NewDecoder(f).Decode(&saved); err != nil {
 		t.Fatal(err)
 	}
-	if len(saved.Goals) != 1 || saved.Goals[0]["title"] != "Run" || len(saved.Steps) != 1 || saved.Account["restore_hash"] != nil {
+	if len(saved.Goals) != 1 || saved.Goals[0]["title"] != "Run" || len(saved.Steps) != 1 || saved.Account["restore_hash"] != nil || saved.Account["calendar_hash"] != nil || saved.Account["has_calendar_link"] != true || len(saved.Notes) != 1 {
 		t.Fatalf("saved: %+v", saved)
 	}
 

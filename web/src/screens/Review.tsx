@@ -92,6 +92,14 @@ export function Review({ goals, reload, onSwitch, onEdit }: { goals: Goal[]; rel
           })}
         </ol>
       )}
+      {data && data.notes.length > 0 && (
+        <section className="moments" aria-label={t('What you wrote')}>
+          <h2>{t('What you wrote')}</h2>
+          <ul>
+            {data.notes.map((n) => <li key={n.date + n.goalId} style={tinted(colors.get(n.goalId))}><q>{n.note}</q><small>{nameOf(n.goalId)}, {shortDate(n.date)}</small></li>)}
+          </ul>
+        </section>
+      )}
       {period === 'month'
         ? <Calendar goals={goals} month={data?.from.slice(0, 7)} />
         : <Year goals={goals} year={yearOf(data?.to)} />}

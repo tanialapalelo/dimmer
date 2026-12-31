@@ -25,6 +25,7 @@ type Review struct {
 	Later   bool         `json:"later"` // whether a newer one exists
 	Goals   []GoalReview `json:"goals"` // in priority order
 	Advice  *Advice      `json:"advice"`
+	Notes   []Note       `json:"notes"` // what was written in it, newest first
 }
 
 // GoalReview is one goal in a review.
@@ -172,7 +173,12 @@ func (s *Service) Review(ctx context.Context, userID, period, at string) (Review
 		return Review{}, err
 	}
 
-	r := Review{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Later: to.Before(today), Goals: []GoalReview{}}
+	notes, err := s.notes(ctx, userID, from, until)
+	if err != nil {
+		return Review{}, err
+	}
+
+	r := Review{Notes: append([]Note{}, notes...), From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), Later: to.Before(today), Goals: []GoalReview{}}
 	share := map[string]float64{} // how much of what was due got done, for goals with days
 	for _, g := range list {
 		started, err := time.Parse(time.DateOnly, g.Started)

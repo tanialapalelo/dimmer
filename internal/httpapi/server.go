@@ -44,7 +44,8 @@ type Deps struct {
 	Quota         *planner.Quota
 	// PushKey is the public VAPID key the browser subscribes with.
 	PushKey string
-	Static  fs.FS // the built web app; nil or empty serves a placeholder page
+	Static  fs.FS  // the built web app; nil or empty serves a placeholder page
+	SiteURL string // the public address, for search engines and shared links
 	Logger  *slog.Logger
 	Version string
 	// TrustProxy reads the client address from X-Forwarded-For (set it only
@@ -52,9 +53,9 @@ type Deps struct {
 	TrustProxy bool
 
 	// Each of these counts per person.
-	testLimit, requestLimit, changeLimit, photoLimit, exportLimit *ratelimit.Limiter
-	proxyWarning                                                  *sync.Once
-	exporting                                                     chan struct{}
+	testLimit, requestLimit, changeLimit, photoLimit, exportLimit, calendarLimit *ratelimit.Limiter
+	proxyWarning                                                                 *sync.Once
+	exporting                                                                    chan struct{}
 }
 
 const (
@@ -77,6 +78,7 @@ func New(d Deps) http.Handler {
 	d.changeLimit = ratelimit.New(120, time.Minute)
 	d.photoLimit = ratelimit.New(40, time.Hour)
 	d.exportLimit = ratelimit.New(6, time.Hour)
+	d.calendarLimit = ratelimit.New(60, time.Hour) // calendar apps look a few times a day
 	d.proxyWarning = new(sync.Once)
 	d.exporting = make(chan struct{}, 1)
 
@@ -101,6 +103,9 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("POST /api/goals/{id}/not-today", d.notToday)
 	private.HandleFunc("POST /api/goals/{id}/reached", d.setReached)
 	private.HandleFunc("DELETE /api/goals/{id}/reached", d.setReached)
+	private.HandleFunc("PUT /api/goals/{id}/note", d.setNote)
+	private.HandleFunc("POST /api/calendar-link", d.newCalendarLink)
+	private.HandleFunc("DELETE /api/calendar-link", d.endCalendarLink)
 	private.HandleFunc("PUT /api/break", d.startBreak)
 	private.HandleFunc("DELETE /api/break", d.endBreak)
 	private.HandleFunc("PUT /api/goals/{id}/pieces", d.setPieces)
@@ -134,8 +139,9 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/health", handleHealth(d))
 	mux.HandleFunc("POST /api/join", d.join)
 	mux.HandleFunc("POST /api/restore", d.restore)
-	mux.Handle("/api/", d.requireSession(private)) // new routes are private unless listed above
-	mux.Handle("/", spaHandler(d.Static))
+	mux.HandleFunc("GET /api/calendar/{file}", d.calendar) // the secret in the address opens it
+	mux.Handle("/api/", d.requireSession(private))         // new routes are private unless listed above
+	mux.Handle("/", spaHandler(d.Static, d.SiteURL))
 
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }
@@ -260,6 +266,9 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			h.Set("X-Robots-Tag", "noindex")
+		}
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		next.ServeHTTP(w, r)
 	})

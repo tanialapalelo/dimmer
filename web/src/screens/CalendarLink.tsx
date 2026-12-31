@@ -1,0 +1,25 @@
+import { t } from '../lib/words'
+import { CopyLink } from './CopyLink'
+
+/** The planned steps in the calendar app someone already uses. link is only known right after it was made. */
+export function CalendarLink({ on, link, onMake, onEnd }: { on: boolean; link: string; onMake: () => void; onEnd: () => void }) {
+  const address = `${window.location.origin}/api/calendar/${link}.ics`
+  return (
+    <section className="stack panel">
+      <h2>{t('In your own calendar')}</h2>
+      <p>{t('See your planned steps in Google Calendar, Apple Calendar or Outlook, four weeks ahead. Changes follow by themselves, usually within a day.')}</p>
+      {link && (
+        <>
+          <CopyLink key={link} label={t('Your calendar link')} link={address} />
+          {/* webcals keeps the secret in the address encrypted from the first request on */}
+          <a className="secondary" href={address.replace(/^http/, 'webcal')}>{t('Open in Apple Calendar')}</a>
+          <p className="soft">{t('Google Calendar, on a computer: next to Other calendars choose +, then From URL, and paste the link.')}</p>
+        </>
+      )}
+      {on && !link && <p>{t('A calendar link is on. For another calendar, make a new link; the old one stops.')}</p>}
+      <p className="soft">{t('Anyone with this link can read the names of your goals and your planned steps, so keep it private.')}</p>
+      <button className="secondary" onClick={onMake}>{on ? t('Make a new calendar link') : t('Make a calendar link')}</button>
+      {on && <button className="plain" onClick={onEnd}>{t('Turn off the calendar link')}</button>}
+    </section>
+  )
+}
