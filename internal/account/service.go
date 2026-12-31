@@ -1,4 +1,4 @@
-// Package account lets invited people in and recognizes them again. There are
+// Package account lets new people in and recognizes them again. There are
 // no passwords: a phone holds a session cookie, and a private restore link
 // opens the same board on another phone.
 package account
@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -25,7 +24,6 @@ import (
 
 // Errors a handler turns into an answer.
 var (
-	ErrWrongCode = errors.New("account: wrong invite code")
 	ErrTooMany   = errors.New("account: too many attempts")
 	ErrJoins     = errors.New("account: too many new people from one address")
 	ErrNoSession = errors.New("account: no such session or link")
@@ -37,21 +35,19 @@ var (
 // SessionLife is a little over a year, so a board made in January still opens in December.
 const SessionLife = 400 * 24 * time.Hour
 
-// MaxUsers keeps a leaked invite code from filling the disk with photos.
-const MaxUsers = 50
-
 // maxSessions is how many browsers stay signed in per person; the oldest go first.
 const maxSessions = 20
 
 // emptyLife is how long a board without goals or photos takes a place. Someone who joined
-// twice, or never came back, doesn't keep a friend out for good.
-const emptyLife = 7 * 24 * time.Hour
+// twice, or never came back, doesn't keep someone else out. They can still come back to it.
+const emptyLife = 24 * time.Hour
 
 const (
 	attempts      = 10 // wrong ones, per address
 	attemptWindow = 15 * time.Minute
-	// joins per address and hour: enough for friends on one network, too few to take every place.
-	joins = 15
+	// New boards per address. Many phones can share one address of their mobile
+	// provider, and one script should not be able to take every place.
+	joinsAnHour, joinsADay = 20, 60
 	// A session that is used gets a new year once this much of it is gone.
 	renewAfter = 7 * 24 * time.Hour
 )
@@ -74,38 +70,30 @@ type User struct {
 
 // Service owns users, sessions and restore links.
 type Service struct {
-	pool       *pgxpool.Pool
-	inviteHash [sha256.Size]byte
-	now        func() time.Time
-	wrong      *ratelimit.Limiter // codes and links that weren't right, by address
-	joined     *ratelimit.Limiter
+	pool             *pgxpool.Pool
+	maxUsers         int
+	now              func() time.Time
+	wrong            *ratelimit.Limiter // links that weren't right, by address
+	joined, joined24 *ratelimit.Limiter
 }
 
-// New returns a Service that lets in people who know inviteCode.
-func New(pool *pgxpool.Pool, inviteCode string, now func() time.Time) *Service {
-	return &Service{pool: pool, inviteHash: sha256.Sum256([]byte(inviteCode)), now: now, wrong: ratelimit.New(attempts, attemptWindow), joined: ratelimit.New(joins, time.Hour)}
+// New returns a Service that lets new people in until there are maxUsers.
+func New(pool *pgxpool.Pool, maxUsers int, now func() time.Time) *Service {
+	return &Service{pool: pool, maxUsers: maxUsers, now: now, wrong: ratelimit.New(attempts, attemptWindow), joined: ratelimit.New(joinsAnHour, time.Hour), joined24: ratelimit.New(joinsADay, 24*time.Hour)}
 }
 
 // joinLock is any number that nothing else in this database locks.
 const joinLock = 727_364_203
 
-// Join creates a user and returns a session token and a restore token.
-func (s *Service) Join(ctx context.Context, address, code, timezone, language string) (session, restore string, err error) {
-	if s.wrong.Full(address, s.now()) {
-		return "", "", ErrTooMany
-	}
-	given := sha256.Sum256([]byte(code))
-	if subtle.ConstantTimeCompare(given[:], s.inviteHash[:]) != 1 {
-		s.wrong.Allow(address, s.now())
-		return "", "", ErrWrongCode
-	}
+// Join makes a new board and returns a session token and a restore token.
+func (s *Service) Join(ctx context.Context, address, timezone, language string) (session, restore string, err error) {
 	if !ValidTimezone(timezone) {
 		return "", "", ErrTimezone
 	}
 	if !slices.Contains(Languages, language) {
 		return "", "", ErrBoard
 	}
-	if !s.joined.Allow(address, s.now()) {
+	if s.joined24.Full(address, s.now()) || !s.joined.Allow(address, s.now()) || !s.joined24.Allow(address, s.now()) {
 		return "", "", ErrJoins
 	}
 	restore, restoreHash := newToken()
@@ -118,7 +106,7 @@ func (s *Service) Join(ctx context.Context, address, code, timezone, language st
 		if err := tx.QueryRow(ctx, `INSERT INTO users (restore_hash, timezone, language) SELECT $1, $2, $3
 			WHERE (SELECT count(*) FROM users u WHERE u.created_at > $4 OR EXISTS (SELECT FROM goals g WHERE g.user_id = u.id)
 				OR EXISTS (SELECT FROM board_photos b WHERE b.user_id = u.id)) < $5 RETURNING id`,
-			restoreHash, timezone, language, s.now().Add(-emptyLife), MaxUsers).Scan(&id); err != nil {
+			restoreHash, timezone, language, s.now().Add(-emptyLife), s.maxUsers).Scan(&id); err != nil {
 			return err
 		}
 		session, err = s.newSession(ctx, tx, id)

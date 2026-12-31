@@ -27,8 +27,6 @@ import (
 	"github.com/tanialapalelo/dimmer/internal/testdb"
 )
 
-const code = "test-invite-code"
-
 type noPush struct{}
 
 func (noPush) Send(context.Context, push.Subscription, push.Message) error { return nil }
@@ -52,7 +50,7 @@ func newServerWith(t *testing.T, plans httpapi.Planner) *httptest.Server {
 	pool := testdb.New(t)
 	g := goals.New(pool, time.Now)
 	srv := httptest.NewServer(httpapi.New(httpapi.Deps{
-		DB: pool, Accounts: account.New(pool, code, time.Now), Goals: g, Subscriptions: push.NewStore(pool),
+		DB: pool, Accounts: account.New(pool, 500, time.Now), Goals: g, Subscriptions: push.NewStore(pool),
 		Reminders: reminder.New(pool, g, noPush{}, time.Now), PushKey: "public-key", Planner: plans, Quota: planner.NewQuota(pool, time.Now),
 		Static: fstest.MapFS{"index.html": {Data: []byte("<title>Dimmer</title>")}},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
@@ -115,7 +113,7 @@ func (c *client) want(status int, method, path string, body any) []byte {
 func join(t *testing.T, srv *httptest.Server) (*client, string) {
 	t.Helper()
 	c := &client{t: t, base: srv.URL}
-	resp, data := c.do("POST", "/api/join", map[string]string{"code": code, "timezone": "Asia/Jakarta"})
+	resp, data := c.do("POST", "/api/join", map[string]string{"timezone": "Asia/Jakarta"})
 	if resp.StatusCode != http.StatusOK || len(resp.Cookies()) != 1 {
 		t.Fatalf("join: %d %s", resp.StatusCode, data)
 	}
@@ -358,13 +356,21 @@ func TestPushRoutes(t *testing.T) {
 	c.want(429, "POST", "/api/push-test", nil)
 }
 
-func TestWrongInviteCode(t *testing.T) {
+func TestEnteringIsLimited(t *testing.T) {
 	c := &client{t: t, base: newServer(t).URL}
-	c.want(403, "POST", "/api/join", map[string]string{"code": "nope", "timezone": "UTC"})
-	for range 9 {
-		c.do("POST", "/api/join", map[string]string{"code": "nope", "timezone": "UTC"})
+	for range 20 {
+		c.want(200, "POST", "/api/join", map[string]string{"timezone": "UTC"})
 	}
-	c.want(429, "POST", "/api/join", map[string]string{"code": code, "timezone": "UTC"})
+	c.want(429, "POST", "/api/join", map[string]string{"timezone": "UTC"})
+	for range 10 {
+		c.want(401, "POST", "/api/restore", map[string]string{"restore": "guess"})
+	}
+	c.want(429, "POST", "/api/restore", map[string]string{"restore": "guess"})
+}
+
+func TestAnotherSiteCannotMakeABoardHere(t *testing.T) {
+	c := &client{t: t, base: newServer(t).URL, headers: map[string]string{"Sec-Fetch-Site": "cross-site"}}
+	c.want(403, "POST", "/api/join", map[string]string{"timezone": "UTC"})
 }
 
 func TestBadIDsAreNotFound(t *testing.T) {

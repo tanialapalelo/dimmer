@@ -150,6 +150,8 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
     }
   }
 
+  // A new goal only asks what Dimmer can't know. The rest is shown, and Edit changes it.
+  const full = goal !== undefined || planned
   const named = goal !== undefined || input.title.trim() !== ''
   const idea = ideaFor(input)
   const nextStep = firstOpen(outline, goal?.pieces ?? [])
@@ -186,7 +188,6 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
           </label>
 
           <div className="plan">
-            {!goal && !planned && <p className="wide">{t('Dimmer filled this in for you. Save it as it is, or change what you like.')}</p>}
             <label className="field">{goal ? t('By when') : t('By when?')}<input type="date" name="deadline" value={input.deadline ?? ''} onChange={(e) => set('deadline', e.target.value || null)} /></label>
             <fieldset>
               <legend>{goal ? t('Times a week') : t('How many times a week?')}</legend>
@@ -203,44 +204,52 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
               </section>
             )}
 
-            <section className="stack">
-              <h2>{t('Small steps')}</h2>
-              <p className="soft">{t('Your goal, cut into things you can finish. Dimmer gives you one at a time, from top to bottom. Tick it off, and the next one comes.')}</p>
-              <p className="soft">{nextStep ? t('First up: {step}', { step: nextStep }) : t('Without small steps, Dimmer repeats your step for a normal day.')}</p>
-              <Pieces text={outline} onChange={(text) => { setOutline(text); setOwnOutline(true) }} />
-              {!outline.trim() && <button type="button" className="secondary" onClick={() => setOutline(idea.pieces)}>{t('Suggest steps')}</button>}
-            </section>
+            {full ? (
+              <>
+              <section className="stack">
+                <h2>{t('Small steps')}</h2>
+                <p className="soft">{t('Your goal, cut into things you can finish. Dimmer gives you one at a time, from top to bottom. Tick it off, and the next one comes.')}</p>
+                <p className="soft">{nextStep ? t('First up: {step}', { step: nextStep }) : t('Without small steps, Dimmer repeats your step for a normal day.')}</p>
+                <Pieces text={outline} onChange={(text) => { setOutline(text); setOwnOutline(true) }} />
+                {!outline.trim() && <button type="button" className="secondary" onClick={() => setOutline(idea.pieces)}>{t('Suggest steps')}</button>}
+              </section>
 
-            <div className="stack side">
-              <fieldset className="stack">
-                <legend><h2>{t('Sized to your energy')}</h2></legend>
-                <p className="soft">{t('Normal days follow your small steps first.')}</p>
-                <label className="field">{t('On a low energy day')}<input {...text('stepLow', 120, t('Walk for 10 minutes'))} /></label>
-                <label className="field">{t('On a normal day')}<input {...text('stepMedium', 120, t('Run 3 km'))} /></label>
-                <label className="field">{t('On a high energy day')}<input {...text('stepFull', 120, t('Run 5 km'))} /></label>
-              </fieldset>
-              <fieldset className="stack">
-                <legend><h2>{t('How will you see that you are closer?')}</h2></legend>
-                <div className="row">
-                  <button type="button" className="word" aria-pressed={!counted} onClick={() => count(false)}>{t('By finished steps')}</button>
-                  <button type="button" className="word" aria-pressed={counted} onClick={() => count(true)}>{t('With a number')}</button>
-                </div>
-                {counted && (
-                  <div className="three">
-                    <label className="field">{goal ? t('Started at') : t('Now')}<input inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
-                    <label className="field">{t('Goal number')}<input inputMode="decimal" name="target" value={numbers.target} onChange={(e) => setNumbers({ ...numbers, target: e.target.value })} /></label>
-                    <label className="field">{t('Unit')}<input {...text('unit', 12, t('IDR, km'))} /></label>
+              <div className="stack side">
+                <fieldset className="stack">
+                  <legend><h2>{t('Sized to your energy')}</h2></legend>
+                  <p className="soft">{t('Normal days follow your small steps first.')}</p>
+                  <label className="field">{t('On a low energy day')}<input {...text('stepLow', 120, t('Walk for 10 minutes'))} /></label>
+                  <label className="field">{t('On a normal day')}<input {...text('stepMedium', 120, t('Run 3 km'))} /></label>
+                  <label className="field">{t('On a high energy day')}<input {...text('stepFull', 120, t('Run 5 km'))} /></label>
+                </fieldset>
+                <fieldset className="stack">
+                  <legend><h2>{t('How will you see that you are closer?')}</h2></legend>
+                  <div className="row">
+                    <button type="button" className="word" aria-pressed={!counted} onClick={() => count(false)}>{t('By finished steps')}</button>
+                    <button type="button" className="word" aria-pressed={counted} onClick={() => count(true)}>{t('With a number')}</button>
                   </div>
-                )}
-                {counted && <p className="soft">{readNumber(numbers.target) ? `${t('From {from} to {to}.', { from: amount(readNumber(numbers.start) ?? 0, ''), to: amount(readNumber(numbers.target)!, input.unit) })} ` : ''}{t('Dimmer splits it into quarters, months and weeks.')}</p>}
-              </fieldset>
-            </div>
+                  {counted && (
+                    <div className="three">
+                      <label className="field">{goal ? t('Started at') : t('Now')}<input inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
+                      <label className="field">{t('Goal number')}<input inputMode="decimal" name="target" value={numbers.target} onChange={(e) => setNumbers({ ...numbers, target: e.target.value })} /></label>
+                      <label className="field">{t('Unit')}<input {...text('unit', 12, t('IDR, km'))} /></label>
+                    </div>
+                  )}
+                  {counted && <p className="soft">{readNumber(numbers.target) ? `${t('From {from} to {to}.', { from: amount(readNumber(numbers.start) ?? 0, ''), to: amount(readNumber(numbers.target)!, input.unit) })} ` : ''}{t('Dimmer splits it into quarters, months and weeks.')}</p>}
+                </fieldset>
+              </div>
+              </>
+            ) : (
+              <Preview input={input} outline={outline} />
+            )}
           </div>
 
-          <div className="stack says">
-            <label className="field">{t('Sentence on your board')}<input {...text('line', 60, t('I finish what I start.'))} /></label>
-            <label className="field">{t('Why it matters, if you like')}<input {...text('why', 200, t('To feel strong again'))} /></label>
-          </div>
+          {full && (
+            <div className="stack says">
+              <label className="field">{t('Sentence on your board')}<input {...text('line', 60, t('I finish what I start.'))} /></label>
+              <label className="field">{t('Why it matters, if you like')}<input {...text('why', 200, t('To feel strong again'))} /></label>
+            </div>
+          )}
         </div>
       )}
       </fieldset>
@@ -258,5 +267,22 @@ export function GoalForm({ heading, ai, goal, onSaved, onCancel }: Props) {
       )}
     </form>
     </>
+  )
+}
+
+/** What Dimmer writes for a new goal, to read. */
+function Preview({ input, outline }: { input: GoalInput; outline: string }) {
+  const parts = readOutline(outline)
+  return (
+    <section className="preview wide" aria-label={t('What Dimmer makes of it')}>
+      <h2>{t('What Dimmer makes of it')}</h2>
+      <dl className="rungs">
+        <div><dt>{t('On a low day')}</dt><dd>{input.stepLow}</dd></div>
+        <div><dt>{t('On a normal day')}</dt><dd>{input.stepMedium}</dd></div>
+        <div><dt>{t('On a high day')}</dt><dd>{input.stepFull}</dd></div>
+      </dl>
+      {parts.length > 0 && <ol className="parts-list">{parts.map((p, i) => <li key={i}><h3>{p.title}</h3>{p.pieces.length > 0 && <ul>{p.pieces.map((s, j) => <li key={j}>{s}</li>)}</ul>}</li>)}</ol>}
+      <p className="soft">{t('Once it is saved, you can change every word of this with Edit, and add a number to reach.')}</p>
+    </section>
   )
 }

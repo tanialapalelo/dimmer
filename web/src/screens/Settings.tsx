@@ -13,8 +13,8 @@ import { RestoreLink } from './RestoreLink'
 
 const TIMES = [['07:00', 'Morning'], ['12:00', 'Midday'], ['19:30', 'Evening'], ['21:00', 'Night']] as const
 
-/** onLeft comes after signing out or deleting the account. */
-export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise<void>; onLeft: () => void }) {
+/** onLeft comes after signing out or deleting the account, onNewLink after the old restore link stopped working. */
+export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: () => Promise<void>; onNewLink: () => void; onLeft: () => void }) {
   const { pushKey } = me
   const [time, setTime] = useState(me.remindAt)
   const [link, setLink] = useState('')
@@ -44,11 +44,13 @@ export function Settings({ me, reload, onLeft }: { me: Me; reload: () => Promise
   const makeLink = () => run(async () => {
     setLink((await api.newRestoreLink()).restore)
     linkChanged()
+    onNewLink()
     return ''
   })
   const signOutOthers = () => run(async () => {
     setLink((await api.signOutOthers()).restore)
     linkChanged()
+    onNewLink()
     setCalendar('')
     await reload()
     return t('Other phones are signed out, and the old link is off. Here is your new one.')

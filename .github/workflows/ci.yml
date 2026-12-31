@@ -103,16 +103,26 @@ jobs:
           eval "$(docker run --rm dimmer:local -vapid)"
           export VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY
           docker compose up -d --wait
-        env:
-          INVITE_CODE: ci-only-invite-code
       - name: Full journey in a browser
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps chromium
           pnpm e2e
-        env:
-          INVITE_CODE: ci-only-invite-code
+      # The same files as on a server: people get in until it is full, and the
+      # public settings reach the app.
+      - name: Start it the way a server does
+        run: |
+          eval "$(docker run --rm dimmer:local -vapid)"
+          export VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          export SITE_URL=https://dimmer.example CONTACT=mailto:hello@dimmer.example MAX_PEOPLE=1 APP_PORT=8139
+          docker compose -f deploy/compose.yml up -d --build --wait
+          join() { curl -s -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"timezone":"UTC"}' http://localhost:8139/api/join; }
+          test "$(join)" = 200
+          test "$(join)" = 403
+          curl -sf http://localhost:8139/privacy | grep -q 'content="mailto:hello@dimmer.example"'
+          sudo BACKUP_DIR="$RUNNER_TEMP/backups" deploy/backup.sh
+          sudo deploy/restore-check.sh "$(sudo find "$RUNNER_TEMP/backups" -type f | head -1)"
       - name: App logs
         if: failure()
         run: docker compose logs app

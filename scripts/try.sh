@@ -15,10 +15,8 @@ if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -t 0 ]; then
   read -rsp "Anthropic API key for AI plans (Enter to go without): " ANTHROPIC_API_KEY; echo
   export ANTHROPIC_API_KEY
 fi
-export INVITE_CODE="${INVITE_CODE:-$(openssl rand -hex 8)}"
 export PORT="${APP_PORT:-8137}" SITE_URL="https://dimmer.example"
 export DATABASE_URL="postgres://dimmer:dimmer-dev@localhost:${DB_PORT:-5446}/dimmer?sslmode=disable"
 
 echo "Dimmer: http://localhost:$PORT"
-echo "Invite code: $INVITE_CODE"
 exec ./bin/server

@@ -23,7 +23,7 @@ func get(t *testing.T, path string) *httptest.ResponseRecorder {
 			t.Fatal(err)
 		}
 	}
-	h := spaHandler(os.DirFS(dir), "https://dimmer.example/")
+	h := spaHandler(os.DirFS(dir), "https://dimmer.example/", "mailto:hi@dimmer.example")
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 	return w

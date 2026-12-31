@@ -28,7 +28,8 @@ A vision board that sends you one small step a day, sized to your energy.
   have the same arrangement, and a goal can be hidden from the picture only.
 
 A new board starts with photos to tap: as many goals as you like, with their
-steps written for you. A goal of your own needs three answers: what, by when and how often. With an Anthropic
+steps written for you. A goal of your own needs three answers: what, by when and how often.
+For 30 subjects, from paying off a debt to finishing a thesis, Dimmer knows steps in English and Indonesian. With an Anthropic
 API key, "Plan it with AI" breaks it into pieces that you check before saving.
 It sends the goal's name, its date and the times a week to Claude, only when
 you press the button. Without a key, Dimmer suggests pieces from the words in
@@ -76,9 +77,10 @@ All settings come from the environment.
 | Name | What it is |
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
-| `INVITE_CODE` | Lets a new person in; at least 12 characters |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Sign the notifications; `server -vapid` makes a pair |
 | `SITE_URL` | Public address, starting with `https://` |
+| `MAX_PEOPLE` | Default `500`. At `0` nobody new gets in |
+| `CONTACT` | Optional. A public `https://` or `mailto:` link for questions, shown under Privacy |
 | `ANTHROPIC_API_KEY` | Optional. Turns on AI plans |
 | `TRUST_PROXY` | `true` only when a reverse proxy is the only way in |
 | `PORT` | Default `8080` |
@@ -86,8 +88,8 @@ All settings come from the environment.
 ## On a server
 
 [deploy/README.md](deploy/README.md) has the steps, with an nginx example,
-backups and a check that a backup can be restored. The limits for wrong invite
-codes count per address, so the app has to see the visitor's real address:
+backups and a check that a backup can be restored. The limits for new boards
+and wrong links count per address, so the app has to see the visitor's real address:
 set `TRUST_PROXY=true` only when nginx is the only way in and replaces
 `X-Forwarded-For`, as in that example.
 
@@ -95,9 +97,9 @@ set `TRUST_PROXY=true` only when nginx is the only way in and replaces
 
 | What | Limit |
 |---|---|
-| People | 50 |
+| People | 500, or `MAX_PEOPLE` |
 | Goals, open to-dos | 20 and 100 per person; 200 new to-dos a day |
 | Photos | 1 MB each, 30 of your own on the board, 12 MB together with those of goals, 40 uploads an hour |
 | Changes | 120 a minute per person |
 | AI plans | 5 a day per person, 60 a day for everyone |
-| Joining | 10 wrong codes per address in 15 minutes, 15 new people per address an hour |
+| Getting in | 20 new boards per address an hour and 60 a day, 10 wrong restore links in 15 minutes |

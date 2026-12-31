@@ -10,7 +10,9 @@ import { Banner } from './Banner'
 import { Switch } from './Switch'
 import { GoalForm } from './GoalForm'
 import { Photo } from './Photo'
+import { Streak } from './Streak'
 import { Way } from './Way'
+import { Week } from './Week'
 import { t } from '../lib/words'
 
 interface Props {
@@ -23,10 +25,12 @@ interface Props {
   onSwitch: (to: 'plan' | 'progress') => void
   onForm: (form: string) => void
   onBack: () => void
+  breakUntil: string // the last day of a break, empty without one
+  onBreak: () => Promise<void> // after a break started or ended
 }
 
 /** Every goal in order of priority, from the big aim down to today's step. */
-export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onForm, onBack }: Props) {
+export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onForm, onBack, breakUntil, onBreak }: Props) {
   const [open, setOpen] = useState(openId ?? goals[0]?.id)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -59,6 +63,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
 
   const pictures = picturesOf(goals)
   const colors = colorsOf(goals)
+  const today = new Date()
   const week = goals.reduce((sum, g) => sum + (g.reached ? 0 : g.perWeek), 0)
   return (
     <>
@@ -96,6 +101,10 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
         })}
       </ol>
       <button className="primary" onClick={() => onForm('new')}>{t('Add a goal')}</button>
+      <div className="rhythm">
+        <Week goals={goals.filter((g) => g.week.length > 0)} today={today} pictures={pictures} />
+        <Streak goals={goals} today={today} breakUntil={breakUntil} disabled={checking} onChange={onBreak} />
+      </div>
       </div>
     </>
   )

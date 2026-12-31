@@ -3,7 +3,6 @@ package account_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 	"time"
 
@@ -11,45 +10,12 @@ import (
 	"github.com/tanialapalelo/dimmer/internal/testdb"
 )
 
-const code = "test-invite-code"
-
-func TestJoinNeedsTheInviteCode(t *testing.T) {
-	pool := testdb.New(t)
-	s := account.New(pool, code, time.Now)
-	if _, _, err := s.Join(context.Background(), "1.1.1.1", "wrong", "Asia/Jakarta", "en"); !errors.Is(err, account.ErrWrongCode) {
-		t.Fatalf("got %v, want ErrWrongCode", err)
-	}
-	var users int
-	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM users").Scan(&users); err != nil || users != 0 {
-		t.Fatalf("users = %d, err %v", users, err)
-	}
-}
-
-func TestJoinIsRateLimited(t *testing.T) {
-	now := time.Now()
-	s := account.New(testdb.New(t), code, func() time.Time { return now })
-	ctx := context.Background()
-	for range 10 {
-		if _, _, err := s.Join(ctx, "1.1.1.1", "wrong", "UTC", "en"); !errors.Is(err, account.ErrWrongCode) {
-			t.Fatalf("got %v, want ErrWrongCode", err)
-		}
-	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrTooMany) {
-		t.Fatalf("11th try: got %v, want ErrTooMany", err)
-	}
-	if _, _, err := s.Join(ctx, "2.2.2.2", code, "UTC", "en"); err != nil {
-		t.Fatalf("another address: %v", err)
-	}
-	now = now.Add(15 * time.Minute)
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); err != nil {
-		t.Fatalf("after 15 minutes: %v", err)
-	}
-}
+const people = 500
 
 func TestJoinRejectsAnUnknownTimezone(t *testing.T) {
-	s := account.New(testdb.New(t), code, time.Now)
+	s := account.New(testdb.New(t), people, time.Now)
 	for _, tz := range []string{"", "Local", "Mars/Base", "../etc/passwd"} {
-		if _, _, err := s.Join(context.Background(), "1.1.1.1", code, tz, "en"); !errors.Is(err, account.ErrTimezone) {
+		if _, _, err := s.Join(context.Background(), "1.1.1.1", tz, "en"); !errors.Is(err, account.ErrTimezone) {
 			t.Errorf("%q: got %v, want ErrTimezone", tz, err)
 		}
 	}
@@ -57,9 +23,9 @@ func TestJoinRejectsAnUnknownTimezone(t *testing.T) {
 
 func TestTokensAreStoredHashed(t *testing.T) {
 	pool := testdb.New(t)
-	s := account.New(pool, code, time.Now)
+	s := account.New(pool, people, time.Now)
 	ctx := context.Background()
-	session, restore, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	session, restore, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,9 +41,9 @@ func TestTokensAreStoredHashed(t *testing.T) {
 }
 
 func TestNewRestoreLinkReplacesTheOld(t *testing.T) {
-	s := account.New(testdb.New(t), code, time.Now)
+	s := account.New(testdb.New(t), people, time.Now)
 	ctx := context.Background()
-	session, old, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	session, old, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,9 +69,9 @@ func TestNewRestoreLinkReplacesTheOld(t *testing.T) {
 
 func TestSessionsExpire(t *testing.T) {
 	now := time.Now()
-	s := account.New(testdb.New(t), code, func() time.Time { return now })
+	s := account.New(testdb.New(t), people, func() time.Time { return now })
 	ctx := context.Background()
-	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	session, _, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,33 +82,60 @@ func TestSessionsExpire(t *testing.T) {
 }
 
 func TestAGuesserNeverLocksOutOthers(t *testing.T) {
-	s := account.New(testdb.New(t), code, time.Now)
+	s := account.New(testdb.New(t), people, time.Now)
 	ctx := context.Background()
-	for i := range 150 {
-		_, _, _ = s.Join(ctx, fmt.Sprintf("10.0.0.%d", i), "wrong", "UTC", "en")
+	_, link, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); err != nil {
-		t.Fatalf("a friend with the right code: %v", err)
+	for range 10 {
+		if _, err := s.Restore(ctx, "6.6.6.6", "guess"); !errors.Is(err, account.ErrNoSession) {
+			t.Fatalf("got %v, want ErrNoSession", err)
+		}
+	}
+	if _, err := s.Restore(ctx, "6.6.6.6", link); !errors.Is(err, account.ErrTooMany) {
+		t.Fatalf("the 11th try: got %v, want ErrTooMany", err)
+	}
+	if _, err := s.Restore(ctx, "1.1.1.1", link); err != nil {
+		t.Fatalf("someone else: %v", err)
 	}
 }
 
-func TestFriendsOnOneNetworkCanAllJoin(t *testing.T) {
-	s := account.New(testdb.New(t), code, time.Now)
-	for i := range 15 {
-		if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC", "en"); err != nil {
-			t.Fatalf("friend %d: %v", i+1, err)
-		}
+func TestNewBoardsPerAddressAreLimited(t *testing.T) {
+	now := time.Now()
+	s := account.New(testdb.New(t), people, func() time.Time { return now })
+	join := func(address string) error {
+		_, _, err := s.Join(context.Background(), address, "UTC", "en")
+		return err
 	}
-	if _, _, err := s.Join(context.Background(), "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrJoins) {
-		t.Fatalf("got %v, want ErrJoins", err)
+	for hour := range 3 {
+		for i := range 20 {
+			if err := join("1.1.1.1"); err != nil {
+				t.Fatalf("hour %d, board %d: %v", hour, i+1, err)
+			}
+		}
+		if err := join("1.1.1.1"); !errors.Is(err, account.ErrJoins) {
+			t.Fatalf("hour %d: got %v, want ErrJoins", hour, err)
+		}
+		now = now.Add(time.Hour)
+	}
+	if err := join("1.1.1.1"); !errors.Is(err, account.ErrJoins) {
+		t.Fatalf("after 60 in a day: got %v, want ErrJoins", err)
+	}
+	if err := join("2.2.2.2"); err != nil {
+		t.Fatalf("another address: %v", err)
+	}
+	now = now.Add(24 * time.Hour)
+	if err := join("1.1.1.1"); err != nil {
+		t.Fatalf("the next day: %v", err)
 	}
 }
 
 func TestAUsedSessionIsRenewed(t *testing.T) {
 	now := time.Now()
-	s := account.New(testdb.New(t), code, func() time.Time { return now })
+	s := account.New(testdb.New(t), people, func() time.Time { return now })
 	ctx := context.Background()
-	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	session, _, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,9 +154,9 @@ func TestAUsedSessionIsRenewed(t *testing.T) {
 
 func TestSignOutAndDelete(t *testing.T) {
 	pool := testdb.New(t)
-	s := account.New(pool, code, time.Now)
+	s := account.New(pool, people, time.Now)
 	ctx := context.Background()
-	phone, link, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	phone, link, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,24 +191,24 @@ func TestSignOutAndDelete(t *testing.T) {
 
 func TestUsersAreLimited(t *testing.T) {
 	pool := testdb.New(t)
-	s := account.New(pool, code, time.Now)
+	s := account.New(pool, people, time.Now)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone) SELECT convert_to(n::text, 'UTF8'), 'UTC' FROM generate_series(1, $1) n", account.MaxUsers); err != nil {
+	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone) SELECT convert_to(n::text, 'UTF8'), 'UTC' FROM generate_series(1, $1) n", people); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrFull) {
+	if _, _, err := s.Join(ctx, "1.1.1.1", "UTC", "en"); !errors.Is(err, account.ErrFull) {
 		t.Fatalf("got %v, want ErrFull", err)
 	}
 }
 
 func TestAnEmptyBoardDoesNotKeepItsPlace(t *testing.T) {
 	pool := testdb.New(t)
-	s := account.New(pool, code, time.Now)
+	s := account.New(pool, people, time.Now)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", account.MaxUsers); err != nil {
+	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", people); err != nil {
 		t.Fatal(err)
 	}
-	session, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "id")
+	session, _, err := s.Join(ctx, "1.1.1.1", "UTC", "id")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,9 +218,9 @@ func TestAnEmptyBoardDoesNotKeepItsPlace(t *testing.T) {
 }
 
 func TestSignOutOthers(t *testing.T) {
-	s := account.New(testdb.New(t), code, time.Now)
+	s := account.New(testdb.New(t), people, time.Now)
 	ctx := context.Background()
-	mine, link, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	mine, link, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,15 +252,15 @@ func TestSignOutOthers(t *testing.T) {
 
 func TestPhotosOnTheBoardKeepAPlace(t *testing.T) {
 	pool := testdb.New(t)
-	s := account.New(pool, code, time.Now)
+	s := account.New(pool, people, time.Now)
 	ctx := context.Background()
-	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", account.MaxUsers); err != nil {
+	if _, err := pool.Exec(ctx, "INSERT INTO users (restore_hash, timezone, created_at) SELECT convert_to(n::text, 'UTF8'), 'UTC', now() - interval '8 days' FROM generate_series(1, $1) n", people); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, "INSERT INTO board_photos (user_id, id, photo, added_at) SELECT id, gen_random_uuid(), 'x', now() FROM users"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en"); !errors.Is(err, account.ErrFull) {
+	if _, _, err := s.Join(ctx, "1.1.1.1", "UTC", "en"); !errors.Is(err, account.ErrFull) {
 		t.Fatalf("got %v, want ErrFull", err)
 	}
 }
@@ -275,9 +268,9 @@ func TestPhotosOnTheBoardKeepAPlace(t *testing.T) {
 func TestOldSessionsMakeRoom(t *testing.T) {
 	pool := testdb.New(t)
 	now := time.Now()
-	s := account.New(pool, code, func() time.Time { return now })
+	s := account.New(pool, people, func() time.Time { return now })
 	ctx := context.Background()
-	first, link, err := s.Join(ctx, "1.1.1.1", code, "UTC", "en")
+	first, link, err := s.Join(ctx, "1.1.1.1", "UTC", "en")
 	if err != nil {
 		t.Fatal(err)
 	}

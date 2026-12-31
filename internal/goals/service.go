@@ -40,7 +40,9 @@ var (
 )
 
 // Topics are what a goal can be about. The app has photos for each.
-var Topics = []string{"", "money", "run", "food", "move", "read", "travel", "work", "care", "calm", "people"}
+var Topics = []string{"", "money", "run", "food", "move", "read", "travel", "work", "care", "calm", "people",
+	"study", "language", "job", "business", "content", "code", "write", "debt", "home", "wedding",
+	"kids", "sleep", "weight", "faith", "phone", "tidy", "music", "art", "drive", "quit"}
 
 // InvalidError names the field that needs fixing.
 type InvalidError struct {

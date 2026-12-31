@@ -175,7 +175,7 @@ async function call<T = void>(method: string, path: string, body?: unknown): Pro
 
 export const api = {
   me: () => call<Me>('GET', '/api/me'),
-  join: (code: string, timezone: string, language: string) => call<{ restore: string }>('POST', '/api/join', { code, timezone, language }),
+  join: (timezone: string, language: string) => call<{ restore: string }>('POST', '/api/join', { timezone, language }),
   restore: (restore: string) => call('POST', '/api/restore', { restore }),
   newRestoreLink: () => call<{ restore: string }>('POST', '/api/restore-link'),
   signOutOthers: () => call<{ restore: string }>('POST', '/api/sign-out-others'),

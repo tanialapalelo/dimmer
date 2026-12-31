@@ -12,10 +12,11 @@ installing only work over HTTPS.
    | Name | Value |
    |---|---|
    | `POSTGRES_PASSWORD` | from `openssl rand -hex 24` |
-   | `INVITE_CODE` | from `openssl rand -hex 16` |
    | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | from step 1 |
    | `SITE_URL` | the public address |
    | `ANTHROPIC_API_KEY` | optional; set a monthly limit at the provider too |
+   | `CONTACT` | where people can ask about their data: `https://…` or `mailto:…`. It is public |
+   | `MAX_PEOPLE` | optional, 500 when left out |
    | `APP_PORT` | optional, 8137 when left out |
 
 3. Start it, from the root of the repo:
@@ -25,8 +26,9 @@ installing only work over HTTPS.
    ```
 
 4. Adapt `nginx.conf.example`, run `nginx -t` and reload nginx.
-5. Open the site, join with the invite code, turn on reminders and send a test
-   notification from Settings.
+5. Open the site on a phone, start a board, turn on reminders and send a test
+   notification from Settings. Do this before telling anyone about it.
+6. Do the restore check below after the first night.
 
 ## Backups
 
@@ -58,7 +60,20 @@ docker start dimmer-live-app-1
 Back up, `git pull`, then run the command of step 3 again. The database is
 brought up to date when the server starts.
 
-## Inviting people
+## Who can join
 
-Everyone with the invite code can join, up to 50 people. To close the door,
-change `INVITE_CODE` and start again; those who joined stay.
+Everyone who finds the site can start a board, until there are `MAX_PEOPLE`.
+A board without a goal or a photo stops counting after a day. From one address
+20 new boards an hour and 60 a day are accepted.
+
+- **No more new people:** set `MAX_PEOPLE=0` and run step 3 again. Those who
+  have a board keep it.
+- **More room:** raise it, but look at the disk first. One person can fill at
+  most 12 MB with photos, and every backup holds all of them. 500 people who all
+  do that need 6 GB, and 14 backups 84 GB.
+
+See how many people there are and what they take:
+
+```bash
+docker exec dimmer-live-db-1 psql -U dimmer -c "SELECT count(*) AS boards, pg_size_pretty(pg_database_size('dimmer')) AS size FROM users"
+```

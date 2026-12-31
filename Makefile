@@ -28,7 +28,7 @@ web:
 db:
 	$(COMPOSE) up -d --wait db
 
-# The whole app on http://localhost:8137, with an invite code to join.
+# The whole app on http://localhost:8137.
 try: db
 	./scripts/try.sh
 
