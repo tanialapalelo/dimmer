@@ -144,7 +144,7 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
       <Panel look="data" title={t('Your data')}>
         <p>{t('Download your goals, steps, notes, check-ins and photos as one file.')}</p>
         <button className="secondary" onClick={download}>{t('Download everything')}</button>
-        <a href="/privacy">{t('What Dimmer saves')}</a>
+        <a href="/privacy">{t('Privacy')}</a>
       </Panel>
       <Panel look="leave" title={t('Leave')}>
         {asking !== 'out' && <button className="secondary" onClick={() => setAsking('out')}>{t('Sign out on this phone')}</button>}

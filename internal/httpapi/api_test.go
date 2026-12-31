@@ -634,3 +634,34 @@ func TestAScriptIsSlowedDown(t *testing.T) {
 	other, _ := join(t, srv)
 	other.want(204, "PUT", "/api/language", map[string]string{"language": "en"})
 }
+
+func TestCookiesWithoutHTTPSOnlyOnOnesOwnComputer(t *testing.T) {
+	pool := testdb.New(t)
+	for _, local := range []bool{false, true} {
+		h := httpapi.New(httpapi.Deps{DB: pool, Accounts: account.New(pool, 500, time.Now), Goals: goals.New(pool, time.Now), Local: local})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/join", strings.NewReader(`{"timezone":"UTC"}`)))
+		plain := ""
+		for _, c := range w.Result().Cookies() {
+			if !c.HttpOnly || c.SameSite != http.SameSiteLaxMode {
+				t.Errorf("a script or another site can use %q", c.Name)
+			}
+			if !c.Secure {
+				plain = c.Value
+			}
+		}
+		if (plain != "") != local {
+			t.Fatalf("local %v: cookie without https %q", local, plain)
+		}
+		if !local {
+			continue
+		}
+		r := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+		r.AddCookie(&http.Cookie{Name: "session", Value: plain})
+		w = httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusOK {
+			t.Fatalf("Safari on this computer: %d", w.Code)
+		}
+	}
+}

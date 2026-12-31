@@ -71,7 +71,7 @@ func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if cfg.Contact == "" {
+	if cfg.Contact == "" && !cfg.Local() {
 		logger.Warn("CONTACT is not set: people can't see who to ask about their data")
 	}
 
@@ -89,7 +89,16 @@ func run(logger *slog.Logger) error {
 	if err := goalService.DateSteps(ctx); err != nil {
 		return err
 	}
-	sender := push.NewSender(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.SiteURL, &http.Client{
+	if cfg.VAPIDPublicKey == "" {
+		if cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, err = push.Keys(ctx, pool); err != nil {
+			return err
+		}
+	}
+	contact := cfg.SiteURL
+	if cfg.Local() {
+		contact = "https://dimmer.example" // some push services refuse localhost
+	}
+	sender := push.NewSender(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, contact, &http.Client{
 		Timeout: 10 * time.Second,
 		// A push service never redirects, so a redirect is a way to somewhere else.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -106,12 +115,13 @@ func run(logger *slog.Logger) error {
 		Handler: httpapi.New(httpapi.Deps{
 			DB: pool, Accounts: account.New(pool, cfg.MaxPeople, time.Now), Goals: goalService,
 			Subscriptions: push.NewStore(pool), Reminders: reminders, Planner: plans, Quota: planner.NewQuota(pool, time.Now), PushKey: cfg.VAPIDPublicKey,
-			Static: web.Dist(), SiteURL: cfg.SiteURL, Contact: cfg.Contact, Logger: logger, Version: version, TrustProxy: cfg.TrustProxy,
+			Static: web.Dist(), SiteURL: cfg.SiteURL, Local: cfg.Local(), Contact: cfg.Contact, Logger: logger, Version: version, TrustProxy: cfg.TrustProxy,
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
 	}
 
 	remindersDone := make(chan struct{})
@@ -122,7 +132,7 @@ func run(logger *slog.Logger) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("listening", "addr", cfg.Addr)
+		logger.Info("listening", "addr", cfg.Addr, "open", cfg.SiteURL)
 		errCh <- srv.ListenAndServe()
 	}()
 

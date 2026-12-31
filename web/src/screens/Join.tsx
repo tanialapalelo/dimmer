@@ -39,7 +39,7 @@ export function Join({ onJoined }: { onJoined: (restore?: string) => Promise<voi
       {iphone && <p className="notice">{t('On iPhone, install Dimmer first: tap Share (it may be under the … button), then Add to Home Screen, and start from there. Reminders only work that way.')}</p>}
       {error?.at === 'start' && <p role="alert">{error.text}</p>}
       <button className="primary" disabled={busy} onClick={() => void start()}>{t('Start my board')}</button>
-      <p className="soft">{t('Free, without an account or an email address. Your goals are only for you.')} <a href="/privacy">{t('What Dimmer saves')}</a></p>
+      <p className="soft">{t('Free, without an account or an email address.')} <a href="/privacy">{t('Privacy')}</a></p>
       <form className="have stack" onSubmit={open}>
         <label className="field">
           {t('Already have a board? Paste its restore link')}
