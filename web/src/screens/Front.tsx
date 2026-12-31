@@ -31,7 +31,7 @@ const FACTS: [string, string, Text, Text][] = [
   ['latte', '#5b2a5e', 'It picks the days', 'Say how often you want to work on a goal, and Dimmer spreads the steps over your week. It never picks more than three for one day, and they can show up in the calendar you already use.'],
   ['shoes', '#9a3b2e', 'It helps you start', 'A reminder at the time you choose, and a timer of five minutes for when you do not feel like it. If today is not the day, the step moves to another one.'],
   ['view', '#1f4a3c', 'It tells you if you are closer', 'There is nothing extra to fill in. From the steps you tick and the amounts you add, you see for each goal whether you are closer, on plan or standing still.'],
-  ['lily', '#8a2a52', 'It stays yours', 'No name, no email, no ads and no trackers. You can download everything or delete it whenever you want.'],
+  ['lily', '#8a2a52', 'It stays yours', 'No name, no email and no ads. You can download everything or delete it whenever you want.'],
 ]
 
 /** What Dimmer is, for people who have no board here yet. children is the way in. */

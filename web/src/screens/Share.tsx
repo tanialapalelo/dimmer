@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Arranged, Goal, Me } from '../lib/api'
+import { count } from '../lib/count'
 import { useArrangement, type Change } from '../lib/arrangement'
 import { useColumns } from '../lib/columns'
 import { useDrag } from '../lib/drag'
@@ -89,6 +90,7 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
   async function share() {
     try {
       await navigator.share({ files: [made!.file] })
+      count('picture-shared')
     } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(t("Sharing didn't work here. Save the picture instead."))
     }

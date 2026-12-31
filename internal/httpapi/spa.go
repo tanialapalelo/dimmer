@@ -26,7 +26,7 @@ var pages = map[string]page{
 	"/": {title: "Dimmer: a {year} vision board with one small step a day",
 		about: "Make a vision board for {year}. Dimmer turns every goal into small steps, picks the days, fits them to your energy and shows whether you are getting closer."},
 	"/privacy": {title: "Privacy | Dimmer",
-		about: "What Dimmer saves, who can see it, and how to take it along or delete it. No name, no email, no ads and no trackers."},
+		about: "What Dimmer saves, who can see it, and how to take it along or delete it. No name, no email and no ads."},
 	"/restore": {title: "Open your board | Dimmer", about: "Opens your board on another phone.", hidden: true},
 }
 
@@ -35,7 +35,7 @@ var lost = page{title: "Not found | Dimmer", about: "There is nothing at this ad
 // spaHandler serves the built web app. Real files (JS, CSS, icons) are served
 // as they are; any other path outside assets/ gets the page, with its own title
 // and, when the app has no such address, the status 404.
-func spaHandler(static fs.FS, site, contact string, ai bool) http.Handler {
+func spaHandler(static fs.FS, site, contact, countID string, ai bool) http.Handler {
 	index, err := []byte(nil), fs.ErrNotExist
 	if static != nil {
 		index, err = fs.ReadFile(static, "index.html")
@@ -70,7 +70,7 @@ func spaHandler(static fs.FS, site, contact string, ai bool) http.Handler {
 		clean := path.Clean("/" + r.URL.Path)
 		name := strings.TrimPrefix(clean, "/")
 		if name == "" || name == "index.html" {
-			servePage(w, r, index, site, contact, ai, "/")
+			servePage(w, r, index, site, contact, countID, ai, "/")
 			return
 		}
 		// A folder is no file, and its list of files is nobody's business.
@@ -81,7 +81,7 @@ func spaHandler(static fs.FS, site, contact string, ai bool) http.Handler {
 				http.NotFound(w, r)
 				return
 			}
-			servePage(w, r, index, site, contact, ai, clean)
+			servePage(w, r, index, site, contact, countID, ai, clean)
 			return
 		}
 
@@ -103,7 +103,7 @@ func spaHandler(static fs.FS, site, contact string, ai bool) http.Handler {
 }
 
 // servePage fills in what index.html says about the address that was asked for.
-func servePage(w http.ResponseWriter, r *http.Request, index []byte, site, contact string, ai bool, at string) {
+func servePage(w http.ResponseWriter, r *http.Request, index []byte, site, contact, countID string, ai bool, at string) {
 	p, known := pages[at]
 	status := http.StatusOK
 	if !known {
@@ -122,7 +122,7 @@ func servePage(w http.ResponseWriter, r *http.Request, index []byte, site, conta
 	fill := func(text string) string { return html.EscapeString(strings.ReplaceAll(text, "{year}", year)) }
 	filled := strings.NewReplacer(
 		"%TITLE%", fill(p.title), "%ABOUT%", fill(p.about), "%URL%", html.EscapeString(site+at),
-		"%SITE%", html.EscapeString(site), "%ROBOTS%", robots, "%YEAR%", year, "%CONTACT%", html.EscapeString(contact), "%AI%", plans,
+		"%SITE%", html.EscapeString(site), "%ROBOTS%", robots, "%YEAR%", year, "%CONTACT%", html.EscapeString(contact), "%AI%", plans, "%COUNT%", html.EscapeString(countID),
 	).Replace(string(index))
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

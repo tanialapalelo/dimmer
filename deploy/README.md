@@ -16,6 +16,7 @@ installing only work over HTTPS.
    | `SITE_URL` | the public address |
    | `ANTHROPIC_API_KEY` | optional; set a monthly limit at the provider too |
    | `CONTACT` | where people can ask about their data: `https://…` or `mailto:…`. It is public, on the privacy page |
+   | `UMAMI_WEBSITE_ID` | optional, counts visits in your own Umami, see below |
    | `MAX_PEOPLE` | optional, 500 when left out |
    | `APP_PORT` | optional, 8137 when left out |
 
@@ -29,6 +30,17 @@ installing only work over HTTPS.
 5. Open the site on a phone, start a board, turn on reminders and send a test
    notification from Settings. Do this before telling anyone about it.
 6. Do the restore check below after the first night.
+
+## Counting visits
+
+Optional, with an [Umami](https://umami.is) of your own. The page sends its
+counts to `/count` on its own address and nginx passes them on, so no script of
+Umami is loaded. What can be counted is written out in `web/src/lib/count.ts`,
+and the privacy page says so as soon as it is on.
+
+1. Add a website in Umami, put its id in `UMAMI_WEBSITE_ID` and run step 3.
+2. In nginx, take the two parts about `/count` from `nginx.conf.example`, with
+   the local port of Umami.
 
 ## Backups
 
