@@ -66,7 +66,7 @@ func FromEnv() (Config, error) {
 	case c.DatabaseURL == "":
 		return Config{}, errors.New("DATABASE_URL is required")
 	case c.Contact != "" && !strings.HasPrefix(c.Contact, "https://") && !strings.HasPrefix(c.Contact, "mailto:"):
-		return Config{}, errors.New("CONTACT must start with https:// or mailto:")
+		return Config{}, errors.New("CONTACT must be an address that starts with https:// or mailto: in full")
 	case c.VAPIDPublicKey == "" || c.VAPIDPrivateKey == "":
 		return Config{}, errors.New("VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are required: run `server -vapid` once to make them")
 	case !strings.HasPrefix(c.SiteURL, "https://"):
