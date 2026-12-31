@@ -3,7 +3,7 @@ import { api, messageOf, type Goal } from '../lib/api'
 import { dateOf } from '../lib/month'
 import { daysAfter } from '../lib/spread'
 import { locale, t } from '../lib/words'
-import { DateInput } from './DatePick'
+import { MonthPick } from './MonthPick'
 
 interface Props {
   goal: Goal
@@ -41,8 +41,8 @@ export function Move({ goal, now, late, disabled, onMoved }: Props) {
     <>
       <button className="act" disabled={disabled || busy} onClick={() => void move(tomorrow)}>{t('Tomorrow')}</button>
       {saturday && <button className="act" disabled={disabled || busy} onClick={() => void move(saturday)}>{t('This weekend')}</button>}
-      {picking ? <DateInput label={t('Pick a date')} value="" min={tomorrow} open disabled={disabled || busy} onPick={(date) => void move(date)} />
-        : <button className="act" disabled={disabled || busy} onClick={() => setPicking(true)}>{t('Pick a date')}</button>}
+      <button className="act" aria-expanded={picking} disabled={disabled || busy} onClick={() => setPicking(!picking)}>{t('Pick a date')}</button>
+      {picking && <MonthPick label={t('Pick a date')} value="" min={tomorrow} disabled={disabled || busy} onPick={(date) => void move(date)} />}
     </>
   )
   return (

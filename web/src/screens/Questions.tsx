@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { titleOf, type Choice } from '../lib/catalog'
-import { QUESTIONS, optionsOf, takesDate, type Answers, type Ask } from '../lib/fit'
+import { setCurrency } from '../lib/currency'
+import { QUESTIONS, isMoney, moneyFor, optionsOf, otherMoney, takesDate, type Answers, type Ask } from '../lib/fit'
 import { ideaFor } from '../lib/ideas'
 import { ready } from '../lib/photos'
-import { longDate } from '../lib/progress'
 import { tinted } from '../lib/tinted'
 import { t } from '../lib/words'
+import { Money } from './Currency'
 import { DateInput } from './DatePick'
 import { Photo } from './Photo'
 
@@ -21,7 +22,7 @@ interface Props {
 
 /** One or two questions about a goal. Without an answer Dimmer makes a good guess. */
 export function Questions({ choice, at, of, answers, onNext, onSkip, onBack }: Props) {
-  const [given, setGiven] = useState(answers)
+  const [given, setGiven] = useState<Answers>(() => (choice.asks.some(isMoney) ? { ...answers, currency: moneyFor(answers) } : answers))
   const say = (ask: Ask, value: string) => setGiven((old) => ({ ...old, [ask]: old[ask] === value ? undefined : value }))
   const any = choice.asks.some((ask) => given[ask])
   return (
@@ -29,7 +30,7 @@ export function Questions({ choice, at, of, answers, onNext, onSkip, onBack }: P
       <figure><Photo src={ready(choice.photo)} width="(min-width: 800px) 50vw, 100vw" /><figcaption><h1>{titleOf(choice)}</h1>{of > 1 && <p>{t('Goal {n} of {all}', { n: at + 1, all: of })}</p>}</figcaption></figure>
       <div className="stack">
         {choice.asks.map((ask) => {
-          const options = optionsOf(ask, choice)
+          const options = optionsOf(ask, choice, moneyFor(given))
           const own = given[ask] !== undefined && !options.some((o) => o.value === given[ask]) ? given[ask] : ''
           return (
             <fieldset key={ask} className="stack">
@@ -37,7 +38,8 @@ export function Questions({ choice, at, of, answers, onNext, onSkip, onBack }: P
               <div className="answers">
                 {options.map((o) => <button key={o.value} type="button" className="word" aria-pressed={given[ask] === o.value} onClick={() => say(ask, o.value)}>{o.label}</button>)}
               </div>
-              {takesDate(ask) && <div className="own-date"><span>{own ? longDate(own) : t('Or a date of your own:')}</span><DateInput label={t('A date of your own')} value={own} onPick={(date) => setGiven((old) => ({ ...old, [ask]: date }))} /></div>}
+              {isMoney(ask) && <Money value={moneyFor(given)} onPick={(next) => { setCurrency(next); setGiven((old) => otherMoney(old, next)) }} />}
+              {takesDate(ask) && <div className="own-date"><span>{t('Or a date of your own:')}</span><DateInput label={t('A date of your own')} value={own} onPick={(date) => setGiven((old) => ({ ...old, [ask]: date }))} /></div>}
             </fieldset>
           )
         })}

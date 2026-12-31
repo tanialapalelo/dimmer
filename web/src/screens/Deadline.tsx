@@ -1,5 +1,4 @@
 import { dateOf } from '../lib/month'
-import { longDate } from '../lib/progress'
 import { t, type Text } from '../lib/words'
 import { DateInput } from './DatePick'
 
@@ -24,7 +23,7 @@ export function Deadline({ value, onChange }: { value: string | null; onChange: 
         <button type="button" className="word" aria-pressed={value === null} onClick={() => onChange(null)}>{t('No end date')}</button>
       </div>
       <div className="own-date">
-        <span>{value ? longDate(value) : t('Or a date of your own:')}</span>
+        <span>{t('Or a date of your own:')}</span>
         <DateInput label={t('A date of your own')} value={value ?? ''} onPick={onChange} />
       </div>
     </fieldset>

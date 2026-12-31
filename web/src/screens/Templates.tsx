@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { api, messageOf, type Goal } from '../lib/api'
-import { GROUPS, mix, search, titleOf, type Choice, type Group } from '../lib/catalog'
+import { GROUPS, has, mix, search, titleOf, type Choice, type Group } from '../lib/catalog'
 import { draftOf, inputFrom, lighten, missing, type Answers, type Draft } from '../lib/fit'
 import { ideaFor } from '../lib/ideas'
 import { ready } from '../lib/photos'
@@ -110,11 +110,11 @@ export function Templates({ goals, breakUntil, at, onAt, onBack, onStart, onFail
         else makePlan(all)
       }} />
   }
-  return <Choose picked={picked} created={created} onToggle={toggle} onNext={() => { if (open.length) onAt(0); else void onSaved() }} onOwn={onOwn} />
+  return <Choose goals={goals} picked={picked} created={created} onToggle={toggle} onNext={() => { if (open.length) onAt(0); else void onSaved() }} onOwn={onOwn} />
 }
 
 /** About seventy goals, in groups or found by a word. */
-function Choose({ picked, created, onToggle, onNext, onOwn }: { picked: Choice[]; created: string[]; onToggle: (choice: Choice) => void; onNext: () => void; onOwn: (title: string) => void }) {
+function Choose({ goals, picked, created, onToggle, onNext, onOwn }: { goals: Goal[]; picked: Choice[]; created: string[]; onToggle: (choice: Choice) => void; onNext: () => void; onOwn: (title: string) => void }) {
   const [group, setGroup] = useState<Group>()
   const [text, setText] = useState('')
   const looked = text.trim()
@@ -134,15 +134,16 @@ function Choose({ picked, created, onToggle, onNext, onOwn }: { picked: Choice[]
           {GROUPS.map(([g, label]) => <button key={g} className="word" aria-pressed={group === g && !looked} onClick={() => { setGroup(g); setText('') }}>{t(label)}</button>)}
         </div>
         <ul className="tiles" aria-label={t('Ideas')}>
-          {shown.map((choice) => (
-            <li key={choice.id} style={tinted(ideaFor({ title: '', topic: choice.topic }).color)}>
-              <button aria-pressed={picked.includes(choice)} disabled={created.includes(choice.id)} onClick={() => onToggle(choice)}>
+          {shown.map((choice) => {
+            const mine = !picked.includes(choice) && has(choice, goals)
+            return <li key={choice.id} style={tinted(ideaFor({ title: '', topic: choice.topic }).color)}>
+              <button aria-pressed={picked.includes(choice)} disabled={mine || created.includes(choice.id)} onClick={() => onToggle(choice)}>
                 <Photo src={ready(choice.photo)} width="(min-width: 800px) 280px, 45vw" />
                 <b>{titleOf(choice)}</b>
-                <i><Check /></i>
+                {mine ? <small>{t('On your board')}</small> : <i><Check /></i>}
               </button>
             </li>
-          ))}
+          })}
         </ul>
         {shown.length === 0 && <p role="status">{t('Nothing with “{text}” yet. Write it yourself, and Dimmer helps with the steps.', { text: looked })}</p>}
       </div>

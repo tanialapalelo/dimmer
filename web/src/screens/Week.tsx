@@ -3,7 +3,7 @@ import { api, messageOf, type Goal, type Level } from '../lib/api'
 import { dateOf } from '../lib/month'
 import { daysAfter } from '../lib/spread'
 import { tinted } from '../lib/tinted'
-import { countWeek, markOf, weekDays } from '../lib/week'
+import { countWeek, markOf, nextLine, weekDays } from '../lib/week'
 import { locale, t } from '../lib/words'
 import { AddAmount } from './AddAmount'
 import { Check } from './Icons'
@@ -61,6 +61,7 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
           {goals.map((g) => (
             <li key={g.id} style={tinted(colors.get(g.id))}>
               <b>{g.title}</b>
+              {nextLine(g, now, level) && <p>{nextLine(g, now, level)}</p>}
               <div className="cells">
                 {days.map((date) => {
                   const mark = markOf(g, date, now)
@@ -89,6 +90,10 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
           ))}
         </ul>
       </div>
+      <p className="soft key" aria-hidden="true">
+        <span><i className="ring" />{t('planned')}</span><span><Check />{t('done')}</span>
+        {goals.some((g) => g.kind === 'number' && !g.reached) && <span><b>+</b>{t('Add an amount')}</span>}
+      </p>
       {error && <p role="alert">{error}</p>}
     </section>
   )

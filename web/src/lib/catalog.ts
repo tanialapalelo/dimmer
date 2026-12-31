@@ -1,4 +1,4 @@
-import type { Kind } from './api'
+import type { Goal, Kind } from './api'
 import type { Topic } from './ideas'
 import type { Ask } from './fit'
 import { t, type Text, language } from './words'
@@ -209,7 +209,7 @@ const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
     project('dream-trip', 'travel', 'wing',
       { title: 'Take a dream trip', line: 'I see more of the world.', steps: ['Pick the place', 'Pick the dates', 'Write a budget', 'Check my passport and visa', 'Book the tickets', 'Book a place to stay', 'Make a list of what I want to see', 'Pack'] },
       { title: 'Liburan impian', line: 'Aku melihat lebih banyak dunia.', steps: ['Pilih tempatnya', 'Pilih tanggalnya', 'Tulis anggaran', 'Cek paspor dan visa', 'Pesan tiket', 'Pesan penginapan', 'Tulis yang ingin kulihat', 'Berkemas'] }),
-    saving('trip-fund', 'travel', 'cove', { title: 'Save for a trip', line: 'Every bit brings me closer.' }, { title: 'Nabung liburan', line: 'Setiap rupiah membawaku lebih dekat.' }),
+    saving('trip-fund', 'travel', 'cove', { title: 'Save for a trip', line: 'Every bit brings me closer.' }, { title: 'Nabung liburan', line: 'Setiap tabungan membawaku lebih dekat.' }),
     count('new-places', 'travel', 'view', 1, [3, 5, 10],
       { title: 'Visit {n} new places', line: 'There is always somewhere new.', unit: 'places' },
       { title: 'Kunjungi {n} tempat baru', line: 'Selalu ada tempat baru.', unit: 'tempat' }, { amount: 3, asks: ['count'] }),
@@ -287,6 +287,16 @@ export const wordsOf = (c: Choice): Words => (language() === 'id' ? c.id_ : c.en
 export const titleOf = (c: Choice, amount = c.amount, days = c.perWeek): string => wordsOf(c).title.replace('{n}', String(amount ?? '')).replace('{d}', String(days)).replace(' 1 times', ' once')
 
 const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** Whether two names are the same to a person. */
+export const sameTitle = (a: string, b: string) => plain(a) === plain(b)
+/** The goal someone has from this choice already, in either language and with any number. One that is reached may come again. */
+export function has(c: Choice, goals: Goal[]): boolean {
+  const names = [c.en.title, c.id_.title].map((title) => {
+    const any = plain(title.replaceAll('{n}', '0').replaceAll('{d}', '0')).replace(/\b0 times\b/, '(?:\\d+ times|once)').replace(/\b0(?=x?\b)/, '\\d[\\d ]*')
+    return new RegExp(`^${any}$`)
+  })
+  return goals.some((g) => !g.reached && names.some((name) => name.test(plain(g.title))))
+}
 /** Goals with all of these words, in either language, in their name or group. */
 export function search(text: string): Choice[] {
   const words = plain(text).split(' ').filter(Boolean)

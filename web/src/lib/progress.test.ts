@@ -3,7 +3,7 @@ import { ideaFor } from './ideas'
 import { matchBoard } from './photo'
 import { picturesOf } from './photos'
 import { arrangedPins, inColumns, pinsFor, toSaved, trade } from './pins'
-import { boardYear, progressOf, readNumber, rungs, suggested, withAmount, written } from './progress'
+import { amount, boardYear, progressOf, readNumber, rungs, suggested, withAmount, written } from './progress'
 
 const piece = (title: string, done = false, heading = false) => ({ id: title, title, heading, done, doneOn: null, due: null, own: false })
 
@@ -137,4 +137,8 @@ describe('withAmount', () => {
   it('leaves today open when it was for yesterday', () => {
     expect(withAmount(debt, 30, '2027-01-04')).toMatchObject({ value: 50, doneToday: false, yesterday: { done: true } })
   })
+})
+
+it('keeps the cents of money that has them', () => {
+  expect([amount(12.5, 'USD'), amount(1234.56, 'EUR'), amount(500, 'USD'), amount(1234.56, 'IDR'), amount(67.5, 'kg')]).toEqual(['12.50 USD', '1,234.56 EUR', '500 USD', '1,235 IDR', '67.5 kg'])
 })
