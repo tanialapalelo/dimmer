@@ -49,6 +49,8 @@ legend { padding: 0; margin-bottom: 8px; }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
 /* Panels, in two columns where there is room */
 .settings { max-width: 1240px; margin: 0 auto; padding: 24px 12px 40px; columns: 2 460px; column-gap: 14px; }
+.broken { display: grid; place-content: center; min-height: 100vh; padding: 20px; }
+.hint:has(+ .settings) { margin: 14px max(12px, (100% - 1176px) / 2) 0; }
 .privacy { display: grid; justify-items: start; gap: 12px; max-width: 1080px; margin: 0 auto; padding: 0 12px 30px; }
 .privacy ul { display: grid; gap: 8px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .privacy li { position: relative; display: grid; align-items: center; overflow: hidden; padding: 8px 16px 12px; border-radius: 20px; background: var(--goal); }

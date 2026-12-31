@@ -51,13 +51,16 @@ export function rungs(goal: Goal, now = new Date()): Rung[] {
     ['This month', new Date(now.getFullYear(), now.getMonth() + 1, 0)],
     ['This week', plus(today, 6 - ((today.getDay() + 6) % 7))],
   ]
+  // Nobody saves exactly 992,898, so big numbers are round ones.
+  const step = Math.abs(target) >= 1000 ? 10 ** (Math.floor(Math.log10(Math.abs(target))) - 2) : 0
+  const round = (n: number) => (step ? Math.round(n / step) * step : n)
   const result: Rung[] = [{ label: 'The goal', date: goal.deadline, value: target }]
   let last = left
   for (const [label, to] of ends) {
     const days = daysBetween(today, to)
     // Today's own end adds nothing, and neither does one that comes with or after the one above it.
     if (days <= 0 || days >= last) continue
-    result.push({ label, date: dateOf(to), value: value + ((target - value) * days) / left })
+    result.push({ label, date: dateOf(to), value: round(value + ((target - value) * days) / left) })
     last = days
   }
   return result

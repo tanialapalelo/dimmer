@@ -14,6 +14,7 @@ import { Goals } from './screens/Goals'
 import { Join } from './screens/Join'
 import { KeepLink } from './screens/KeepLink'
 import { Privacy } from './screens/Privacy'
+import { Safe } from './screens/Safe'
 import { Back, Gear } from './screens/Icons'
 import { Restore } from './screens/Restore'
 import { Review } from './screens/Review'
@@ -54,7 +55,7 @@ async function readState(): Promise<State> {
 
 export function App() {
   useSyncExternalStore(onLanguage, language) // every text on screen changes with it
-  return window.location.pathname === '/privacy' ? <Privacy /> : <Dimmer />
+  return <Safe>{window.location.pathname === '/privacy' ? <Privacy /> : <Dimmer />}</Safe>
 }
 
 function Dimmer() {

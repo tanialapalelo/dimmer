@@ -6,7 +6,7 @@ import type { Shape } from './poster'
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
 // Raise the number when Goal, Todo or Me changes, so an old shape is never read.
-const KEY = 'dimmer-board-7'
+const KEY = 'dimmer-board-8'
 
 export const today = () => new Date().toDateString()
 
@@ -102,7 +102,7 @@ export function forgetBoard(): void {
     localStorage.removeItem(LOOK)
     localStorage.removeItem(NOT_YET)
     dropTimer()
-    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-board-4', 'dimmer-board-5', 'dimmer-board-6', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
+    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-board-4', 'dimmer-board-5', 'dimmer-board-6', 'dimmer-board-7', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }

@@ -114,7 +114,7 @@ export type Period = 'week' | 'month' | 'quarter' | 'year'
 
 export interface GoalReview {
   goalId: string
-  verdict: 'reached' | 'closer' | 'going' | 'still' | 'further' | 'unknown'
+  verdict: 'reached' | 'closer' | 'going' | 'still' | 'onplan' | 'further' | 'unknown'
   before: number | null // 0 to 1 of the way
   after: number | null
   expected: number | null // where an even pace would be
