@@ -17,6 +17,10 @@ server {
     real_ip_header CF-Connecting-IP;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
+    # Addresses of visitors are not kept. The privacy page would have to say so.
+    access_log off;
+    error_log /var/log/nginx/error.log crit;
+
     client_max_body_size 2m; # photos are up to 1 MB
     limit_req_status 429;
 
@@ -28,10 +32,9 @@ server {
         proxy_read_timeout 90s; # an AI plan can take a while
     }
 
-    # The address of a calendar is a secret, so it stays out of both logs. The
-    # error log would have it whenever a request is refused or Dimmer restarts.
+    # The address of a calendar is a secret, so it stays out of the
+    # error log too, whatever happens.
     location ^~ /api/calendar/ {
-        access_log off;
         error_log /dev/null crit;
         limit_req zone=dimmer burst=20 nodelay;
         proxy_pass http://127.0.0.1:8137;
