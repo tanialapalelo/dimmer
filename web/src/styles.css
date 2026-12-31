@@ -118,6 +118,7 @@ legend { padding: 0; margin-bottom: 8px; }
 .face input { position: absolute; z-index: 2; inset: 0; opacity: 0; cursor: pointer; }
 .face:has(:focus-visible) { outline: 2px solid var(--cream); outline-offset: 3px; }
 /* What kind of goal it is, as three cards */
+.away { margin-top: 10px; }
 .kinds { display: grid; gap: 8px; }
 .kinds button { display: grid; gap: 4px; align-content: start; padding: 14px 18px 16px; border: 1px solid var(--edge); border-radius: 18px; background: var(--raised); text-align: left; }
 .kinds b { font-weight: 400; font-style: italic; font-size: 1.263rem; line-height: 1.15; }

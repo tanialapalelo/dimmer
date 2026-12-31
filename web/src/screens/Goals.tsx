@@ -131,12 +131,12 @@ function Ladder({ goal, disabled, onTick, onDate }: LadderProps) {
         </dl>
       )}
       {steps.length === 0 && goal.deadline && <p className="soft">{t(late ? 'The date you picked, {date}, has passed. Pick a new one under Edit, or say that you reached this goal.' : 'By {date}', { date: longDate(goal.deadline) })}</p>}
-      {goal.pieces.length > 0 && (
+      {goal.kind === 'project' && goal.pieces.length > 0 && (
         <ol className="pieces" aria-label={t('Steps of {goal}', { goal: goal.title })}>
           {goal.pieces.map((p) => (
             <li key={p.id} data-done={p.done}>
               {p.heading ? <h3>{p.title}</h3> : <button className="tick" role="checkbox" aria-checked={p.done} disabled={disabled} onClick={() => onTick(p)}><i>{p.done && <Check />}</i>{p.title}</button>}
-              {!p.heading && !p.done && goal.kind === 'project' && <DatePick name={p.title} date={p.due} own={p.own} disabled={disabled} onPick={(date, own) => onDate(p, date, own)} />}
+              {!p.heading && !p.done && <DatePick name={p.title} date={p.due} own={p.own} disabled={disabled} onPick={(date, own) => onDate(p, date, own)} />}
             </li>
           ))}
         </ol>

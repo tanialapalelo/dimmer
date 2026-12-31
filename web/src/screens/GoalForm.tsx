@@ -13,7 +13,7 @@ import { guess } from '../lib/kinds'
 import { ready } from '../lib/photos'
 import { tinted } from '../lib/tinted'
 import { shrinkPhoto } from '../lib/photo'
-import { amount, boardYear, readNumber, written } from '../lib/progress'
+import { amount, boardYear, readNumber, stepsIn, written } from '../lib/progress'
 import { usualDays } from '../lib/spread'
 import { inputOf, keepFinished, stepsFrom, stepsOf, withDates, type Step } from '../lib/steps'
 import { t, type Text } from '../lib/words'
@@ -91,7 +91,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
   }
   function choose(kind: Kind) {
     setOwn((old) => ({ ...old, kind: true }))
-    setInput((old) => ({ ...old, kind, deadline: own.deadline || goal?.deadline ? old.deadline : deadlineFor(kind), perWeek: own.perWeek || goal ? old.perWeek : guess(old.title).perWeek ?? perWeekFor(kind) }))
+    setInput((old) => ({ ...old, kind, deadline: goal && kind === goal.kind ? goal.deadline : kind === 'habit' ? null : own.deadline || old.deadline ? old.deadline : goal?.deadline ?? deadlineFor(kind), perWeek: own.perWeek || goal ? old.perWeek : guess(old.title).perWeek ?? perWeekFor(kind) }))
     // A goal that becomes another kind gets a start for it, like a new one.
     const idea = ideaFor(input)
     if (!steps.some((s) => s.title)) setSteps(stepsOf(idea.steps))
@@ -151,7 +151,11 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
   const usual = goal && !input.days.length && goal.usual.length === input.perWeek && !goal.days.length ? goal.usual : chosen
   const days = input.days.length ? input.days : usual
   const dated = withDates(steps, { goal, deadline: input.deadline, others: goals.filter((g) => g.id !== goal?.id), breakUntil })
-  const showSteps = kind === 'project' || (goal !== undefined && goal.pieces.length > 0)
+  // What another kind doesn't use. Steps stay saved, so nobody loses them by trying a kind.
+  const away: string[] = []
+  if (goal && kind !== 'project' && stepsIn(goal).length) away.push(t('Its {steps} are put away, not deleted. Choose "Finish it step by step" to see them again.', { steps: stepCount(stepsIn(goal).length) }))
+  if (goal?.kind === 'number' && kind !== 'number' && goal.target !== null) away.push(t('Dimmer stops counting towards {target}.', { target: amount(goal.target, goal.unit) }))
+  if (goal?.deadline && goal.kind !== 'habit' && kind === 'habit') away.push(t('It goes on every week, so it has no end date.'))
 
   function problem(): [Text, string] | undefined {
     if (!input.title.trim()) return ['Name your goal.', 'title']
@@ -176,7 +180,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
     await run(async () => {
       if (savedId.current) await api.updateGoal(savedId.current, complete)
       else savedId.current = (await api.createGoal({ ...complete, key: key.current })).id
-      if (showSteps && changed) await api.setPieces(savedId.current, pieces)
+      if (kind === 'project' && changed) await api.setPieces(savedId.current, pieces)
       const now = readNumber(numbers.now)
       if (kind === 'number' && goal?.kind === 'number' && now !== undefined && now !== (goal.value ?? goal.start)) await api.checkIn([{ goalId: goal.id, value: now }])
       if (photo) await api.setPhoto(savedId.current, photo)
@@ -228,7 +232,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
             {photoShown ? <img src={photoShown} alt="" /> : <Photo src={ready(idea.photos[0]!)} width="(min-width: 1000px) 380px, 100vw" />}
             <b>{input.line || input.title}</b>
             <span>{preparing ? t('Preparing photo…') : photoShown ? t('Change photo') : t('Use my own photo')}</span>
-            <input type="file" accept="image/*" aria-label={t('Photo')} onChange={choosePhoto} />
+            <input type="file" accept="image/*" title="" aria-label={t('Photo')} onChange={choosePhoto} />
           </label>
 
           <div className="plan">
@@ -237,6 +241,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
               <div className="kinds">
                 {KINDS.map(([k, label, example]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => choose(k)}><b>{t(label)}</b><small>{t(example)}</small></button>)}
               </div>
+              <div role="status">{away.length > 0 && <p className="soft away">{away.join(' ')}</p>}</div>
             </fieldset>
 
             {kind === 'habit' && (
@@ -248,7 +253,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
                 </div>
                 <div className="stack box">
                   {rests ? <p>{t('It rests: it stays on your board, without days in your week.')}</p> : <Days legend={t('On which days?')} days={days} own={input.days.length > 0} onChange={pickDays} />}
-                  {goal?.deadline && <Deadline value={input.deadline} onChange={(d) => set('deadline', d)} />}
+                  {goal?.kind === 'habit' && goal.deadline && <Deadline value={input.deadline} onChange={(d) => set('deadline', d)} />}
                 </div>
               </>
             )}
@@ -269,11 +274,11 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
               </>
             )}
             {kind === 'project' && <div className="stack box wide"><Deadline value={input.deadline} onChange={pickDeadline} /></div>}
-            {showSteps && (
+            {kind === 'project' && (
               <section className="stack box wide">
                 <h2>{t('Steps')}</h2>
-                <p className="soft">{kind === 'project' ? t('Dimmer shows you one at a time. Tap a date to change it: a date you chose stays, and the others move along.') : t('These are from before this was a goal of this kind.')}</p>
-                <Steps steps={dated} dated={kind === 'project'} onChange={(change) => { setSteps(change); setOwn((old) => ({ ...old, steps: true })) }} />
+                <p className="soft">{t('Dimmer shows you one at a time. Tap a date to change it: a date you chose stays, and the others move along.')}</p>
+                <Steps steps={dated} dated onChange={(change) => { setSteps(change); setOwn((old) => ({ ...old, steps: true })) }} />
               </section>
             )}
 
