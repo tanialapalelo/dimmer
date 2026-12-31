@@ -90,6 +90,10 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
           ))}
         </ul>
       </div>
+      <p className="soft key" aria-hidden="true">
+        <span><i className="ring" />{t('planned')}</span><span><Check />{t('done')}</span>
+        {goals.some((g) => g.kind === 'number' && !g.reached) && <span><b>+</b>{t('Add an amount')}</span>}
+      </p>
       {error && <p role="alert">{error}</p>}
     </section>
   )
