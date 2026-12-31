@@ -1474,20 +1474,36 @@ describe('review', () => {
     await waitFor(() => expect(calls.some((c) => c.route === 'GET /api/review?period=year')).toBe(true))
   })
 
-  it('colors the days of the year', async () => {
-    await openReview({ 'GET /api/steps?month=2020': { body: { steps: [['a', '2020-01-04'], ['b', '2020-01-04'], ['b', '2020-01-05'], ['gone', '2020-01-06']].map(([goalId, date]) => ({ goalId, date })), earlier: false } } })
-    const year = within(screen.getByRole('region', { name: 'The days of 2020' }))
-    expect(await year.findByText('2 days with a step')).toBeVisible()
+  it('shows each period in its own way', async () => {
+    const steps = [['a', '2020-01-04'], ['b', '2020-01-04'], ['b', '2020-01-05'], ['a', '2020-01-06'], ['b', '2020-01-06'], ['gone', '2020-01-06']].map(([goalId, date]) => ({ goalId, date }))
+    const at = (from: string, to: string) => ({ body: { ...week, from, to, advice: null, notes: [] } })
+    await openReview({
+      'GET /api/steps?month=2020': { body: { steps, earlier: false } }, 'GET /api/steps?month=2020-01': { body: { steps, earlier: false } },
+      'GET /api/review?period=quarter': at('2020-01-01', '2020-03-31'), 'GET /api/review?period=year': at('2020-01-01', '2020-12-31'),
+    })
+    // A week names everything on its days.
+    const days = (await screen.findByRole('heading', { name: 'Day by day' })).closest('section')!
+    await waitFor(() => expect(days).toHaveTextContent('2 steps'))
+    expect(within(days).getByRole('heading', { name: 'Monday 6 Jan' }).closest('li')).toHaveTextContent('SaveRead')
+    // A quarter counts them for each goal and week.
+    await user.click(screen.getByRole('button', { name: 'Quarter' }))
+    expect(await screen.findByRole('img', { name: '30 Dec 2019: 2 steps, 6 Jan 2020: 1 step' })).toHaveTextContent('21')
+    // A year shows all days, in the colors of all goals.
+    await user.click(screen.getByRole('button', { name: 'Year' }))
+    const year = within(await screen.findByRole('region', { name: 'The days of 2020' }))
+    expect(await year.findByText('3 days with a step')).toBeVisible()
     expect(year.getAllByRole('img')).toHaveLength(12)
     expect(year.getAllByRole('img')[0]!.getAttribute('aria-label')).toMatch(/4.*: Save, .*5.*: /)
-    expect(year.getByText('More than one')).toBeVisible()
   })
 
-  it('shows the year that has the steps in the week around New Year', async () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 29, 12) })
+  it('shows the steps of both years in the week around New Year', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) })
     try {
-      await openReview({ 'GET /api/review?period=week': { body: { ...week, from: '2026-12-28', to: '2027-01-03' } } })
-      expect(screen.getByRole('region', { name: 'The days of 2026' })).toBeVisible()
+      const one = (goalId: string, date: string) => ({ body: { steps: [{ goalId, date }], earlier: false } })
+      await openReview({ 'GET /api/review?period=week': { body: { ...week, from: '2026-12-28', to: '2027-01-03' } }, 'GET /api/steps?month=2026-12': one('a', '2026-12-31'), 'GET /api/steps?month=2027-01': one('b', '2027-01-01') })
+      const days = screen.getByRole('heading', { name: 'Day by day' }).closest('section')!
+      await waitFor(() => expect(days).toHaveTextContent('2 steps'))
+      expect(within(days).getByRole('heading', { name: 'Friday 1 Jan' }).closest('li')).toHaveTextContent('Read')
     } finally {
       vi.useRealTimers()
     }
@@ -1534,15 +1550,18 @@ describe('calendar', () => {
     await openBoard({ 'GET /api/steps?month=2027-01': { body: {
       steps: [step('a', '2027-01-02'), ...['a', 'b', 'c', 'd', 'e'].map((id) => step(id, '2027-01-05')), step('gone', '2027-01-03')], earlier: false,
     } } })
-    expect(await screen.findByText('6 steps')).toBeVisible()
+    expect(await screen.findByText(/^6 steps/)).toBeVisible()
     const january = await month('January 2027')
     expect(within(january).getAllByRole('listitem')).toHaveLength(31)
     expect(day(january, 2)).toHaveTextContent('2 January: Run')
     expect(day(january, 2).querySelector('img')).toHaveAttribute('src', '/api/goals/a/photo?v=7')
     expect(day(january, 3)).toHaveTextContent(/^3$/)
     expect(day(january, 5)).toHaveTextContent('5 January: Run, Read, Cook, Save, Write')
-    expect(day(january, 5).querySelectorAll('img')).toHaveLength(4)
+    expect(day(january, 5).querySelectorAll('img')).toHaveLength(3)
+    expect(day(january, 5)).toHaveTextContent(/\+2$/) // never fewer than there are
     expect(day(january, 5)).toHaveAttribute('aria-current', 'date')
+    await user.click(within(day(january, 5)).getByRole('button'))
+    expect(screen.getByRole('status')).toHaveTextContent('5 January, 5 stepsRunReadCookSaveWrite')
   })
 
   it('follows the review to an earlier month', async () => {
@@ -1553,7 +1572,7 @@ describe('calendar', () => {
     })
     await screen.findByText('0 steps')
     await user.click(screen.getByRole('button', { name: 'Previous month' }))
-    expect(await screen.findByText('1 step')).toBeVisible()
+    expect(await screen.findByText(/^1 step/)).toBeVisible()
     expect(day(await month('December 2026'), 31)).toHaveTextContent('31 December: Read')
     const previous = screen.getByRole('button', { name: 'Previous month' })
     expect(previous).toHaveAttribute('aria-disabled', 'true')
@@ -1568,7 +1587,7 @@ describe('calendar', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong')
     works = true
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(await screen.findByText('1 step')).toBeVisible()
+    expect(await screen.findByText(/^1 step/)).toBeVisible()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -1578,7 +1597,7 @@ describe('calendar', () => {
     await screen.findByText('0 steps')
     steps = [step('a', '2027-01-05')]
     document.dispatchEvent(new Event('visibilitychange'))
-    expect(await screen.findByText('1 step')).toBeVisible()
+    expect(await screen.findByText(/^1 step/)).toBeVisible()
   })
 })
 

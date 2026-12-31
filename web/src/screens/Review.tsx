@@ -7,8 +7,10 @@ import { pictureOf, picturesOf } from '../lib/photos'
 import { amount, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
+import { DaysOfWeek } from './DaysOfWeek'
 import { Hint } from './Hint'
 import { Photo } from './Photo'
+import { Quarter } from './Quarter'
 import { Year } from './Year'
 import { Switch } from './Switch'
 import { Back, Forward } from './Icons'
@@ -20,12 +22,6 @@ const VERDICTS = { reached: 'Reached', closer: 'Closer', going: 'Kept going', st
 function nextTo(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number)
   return dateOf(new Date(y!, m! - 1, d! + days))
-}
-
-/** The week around New Year ends in a year that has no steps yet. */
-function yearOf(to?: string): string {
-  const today = dateOf(new Date())
-  return (to && to < today ? to : today).slice(0, 4)
 }
 
 /** Looks back: is each goal closer or further, and did the important ones come first? */
@@ -94,9 +90,10 @@ export function Review({ goals, onSwitch, onEdit }: { goals: Goal[]; onSwitch: (
           </ul>
         </section>
       )}
-      {period === 'month'
-        ? <Calendar goals={goals} month={data?.from.slice(0, 7)} />
-        : <Year goals={goals} year={yearOf(data?.to)} />}
+      {data && period === 'week' && <DaysOfWeek goals={goals} from={data.from} to={data.to} />}
+      {data && period === 'month' && <Calendar key={data.from} goals={goals} month={data.from.slice(0, 7)} />}
+      {data && period === 'quarter' && <Quarter goals={goals} from={data.from} to={data.to} />}
+      {data && period === 'year' && <Year goals={goals} year={data.from.slice(0, 4)} />}
     </div>
     </>
   )
