@@ -1,4 +1,4 @@
-import { CHOICES, GROUPS, mix, search, titleOf, wordsOf } from './catalog'
+import { CHOICES, GROUPS, has, mix, sameTitle, search, titleOf, wordsOf } from './catalog'
 import { setCurrency } from './currency'
 import { another, anotherStep, draftOf, inOther, inputFrom, otherMoney, lighten, missing, monthsUntil, optionsOf, type Ask } from './fit'
 import { ideaFor } from './ideas'
@@ -131,4 +131,16 @@ it('plans in the money of the person', () => {
   expect(inOther(plan, 'IDR')).toMatchObject({ target: '3,000,000', unit: 'IDR' })
   expect(inOther({ ...plan, target: '777', ownTarget: true }, 'IDR')).toMatchObject({ target: '777', unit: 'IDR' })
   expect(another(plan, 'target').target).toBe('1,200')
+})
+
+it('knows which goals someone has already', () => {
+  const mine = (title: string, more = {}) => CHOICES.filter((c) => has(c, [goal('a', title, more)])).map((c) => c.id)
+  // Each goal is found by its own name, in both languages and with the numbers a plan gives it, and by no other.
+  for (const lang of ['en', 'id'] as const) {
+    setLanguage(lang)
+    for (const c of CHOICES) for (const n of [1, 2, 30]) expect(mine(titleOf(c, n, Math.min(7, n))), titleOf(c)).toEqual([c.id])
+  }
+  expect(mine('Emergency fund', { reached: '2027-02-01' })).toEqual([])
+  expect(mine('My own thing')).toEqual([])
+  expect(sameTitle(' emergency  Fund!', 'Emergency fund')).toBe(true)
 })

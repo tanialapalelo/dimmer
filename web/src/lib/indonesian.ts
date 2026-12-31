@@ -469,6 +469,8 @@ export const INDONESIAN = {
   'Dimmer was updated. Close it and open it again.': 'Dimmer baru saja diperbarui. Tutup, lalu buka lagi.',
   'Every step needs a few words.': 'Setiap langkah perlu beberapa kata.',
   'Keep it to 60 steps.': 'Maksimal 60 langkah.',
+  'On your board': 'Sudah di papanmu',
+  'You already have this goal. Give it another name, or change the one you have.': 'Tujuan ini sudah ada. Beri nama lain, atau ubah yang sudah ada.',
   'Name your goal.': 'Beri nama tujuanmu.',
   'Keep this under 81 characters.': 'Maksimal 80 karakter.',
   'Pick a date.': 'Pilih tanggal.',

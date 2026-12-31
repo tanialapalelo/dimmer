@@ -497,6 +497,19 @@ describe('goal form', () => {
     expect(calls.some((c) => c.route === 'PUT /api/goals/a/photo')).toBe(true)
   })
 
+  it('does not add the same goal twice', async () => {
+    const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Emergency fund', { kind: 'number', start: 0, target: 100 })] } })
+    render(<App />)
+    await user.click(await screen.findByRole('button', { name: 'Goals' }))
+    await user.click(screen.getByRole('button', { name: 'Add a goal' }))
+    expect(screen.getByRole('button', { name: /^Emergency fund.*On your board/ })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Write my own goal' }))
+    await user.type(screen.getByLabelText('What do you want?'), 'emergency fund')
+    await user.click(screen.getByRole('button', { name: 'Save goal' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('You already have this goal.')
+    expect(calls.some((c) => c.route === 'POST /api/goals')).toBe(false)
+  })
+
   it('gives a goal a number', async () => {
     setCurrency('IDR')
     const calls = fakeServer({ 'GET /api/me': me, 'GET /api/goals': { body: [goal('a', 'Save money')] }, 'PUT /api/goals/a': { body: goal('a', 'Save money') } })

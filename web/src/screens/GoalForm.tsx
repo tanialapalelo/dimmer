@@ -7,6 +7,7 @@ import { Deadline } from './Deadline'
 import { Photo } from './Photo'
 import { Steps } from './Steps'
 import { TEMPLATES, ideaFor } from '../lib/ideas'
+import { sameTitle } from '../lib/catalog'
 import { currency, isCurrency, setCurrency } from '../lib/currency'
 import { guess } from '../lib/kinds'
 import { ready } from '../lib/photos'
@@ -154,6 +155,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
 
   function problem(): [Text, string] | undefined {
     if (!input.title.trim()) return ['Name your goal.', 'title']
+    if (!goal && !savedId.current && goals.some((g) => !g.reached && sameTitle(g.title, input.title))) return ['You already have this goal. Give it another name, or change the one you have.', 'title']
     if (kind === 'habit' && !input.stepMedium.trim()) return ['Fill in what you do.', 'stepMedium']
     if (kind === 'habit' && !input.stepLow.trim()) return ['Add a small step for low days.', 'stepLow']
     if (kind === 'project' && inputOf(steps).every((s) => s.heading)) return ['Add a step.', 'pieces']

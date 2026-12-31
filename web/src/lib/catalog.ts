@@ -1,4 +1,4 @@
-import type { Kind } from './api'
+import type { Goal, Kind } from './api'
 import type { Topic } from './ideas'
 import type { Ask } from './fit'
 import { t, type Text, language } from './words'
@@ -287,6 +287,16 @@ export const wordsOf = (c: Choice): Words => (language() === 'id' ? c.id_ : c.en
 export const titleOf = (c: Choice, amount = c.amount, days = c.perWeek): string => wordsOf(c).title.replace('{n}', String(amount ?? '')).replace('{d}', String(days)).replace(' 1 times', ' once')
 
 const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+/** Whether two names are the same to a person. */
+export const sameTitle = (a: string, b: string) => plain(a) === plain(b)
+/** The goal someone has from this choice already, in either language and with any number. One that is reached may come again. */
+export function has(c: Choice, goals: Goal[]): boolean {
+  const names = [c.en.title, c.id_.title].map((title) => {
+    const any = plain(title.replaceAll('{n}', '0').replaceAll('{d}', '0')).replace(/\b0 times\b/, '(?:\\d+ times|once)').replace(/\b0(?=x?\b)/, '\\d[\\d ]*')
+    return new RegExp(`^${any}$`)
+  })
+  return goals.some((g) => !g.reached && names.some((name) => name.test(plain(g.title))))
+}
 /** Goals with all of these words, in either language, in their name or group. */
 export function search(text: string): Choice[] {
   const words = plain(text).split(' ').filter(Boolean)
