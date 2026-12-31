@@ -46,6 +46,7 @@ type Deps struct {
 	PushKey string
 	Static  fs.FS  // the built web app; nil or empty serves a placeholder page
 	SiteURL string // the public address, for search engines and shared links
+	Local   bool   // only for the computer it runs on, without https
 	Contact string // a public link for questions, or empty
 	Logger  *slog.Logger
 	Version string
@@ -62,7 +63,8 @@ type Deps struct {
 
 const (
 	sessionCookie = "__Host-session"
-	maxJSON       = 64 << 10 // a full board with words on every photo
+	localCookie   = "session" // Safari keeps no secure cookie from http://localhost
+	maxJSON       = 64 << 10  // a full board with words on every photo
 )
 
 // Everything comes from this site, and nothing may embed it. Photos picked on
@@ -158,6 +160,9 @@ type userKey struct{}
 func (d Deps) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(sessionCookie)
+		if d.Local && err != nil {
+			c, err = r.Cookie(localCookie)
+		}
 		if err != nil {
 			writeError(w, http.StatusUnauthorized, "no_session", "There is no board on this phone yet.")
 			return
@@ -173,7 +178,7 @@ func (d Deps) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if u.Renewed {
-			setSession(w, c.Value)
+			d.setSession(w, c.Value)
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey{}, u)))
 	})
@@ -271,8 +276,10 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
+		h.Set("Cross-Origin-Opener-Policy", "same-origin")
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("X-Robots-Tag", "noindex")
+			h.Set("Cross-Origin-Resource-Policy", "same-origin")
 		}
 		h.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		next.ServeHTTP(w, r)

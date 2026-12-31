@@ -17,11 +17,17 @@ import (
 	"github.com/tanialapalelo/dimmer/internal/push"
 )
 
-func setSession(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", MaxAge: int(account.SessionLife.Seconds()),
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
-	})
+func (d Deps) setSession(w http.ResponseWriter, token string) {
+	d.cookie(w, token, int(account.SessionLife.Seconds()))
+}
+
+func (d Deps) cookie(w http.ResponseWriter, token string, maxAge int) {
+	c := &http.Cookie{Name: sessionCookie, Value: token, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode} //nolint:gosec // G124: secure, except for the extra one below on http://localhost
+	http.SetCookie(w, c)
+	if d.Local {
+		c.Name, c.Secure = localCookie, false
+		http.SetCookie(w, c)
+	}
 }
 
 func (d Deps) join(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +41,7 @@ func (d Deps) join(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	setSession(w, session)
+	d.setSession(w, session)
 	writeJSON(w, http.StatusOK, map[string]string{"restore": restore})
 }
 
@@ -50,7 +56,7 @@ func (d Deps) restore(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	setSession(w, session)
+	d.setSession(w, session)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -77,7 +83,7 @@ func (d Deps) signOut(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	leave(w)
+	d.leave(w)
 }
 
 func (d Deps) deleteAccount(w http.ResponseWriter, r *http.Request) {
@@ -85,12 +91,12 @@ func (d Deps) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		d.fail(w, r, err)
 		return
 	}
-	leave(w)
+	d.leave(w)
 }
 
 // leave makes the browser forget the session and the photos it kept.
-func leave(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Path: "/", MaxAge: -1, HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode})
+func (d Deps) leave(w http.ResponseWriter) {
+	d.cookie(w, "", -1)
 	w.Header().Set("Clear-Site-Data", `"cache"`)
 	w.WriteHeader(http.StatusNoContent)
 }

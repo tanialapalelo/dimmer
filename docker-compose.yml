@@ -1,13 +1,14 @@
-# Postgres 17 + the app from its image, as CI runs it. On a computer, `make try`
-# runs the app without an image and uses only the database from here.
+# Dimmer on your own computer: `docker compose up`, then open
+# http://localhost:8137. Nothing has to be filled in. For a server, see deploy/.
 #
-# Ports bind to 127.0.0.1 only. The database password is a throwaway value
-# for this local stack; real settings never enter git.
+# Only this computer can reach it: the ports bind to 127.0.0.1. That is why the
+# database can have a password everyone knows; real settings never enter git.
 name: dimmer
 
 services:
   db:
     image: postgres:17.9-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: dimmer
       POSTGRES_PASSWORD: dimmer-dev
@@ -25,11 +26,10 @@ services:
   app:
     build: .
     image: dimmer:local
+    restart: unless-stopped
     environment:
       DATABASE_URL: postgres://dimmer:dimmer-dev@db:5432/dimmer?sslmode=disable
-      SITE_URL: https://dimmer.example
-      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
-      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      SITE_URL: http://localhost:${APP_PORT:-8137}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-} # optional: AI plans
     ports:
       - "127.0.0.1:${APP_PORT:-8137}:8080"

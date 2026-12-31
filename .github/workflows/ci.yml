@@ -99,10 +99,7 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Start the whole app from its image
         run: |
-          docker compose build app
-          eval "$(docker run --rm dimmer:local -vapid)"
-          export VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY
-          docker compose up -d --wait
+          docker compose up -d --wait # as the README says, without any settings
       - name: Full journey in a browser
         working-directory: web
         run: |
