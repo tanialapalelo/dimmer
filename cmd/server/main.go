@@ -86,6 +86,9 @@ func run(logger *slog.Logger) error {
 	}
 
 	goalService := goals.New(pool, time.Now)
+	if err := goalService.DateSteps(ctx); err != nil {
+		return err
+	}
 	sender := push.NewSender(cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.SiteURL, &http.Client{
 		Timeout: 10 * time.Second,
 		// A push service never redirects, so a redirect is a way to somewhere else.

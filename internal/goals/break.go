@@ -64,6 +64,21 @@ func (s *Service) StartBreak(ctx context.Context, userID, until string) error {
 		if err != nil {
 			return err
 		}
+		// Steps that Dimmer planned in the break move to after it.
+		rows, err := tx.Query(ctx, `SELECT DISTINCT g.id::text FROM goals g JOIN pieces p ON p.goal_id = g.id
+			WHERE g.user_id = $1 AND g.kind = 'project' AND p.done_on IS NULL AND NOT p.due_own AND p.due BETWEEN $2 AND $3`, userID, today, last)
+		if err != nil {
+			return err
+		}
+		inBreak, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, id := range inBreak {
+			if err := s.spread(ctx, tx, id, today); err != nil {
+				return err
+			}
+		}
 		return weighWeek(ctx, tx, userID, today, false)
 	}))
 }

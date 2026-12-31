@@ -32,17 +32,30 @@ func Slot(now time.Time, remindAt string) (day time.Time, ok bool) {
 	return time.Time{}, false
 }
 
+// lateEvery is how often a step whose day has passed is named again. Every day
+// would be nagging, and never would lose it.
+const lateEvery = 7
+
 // Due returns the goals that still have a step to do on day, in priority order
-// like list. The first is the one to remind about.
+// like list. The first is the one to remind about. A step that is late comes
+// back the day after, and then once a week.
 func Due(list []goals.Goal, day time.Time) []goals.Goal {
 	date := day.Format(time.DateOnly)
 	var due []goals.Goal
 	for _, g := range list {
-		if !g.DoneToday && slices.ContainsFunc(g.Week, func(d goals.Day) bool { return d.Date == date }) {
+		if !g.DoneToday && (late(g, day) || slices.ContainsFunc(g.Week, func(d goals.Day) bool { return d.Date == date })) {
 			due = append(due, g)
 		}
 	}
 	return due
+}
+
+func late(g goals.Goal, day time.Time) bool {
+	if g.Next == nil || g.Next.Due == nil || g.Reached != nil {
+		return false
+	}
+	due, err := time.Parse(time.DateOnly, *g.Next.Due)
+	return err == nil && int(day.Sub(due).Hours()/24)%lateEvery == 1
 }
 
 // Level is where the next reminder starts, given whether each of the goal's

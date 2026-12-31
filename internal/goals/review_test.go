@@ -2,6 +2,7 @@ package goals_test
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"testing"
@@ -53,6 +54,11 @@ func (b *book) add(in goals.Input) string {
 	g, err := b.s.Create(context.Background(), b.u, in)
 	b.must(err)
 	return g.ID
+}
+
+// project is a goal with steps to finish.
+func project(title string) goals.Input {
+	return goals.Input{Kind: goals.Project, Title: title, PerWeek: 3}
 }
 
 func (b *book) value(id string, v float64) {
@@ -108,14 +114,14 @@ func TestReviewOfANumber(t *testing.T) {
 func TestReviewOfPiecesAndFeelings(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
-	pieces, feeling := b.add(input("Pieces")), b.add(input("Feeling"))
-	b.must(b.s.SetPieces(ctx, b.u, pieces, []goals.PieceInput{{Title: "A", Pieces: []string{"A1", "A2"}}, {Title: "B"}, {Title: "C"}}))
+	pieces, feeling := b.add(project("Pieces")), b.add(input("Feeling"))
+	b.must(b.s.SetPieces(ctx, b.u, pieces, []goals.PieceInput{{Title: "A", Heading: true}, {Title: "A1"}, {Title: "A2"}, {Title: "B"}, {Title: "C"}}))
 	b.on(1, 5)
 	first := b.list()[0].Next
 	b.must(b.s.MarkDone(ctx, b.u, pieces, "", "medium", first.ID))
 	b.must(b.s.CheckIn(ctx, b.u, "", []goals.CheckIn{{GoalID: feeling, Feeling: new(-1)}}))
 	r := b.review("week", "")
-	if g := r.Goals[0]; g.Verdict != "closer" || *g.Before != 0 || *g.After != 0.25 || g.Done != 1 || g.Planned != 2 || g.Pace != "" {
+	if g := r.Goals[0]; g.Verdict != "closer" || *g.Before != 0 || *g.After != 0.25 || g.Done != 1 || g.Planned != 1 || g.Pace != "" {
 		t.Errorf("pieces: %+v", g)
 	}
 	if g := r.Goals[1]; g.Verdict != "further" || g.After != nil {
@@ -176,48 +182,45 @@ func TestWaitingGoalsOweNothing(t *testing.T) {
 func TestPiecesStayDoneWhenMoved(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
-	id := b.add(input("Run"))
+	id := b.add(project("Run"))
 	set := func(p ...goals.PieceInput) { t.Helper(); b.must(b.s.SetPieces(ctx, b.u, id, p)) }
-	piece := func(title string, small ...string) goals.PieceInput {
-		return goals.PieceInput{Title: title, Pieces: small}
-	}
-	set(piece("Lern", "One", "Two"), piece("Race"))
-	for _, p := range b.list()[0].Pieces[0].Pieces {
+	step := func(title string) goals.PieceInput { return goals.PieceInput{Title: title} }
+	head := func(title string) goals.PieceInput { return goals.PieceInput{Title: title, Heading: true} }
+	set(head("Lern"), step("One"), step("Two"), step("Race"))
+	for _, p := range b.list()[0].Pieces[1:3] {
 		b.must(b.s.TickPiece(ctx, b.u, p.ID, true))
 	}
 	done := func(want ...string) {
 		t.Helper()
 		var got []string
-		for _, big := range b.list()[0].Pieces {
-			if len(big.Pieces) == 0 && big.Done {
-				got = append(got, big.Title)
-			}
-			for _, small := range big.Pieces {
-				if small.Done {
-					got = append(got, small.Title)
-				}
+		for _, p := range b.list()[0].Pieces {
+			if p.Done {
+				got = append(got, p.Title)
 			}
 		}
 		if !slices.Equal(got, want) {
 			t.Fatalf("done: %q, want %q", got, want)
 		}
 	}
-	set(piece("Learn", "One", "Two"), piece("Race"), piece("Rest")) // a typo and a new piece at once
+	set(head("Learn"), step("One"), step("Two"), step("Race"), step("Rest")) // a typo and a new one at once
 	done("One", "Two")
-	set(piece("Learn", "Two"), piece("Race", "One", "Sign up")) // to another big piece
+	set(step("Two"), head("Learn"), step("One"), step("Race"))
 	done("Two", "One")
-	set(piece("Learn", "Two"), piece("One"), piece("Race", "Sign up")) // to a piece of its own
-	done("Two", "One")
-	set(piece("Learn"), piece("One"), piece("Race", "Sign up")) // its small pieces are gone
-	done("Learn", "One")
-	set(piece("Learn", "More"), piece("Race", "Sign up"))
-	done()
+	set(step("Two"), step("Race"))
+	done("Two")
+	if err := b.s.TickPiece(ctx, b.u, b.stranger(), true); !errors.Is(err, goals.ErrNotFound) {
+		t.Fatalf("ticked something else: %v", err)
+	}
+	set(head("Learn"), step("Race"))
+	if err := b.s.TickPiece(ctx, b.u, b.list()[0].Pieces[0].ID, true); !errors.Is(err, goals.ErrNotFound) {
+		t.Fatalf("ticked a heading: %v", err)
+	}
 }
 
 func TestUntickingLeavesTheDayToAnotherPiece(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
-	id := b.add(input("Run"))
+	id := b.add(project("Run"))
 	b.must(b.s.SetPieces(ctx, b.u, id, []goals.PieceInput{{Title: "One"}, {Title: "Two"}}))
 	one, two := b.list()[0].Pieces[0].ID, b.list()[0].Pieces[1].ID
 	b.must(b.s.TickPiece(ctx, b.u, one, true))
@@ -250,24 +253,25 @@ func TestCreatingTwiceMakesOneGoal(t *testing.T) {
 func TestPiecesStayDoneWhenRewritten(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
-	id := b.add(input("Run"))
+	id := b.add(project("Run"))
 	set := func(p ...goals.PieceInput) { t.Helper(); b.must(b.s.SetPieces(ctx, b.u, id, p)) }
-	set(goals.PieceInput{Title: "Learn", Pieces: []string{"One", "Two"}}, goals.PieceInput{Title: "Race"})
-	one := b.list()[0].Pieces[0].Pieces[0].ID
+	step := func(id, title string) goals.PieceInput { return goals.PieceInput{ID: id, Title: title} }
+	set(step("", "One"), step("", "Two"), step("", "Race"))
+	one, race := b.list()[0].Pieces[0].ID, b.list()[0].Pieces[2].ID
 	b.must(b.s.TickPiece(ctx, b.u, one, true))
 	if g := b.list()[0]; g.Next.Title != "Two" || !g.DoneToday || g.Steps != 1 {
 		t.Fatalf("after ticking: %+v", g)
 	}
-	set(goals.PieceInput{Title: "Learn", Pieces: []string{"Two", "Three", "One"}}, goals.PieceInput{Title: "The race"})
-	if p := b.list()[0].Pieces; p[0].Pieces[0].Done || !p[0].Pieces[2].Done || p[1].Title != "The race" {
+	set(step("", "Two"), step("", "Three"), step("", "One"), step(race, "The race"))
+	if p := b.list()[0].Pieces; p[0].Done || !p[2].Done || p[3].ID != race || p[3].Title != "The race" {
 		t.Fatalf("moved: %+v", p)
 	}
-	set(goals.PieceInput{Title: "Learn", Pieces: []string{"Two", "Three", "One!"}}, goals.PieceInput{Title: "The race"})
-	if p := b.list()[0].Pieces[0]; !p.Pieces[2].Done || p.Done {
+	set(step(one, "One!"), step("not an id", "Two"))
+	if p := b.list()[0].Pieces; !p[0].Done || p[0].Title != "One!" {
 		t.Fatalf("reworded: %+v", p)
 	}
 	b.must(b.s.TickPiece(ctx, b.u, one, false))
-	if g := b.list()[0]; g.DoneToday || g.Pieces[0].Pieces[2].Done {
+	if g := b.list()[0]; g.DoneToday || g.Pieces[0].Done {
 		t.Fatalf("after unticking: %+v", g)
 	}
 	set()
@@ -282,7 +286,7 @@ func TestPiecesStayDoneWhenRewritten(t *testing.T) {
 func TestUndoOpensThePieceAgain(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
-	id := b.add(input("Run"))
+	id := b.add(project("Run"))
 	b.must(b.s.SetPieces(ctx, b.u, id, []goals.PieceInput{{Title: "One"}, {Title: "Two"}}))
 	one := b.list()[0].Next.ID
 	b.must(b.s.MarkDone(ctx, b.u, id, "", "low", one))
