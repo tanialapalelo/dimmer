@@ -1597,7 +1597,7 @@ describe('settings', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, sign out' }))
     expect(await screen.findByLabelText(PASTE)).toBeVisible()
     expect(off).toHaveBeenCalled()
-    expect(localStorage.getItem('dimmer-board-7')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-8')).toBeNull()
   })
 
   it('stays signed out when the old board arrives late', async () => {
@@ -1619,7 +1619,7 @@ describe('settings', () => {
     answer!()
     await new Promise((done) => setTimeout(done, 50))
     expect(screen.getByLabelText(PASTE)).toBeVisible()
-    expect(localStorage.getItem('dimmer-board-7')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-8')).toBeNull()
   })
 
   it('keeps the account when deleting fails', async () => {
@@ -1682,7 +1682,7 @@ describe('without a connection', () => {
   })
 
   it("does not carry yesterday's Done into today", async () => {
-    localStorage.setItem('dimmer-board-7', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job', { doneToday: true })] }))
+    localStorage.setItem('dimmer-board-8', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job', { doneToday: true })] }))
     fakeServer({})
     render(<App />)
     expect(await screen.findByText('Job medium')).toBeVisible()
@@ -1691,7 +1691,7 @@ describe('without a connection', () => {
   it('notices by itself that the server is back', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     try {
-      localStorage.setItem('dimmer-board-7', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+      localStorage.setItem('dimmer-board-8', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
       fakeServer({})
       render(<App />)
       await screen.findByText(/No connection/)
@@ -1705,7 +1705,7 @@ describe('without a connection', () => {
   })
 
   it('waits for the server before Done can be tapped', async () => {
-    localStorage.setItem('dimmer-board-7', JSON.stringify({ date: new Date().toDateString(), me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+    localStorage.setItem('dimmer-board-8', JSON.stringify({ date: new Date().toDateString(), me: me.body, todos: [], goals: [goal('a', 'Job')] }))
     vi.stubGlobal('fetch', () => new Promise(() => {}))
     render(<App />)
     expect(await screen.findByText('Job medium')).toBeVisible()
@@ -1730,7 +1730,7 @@ describe('without a connection', () => {
   })
 
   it("says that last week's plan is over, instead of telling to rest", async () => {
-    localStorage.setItem('dimmer-board-7', JSON.stringify({ date: '2020-01-05', me: me.body, todos: [], goals: [goal('a', 'Job', { week: [{ date: '2020-01-05', done: true }] })] }))
+    localStorage.setItem('dimmer-board-8', JSON.stringify({ date: '2020-01-05', me: me.body, todos: [], goals: [goal('a', 'Job', { week: [{ date: '2020-01-05', done: true }] })] }))
     fakeServer({})
     render(<App />)
     expect(await screen.findByText(/Your plan for this week/)).toHaveTextContent('comes when you are online.')
@@ -1758,7 +1758,7 @@ describe('without a connection', () => {
   it('lets a slow answer finish before trying again', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
     try {
-      localStorage.setItem('dimmer-board-7', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+      localStorage.setItem('dimmer-board-8', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
       fakeServer({})
       render(<App />)
       await screen.findByText(/No connection/)
@@ -1775,24 +1775,24 @@ describe('without a connection', () => {
     fakeServer(online)
     render(<App />)
     await screen.findByText(/, 3 steps so far$/)
-    await waitFor(() => expect(localStorage.getItem('dimmer-board-7')).not.toBeNull()) // the online one was saved
-    localStorage.setItem('dimmer-board-7', 'untouched')
+    await waitFor(() => expect(localStorage.getItem('dimmer-board-8')).not.toBeNull()) // the online one was saved
+    localStorage.setItem('dimmer-board-8', 'untouched')
     fakeServer({})
     window.dispatchEvent(new Event('online'))
     await screen.findByText(/No connection/)
-    expect(localStorage.getItem('dimmer-board-7')).toBe('untouched')
+    expect(localStorage.getItem('dimmer-board-8')).toBe('untouched')
   })
 
   it('forgets the board once this phone is signed out', async () => {
-    localStorage.setItem('dimmer-board-7', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
+    localStorage.setItem('dimmer-board-8', JSON.stringify({ date: '2020-01-01', me: me.body, todos: [], goals: [goal('a', 'Job')] }))
     fakeServer({ 'GET /api/me': { status: 401, body: {} } })
     render(<App />)
     expect(await screen.findByLabelText(PASTE)).toBeVisible()
-    expect(localStorage.getItem('dimmer-board-7')).toBeNull()
+    expect(localStorage.getItem('dimmer-board-8')).toBeNull()
   })
 
   it('ignores a damaged saved board', async () => {
-    localStorage.setItem('dimmer-board-7', '{"goals":')
+    localStorage.setItem('dimmer-board-8', '{"goals":')
     fakeServer({})
     render(<App />)
     expect(await screen.findByRole('alert')).toHaveTextContent("Dimmer can't be reached")

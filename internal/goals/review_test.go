@@ -349,3 +349,28 @@ func TestReviewOfAHabitByItsTicks(t *testing.T) {
 		}
 	}
 }
+
+func TestAProjectBetweenTwoStepsIsOnPlan(t *testing.T) {
+	b := newBook(t)
+	in := project("Trip")
+	in.Deadline = new("2027-07-01")
+	id := b.add(in)
+	b.must(b.s.SetPieces(context.Background(), b.u, id, []goals.PieceInput{{Title: "Pick the place"}, {Title: "Book"}, {Title: "Pack"}}))
+	verdict := func() string {
+		t.Helper()
+		r, err := b.s.Review(context.Background(), b.u, "week", "")
+		b.must(err)
+		return r.Goals[0].Verdict
+	}
+	b.on(1, 13)
+	if got := verdict(); got == "onplan" {
+		t.Fatal("the first step is late, and that is not on plan")
+	}
+	list, err := b.s.List(context.Background(), b.u)
+	b.must(err)
+	b.must(b.s.MarkDone(context.Background(), b.u, id, "", "medium", list[0].Pieces[0].ID))
+	b.on(1, 20)
+	if got := verdict(); got != "onplan" {
+		t.Fatalf("no step has its date this week: %s", got)
+	}
+}

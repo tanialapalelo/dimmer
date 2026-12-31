@@ -13,7 +13,11 @@ describe('breaking a goal down', () => {
   it('splits a number from where it stands now', () => {
     const steps = rungs(save, new Date(2027, 1, 10, 20)) // a Wednesday
     expect(steps.map((s) => [s.label, s.date])).toEqual([['The goal', '2027-12-31'], ['This quarter', '2027-03-31'], ['This month', '2027-02-28'], ['This week', '2027-02-14']])
-    expect(steps.map((s) => Math.round(s.value))).toEqual([1200, 266, 161, 114])
+    expect(steps.map((s) => s.value)).toEqual([1200, 270, 160, 110]) // round numbers
+  })
+
+  it('keeps small numbers as they are', () => {
+    expect(rungs(goal('a', 'Read', { start: 0, target: 12, deadline: '2027-12-31' }), new Date(2027, 1, 10)).at(-1)!.value).toBeCloseTo(0.148, 2)
   })
 
   it('leaves out what adds nothing', () => {

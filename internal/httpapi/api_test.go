@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -662,6 +663,25 @@ func TestCookiesWithoutHTTPSOnlyOnOnesOwnComputer(t *testing.T) {
 		h.ServeHTTP(w, r)
 		if w.Code != http.StatusOK {
 			t.Fatalf("Safari on this computer: %d", w.Code)
+		}
+	}
+}
+
+// The app counts what is in a list, so a missing one would break the screen.
+func TestListsAreNeverNull(t *testing.T) {
+	srv := newServer(t)
+	c, _ := join(t, srv)
+	for _, kind := range []string{"habit", "project", "number"} {
+		in := map[string]any{"kind": kind, "title": kind, "perWeek": 2, "stepLow": "a", "stepMedium": "b", "stepFull": "c"}
+		if kind == "number" {
+			in["start"], in["target"] = 0, 10
+		}
+		c.want(201, "POST", "/api/goals", in)
+	}
+	list := regexp.MustCompile(`"(days|usual|pieces|week|goals|notes|steps|past|photos|boardLines)":null`)
+	for _, path := range []string{"/api/goals", "/api/me", "/api/todos", "/api/board", "/api/streak", "/api/steps?month=2027-01", "/api/review?period=week"} {
+		if got := c.want(200, "GET", path, nil); list.Match(got) || string(got) == "null" {
+			t.Errorf("%s: %s", path, got)
 		}
 	}
 }
