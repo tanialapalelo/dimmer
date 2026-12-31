@@ -1781,12 +1781,14 @@ describe('privacy page', () => {
 
   it('speaks of AI, hosting and backups where they are, and shows where to ask', () => {
     window.history.replaceState(null, '', '/privacy')
-    const tags = [say('contact', 'mailto:hello@dimmer.example'), say('ai', 'on')]
+    const tags = [say('contact', 'mailto:hello@dimmer.example'), say('ai', 'on'), say('count', 'an-id')]
     vi.stubGlobal('location', { ...window.location, hostname: 'dimmer.example', pathname: '/privacy' })
     render(<App />)
     vi.unstubAllGlobals()
     tags.forEach((tag) => tag.remove())
     expect(document.body).toHaveTextContent(/Anthropic.*hosting companies.*backups within 30 days/)
+    expect(document.body).toHaveTextContent('Never your goals or what you write')
+    expect(document.body).not.toHaveTextContent('no trackers')
     expect(screen.getByRole('link', { name: 'hello@dimmer.example' })).toHaveAttribute('href', 'mailto:hello@dimmer.example')
   })
 })

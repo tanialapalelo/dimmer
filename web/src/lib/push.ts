@@ -1,5 +1,6 @@
 import { ApiError, api } from './api'
 import { t } from './words'
+import { count } from './count'
 
 export type ReminderState = 'on' | 'off' | 'blocked' | 'unsupported'
 
@@ -19,6 +20,7 @@ export async function enableReminders(pushKey: string): Promise<ReminderState> {
   const permission = await Notification.requestPermission()
   if (permission !== 'granted') return permission === 'denied' ? 'blocked' : 'off'
   await subscribe(pushKey)
+  count('reminders-on')
   return 'on'
 }
 

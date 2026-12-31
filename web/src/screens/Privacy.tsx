@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { countId } from '../lib/count'
 import { ready } from '../lib/photos'
 import { tinted } from '../lib/tinted'
 import { t, type Text } from '../lib/words'
@@ -14,12 +15,15 @@ function contact(): { link: string; name: string } | undefined {
   return /^(https:\/\/|mailto:)/.test(link) ? { link, name: link.replace(/^(https:\/\/|mailto:)/, '').replace(/\?.*$/, '') } : undefined
 }
 
+type Point = [Text, Text[], string, string]
+
 /** Short points, each with only what is true for this Dimmer. */
-function points(): [Text, Text[], string, string][] {
+function points(): Point[] {
   const online = !/^(localhost|127\.0\.0\.1)$/.test(location.hostname) // on someone's own computer there is no hosting and there are no backups
   return [
-    ['What is saved', ['Your goals, notes, photos and settings, also on this device, and a cookie that keeps you signed in.', 'No name, no email, no trackers.'], '#94405b', 'peony'],
+    ['What is saved', ['Your goals, notes, photos and settings, also on this device, and a cookie that keeps you signed in.', countId() ? 'No name and no email.' : 'No name, no email, no trackers.'], '#94405b', 'peony'],
     ['Who can see it', ['Your board is not public.', 'Anyone who has your restore link can open and change it, so keep that link to yourself.'], '#1f4a3c', 'arch'],
+    ...(countId() ? [['What is counted', ['Which screens and buttons are used, the kind of device, the site you came from and roughly where you are. Never your goals or what you write, and without a cookie.', 'If your browser asks not to be tracked, nothing is counted.'], '#7a4a1e', 'latte'] satisfies Point] : []),
     ['What goes through others', ['Reminders go through the maker of your browser, and a calendar link through your calendar app, only if you turn them on.', ...(meta('ai') === 'on' ? ['An AI plan goes through Anthropic, only when you ask for one.' as const] : []), ...(online ? ['Dimmer itself runs at hosting companies.' as const] : [])], '#2c4a78', 'wing'],
     ['Take it along, or delete it', ['In Settings you can download everything, or delete it for good.', ...(online ? ['It is gone from the backups within 30 days.' as const] : [])], '#5b2a5e', 'page'],
   ]
