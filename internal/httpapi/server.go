@@ -28,7 +28,7 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Planner suggests how to break a goal into pieces.
+// Planner suggests how to break a goal into steps.
 type Planner interface {
 	Plan(ctx context.Context, in planner.Request) (planner.Plan, error)
 }
@@ -104,6 +104,8 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("POST /api/goals/{id}/done", d.markDone)
 	private.HandleFunc("DELETE /api/goals/{id}/done", d.undoDone)
 	private.HandleFunc("POST /api/goals/{id}/not-today", d.notToday)
+	private.HandleFunc("POST /api/goals/{id}/move", d.move)
+	private.HandleFunc("POST /api/goals/{id}/amounts", d.addAmount)
 	private.HandleFunc("POST /api/goals/{id}/reached", d.setReached)
 	private.HandleFunc("DELETE /api/goals/{id}/reached", d.setReached)
 	private.HandleFunc("PUT /api/goals/{id}/note", d.setNote)
@@ -114,6 +116,7 @@ func New(d Deps) http.Handler {
 	private.HandleFunc("PUT /api/goals/{id}/pieces", d.setPieces)
 	private.HandleFunc("POST /api/pieces/{id}/done", d.tickPiece)
 	private.HandleFunc("DELETE /api/pieces/{id}/done", d.tickPiece)
+	private.HandleFunc("PUT /api/pieces/{id}/date", d.dateStep)
 	private.HandleFunc("POST /api/plan", d.plan)
 	private.HandleFunc("GET /api/todos", d.listTodos)
 	private.HandleFunc("POST /api/todos", d.addTodo)

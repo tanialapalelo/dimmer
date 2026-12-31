@@ -149,7 +149,7 @@ func TestEveryRouteNeedsASession(t *testing.T) {
 	for _, route := range []string{
 		"GET /api/me", "PUT /api/timezone", "POST /api/restore-link", "POST /api/sign-out-others", "GET /api/goals", "POST /api/goals", "PUT /api/goals/order",
 		"PUT /api/goals/x", "DELETE /api/goals/x", "GET /api/goals/x/photo", "PUT /api/goals/x/photo", "POST /api/goals/x/done", "DELETE /api/goals/x/done", "GET /api/steps", "GET /api/streak", "GET /api/board", "PUT /api/board", "GET /api/board/photos/x", "PUT /api/board/photos/x", "DELETE /api/board/photos/x",
-		"POST /api/goals/x/not-today", "POST /api/goals/x/reached", "DELETE /api/goals/x/reached", "PUT /api/break", "DELETE /api/break", "PUT /api/goals/x/note", "POST /api/calendar-link", "DELETE /api/calendar-link", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
+		"POST /api/goals/x/not-today", "POST /api/goals/x/move", "POST /api/goals/x/amounts", "PUT /api/pieces/x/date", "POST /api/goals/x/reached", "DELETE /api/goals/x/reached", "PUT /api/break", "DELETE /api/break", "PUT /api/goals/x/note", "POST /api/calendar-link", "DELETE /api/calendar-link", "PUT /api/goals/x/pieces", "POST /api/pieces/x/done", "DELETE /api/pieces/x/done", "POST /api/checkins", "POST /api/plan", "GET /api/todos", "POST /api/todos", "DELETE /api/todos/x", "POST /api/todos/x/done", "DELETE /api/todos/x/done", "GET /api/review", "PUT /api/preferences",
 		"POST /api/push-subscriptions", "POST /api/push-test", "POST /api/reminders/x/answer", "GET /api/anything-new",
 	} {
 		method, path, _ := strings.Cut(route, " ")
@@ -407,7 +407,10 @@ func TestSignOutOtherPhones(t *testing.T) {
 func TestBreakdownAndReview(t *testing.T) {
 	c, _ := join(t, newServer(t))
 	id := addGoal(c)
-	c.want(204, "PUT", "/api/goals/"+id+"/pieces", map[string]any{"pieces": []map[string]any{{"title": "Learn", "pieces": []string{"One", "Two"}}, {"title": "Race"}}})
+	c.want(200, "PUT", "/api/goals/"+id, map[string]any{"kind": "project", "title": "Run", "perWeek": 2})
+	c.want(204, "PUT", "/api/goals/"+id+"/pieces", map[string]any{"pieces": []map[string]any{{"title": "Learn", "heading": true}, {"title": "One"}, {"title": "Two", "due": "2027-03-14", "own": true}, {"title": "Race"}}})
+	// An app that is still open from before steps were one list must not lose them.
+	c.want(400, "PUT", "/api/goals/"+id+"/pieces", map[string]any{"pieces": []map[string]any{{"title": "Learn", "pieces": []string{"One"}}}})
 	c.want(400, "PUT", "/api/goals/"+id+"/pieces", map[string]any{"pieces": []map[string]any{{"title": " "}}})
 	var list []goals.Goal
 	if err := json.Unmarshal(c.want(200, "GET", "/api/goals", nil), &list); err != nil || list[0].Next == nil || list[0].Next.Title != "One" {
@@ -416,7 +419,7 @@ func TestBreakdownAndReview(t *testing.T) {
 	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "medium", "pieceId": list[0].Next.ID})
 	c.want(204, "DELETE", "/api/pieces/"+list[0].Next.ID+"/done", nil)
 	c.want(204, "POST", "/api/pieces/"+list[0].Next.ID+"/done", nil)
-	c.want(404, "POST", "/api/pieces/"+list[0].Pieces[0].ID+"/done", nil) // finished by its small ones
+	c.want(404, "POST", "/api/pieces/"+list[0].Pieces[0].ID+"/done", nil) // a heading
 	c.want(204, "POST", "/api/goals/"+id+"/not-today", nil)
 	c.want(204, "POST", "/api/checkins", map[string]any{"items": []map[string]any{{"goalId": id, "feeling": 1}}})
 	c.want(400, "POST", "/api/checkins", map[string]any{"items": []map[string]any{{"goalId": id, "value": 3}}})

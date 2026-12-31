@@ -1,4 +1,4 @@
-import { stepCount, type Goal, type Piece } from './api'
+import { stepCount, type Goal, type Level } from './api'
 import { dateOf } from './month'
 import { locale, t } from './words'
 
@@ -24,13 +24,13 @@ export const amount = (n: number, unit: string) => (unit ? `${number(n)} ${unit}
 export const shortDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: day(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 export const longDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
 
-/** The pieces that can be ticked: the smallest ones. */
-export const smallest = (pieces: Piece[]): Piece[] => pieces.flatMap((p) => (p.pieces.length ? smallest(p.pieces) : [p]))
+/** The steps of a goal that can be ticked. */
+export const stepsIn = (goal: Goal) => goal.pieces.filter((p) => !p.heading)
 
-/** 0 to 1 of the way there, or undefined when a goal has no number and no pieces. */
+/** 0 to 1 of the way there, or undefined for a goal without an end. */
 export function progressOf(goal: Goal): number | undefined {
   if (goal.target !== null && goal.start !== null) return ((goal.value ?? goal.start) - goal.start) / (goal.target - goal.start)
-  const all = smallest(goal.pieces)
+  const all = goal.kind === 'project' ? stepsIn(goal) : []
   return all.length ? all.filter((p) => p.done).length / all.length : undefined
 }
 
@@ -63,16 +63,8 @@ export function rungs(goal: Goal, now = new Date()): Rung[] {
   return result
 }
 
-/** When each big piece should be done, spread evenly until the deadline. */
-export function dueDates(goal: Goal): string[] {
-  if (!goal.deadline) return []
-  const from = day(goal.started)
-  const total = daysBetween(from, day(goal.deadline))
-  return goal.pieces.map((_, i) => dateOf(plus(from, Math.round((total * (i + 1)) / goal.pieces.length))))
-}
-
-/** Goals that need a word from the person: a number, or how it feels. Pieces speak for themselves. */
-export const asksCheckIn = (goal: Goal) => !goal.reached && (goal.target !== null || goal.pieces.length === 0)
+/** Goals that need a word from the person: a number, or how it feels. Finished steps speak for themselves. */
+export const asksCheckIn = (goal: Goal) => !goal.reached && goal.kind !== 'project'
 
 /** Everything is done, but the person hasn't said that the goal is reached. */
 export const looksReached = (goal: Goal) => !goal.reached && (progressOf(goal) ?? 0) >= 1
@@ -88,6 +80,21 @@ export function checkInDue(goals: Goal[], now = new Date()): boolean {
   return goals.some((g) => asksCheckIn(g) && daysBetween(day(g.checkedIn ?? g.started), today) >= 7)
 }
 
+const nice = (n: number) => {
+  if (n < 10) return Math.max(1, Math.round(n))
+  const step = 10 ** Math.floor(Math.log10(n)) / 2
+  return Math.round(n / step) * step
+}
+/** An amount to add today: like the last time, or what an even pace asks for. A low day asks for half of it. */
+export function suggested(goal: Goal, level: Level, now = new Date()): number | undefined {
+  if (goal.target === null || goal.start === null) return undefined
+  const left = Math.abs(goal.target - (goal.value ?? goal.start))
+  const weeks = goal.deadline ? Math.max(1, daysBetween(day(dateOf(now)), day(goal.deadline)) / 7) : 26
+  const usual = goal.lastAmount ?? nice(left / weeks / Math.max(1, goal.perWeek))
+  const today = level === 'medium' ? usual : nice(usual * (level === 'low' ? 0.5 : 1.5))
+  return left > 0 ? Math.min(today, left) : usual
+}
+
 /** The year on the board: from December on, the next one. */
 export const boardYear = (now = new Date()) => now.getFullYear() + (now.getMonth() === 11 ? 1 : 0)
 
@@ -98,4 +105,4 @@ export const wayOf = (goal: Goal) =>
   goal.reached ? t('Reached on {date}', { date: shortDate(goal.reached) })
     : progressOf(goal) === undefined ? t('{steps} so far', { steps: stepCount(goal.steps) })
     : goal.target !== null ? t('{now} of {target}', { now: amount(goal.value ?? goal.start ?? 0, goal.unit), target: amount(goal.target, goal.unit) })
-    : t('{percent}% of the pieces done', { percent: percentOf(goal) })
+    : t('{done} of {steps} done', { done: stepsIn(goal).filter((p) => p.done).length, steps: stepCount(stepsIn(goal).length) })

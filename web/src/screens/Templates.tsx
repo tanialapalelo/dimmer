@@ -1,7 +1,6 @@
 import { useRef, useState } from 'react'
 import { api, messageOf } from '../lib/api'
 import { TEMPLATES, ideaFor, type Topic } from '../lib/ideas'
-import { readOutline } from '../lib/outline'
 import { ready } from '../lib/photos'
 import { boardYear } from '../lib/progress'
 import { tinted } from '../lib/tinted'
@@ -33,12 +32,13 @@ export function Templates({ onStart, onOwn, onSaved }: { onStart: () => void; on
         const idea = ideaFor({ title: '', topic })
         const goal = made.current.get(topic) ?? { key: crypto.randomUUID() }
         made.current.set(topic, goal)
+        const kind = idea.kind === 'habit' ? 'habit' : 'project' // a number needs an amount, which this screen doesn't ask
         goal.id ??= (await api.createGoal({
-          key: goal.key, topic, title: idea.title, why: '', line: idea.line, stepLow: idea.low, stepMedium: idea.medium, stepFull: idea.full,
-          perWeek: perWeekFor(picked.length), deadline: `${boardYear()}-12-31`, start: null, target: null, unit: '',
+          key: goal.key, kind, days: [], topic, title: idea.title, why: '', line: idea.line, stepLow: idea.low, stepMedium: idea.medium, stepFull: idea.full,
+          perWeek: perWeekFor(picked.length), deadline: kind === 'habit' ? null : `${boardYear()}-12-31`, start: null, target: null, unit: '',
         })).id
         setCreated((old) => [...old, topic])
-        await api.setPieces(goal.id, readOutline(idea.pieces))
+        if (kind === 'project') await api.setPieces(goal.id, idea.steps.map((title) => ({ title })))
       }
       await onSaved()
     } catch (e) {

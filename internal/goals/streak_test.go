@@ -72,9 +72,7 @@ func TestStreakFollowsPieces(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
 	b.on(1, 4)
-	in := input("Run")
-	in.PerWeek = 2
-	run := b.add(in)
+	run := b.add(project("Run"))
 	b.must(b.s.SetPieces(ctx, b.u, run, []goals.PieceInput{{Title: "Run 1 km"}}))
 	list, err := b.s.List(ctx, b.u)
 	b.must(err)

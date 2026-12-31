@@ -12,13 +12,12 @@ import (
 func TestYesterdayCanStillBeTicked(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
-	in := input("Run")
-	in.PerWeek = 7
-	id := b.add(in)
+	id := b.add(project("Run"))
 	b.must(b.s.SetPieces(ctx, b.u, id, []goals.PieceInput{{Title: "One"}, {Title: "Two"}}))
 	if y := b.list()[0].Yesterday; y != nil {
 		t.Fatalf("a new goal has a yesterday: %+v", y)
 	}
+	b.must(b.s.DateStep(ctx, b.u, b.list()[0].Next.ID, new("2027-01-10"), true))
 	b.on(1, 11) // a Monday: yesterday belongs to the week before
 	if y := b.list()[0].Yesterday; y == nil || y.Done {
 		t.Fatalf("got %+v, want a missed step", y)
@@ -26,7 +25,7 @@ func TestYesterdayCanStillBeTicked(t *testing.T) {
 	one := b.list()[0].Next.ID
 	b.must(b.s.MarkDone(ctx, b.u, id, "2027-01-10", "medium", one))
 	g := b.list()[0]
-	if !g.Yesterday.Done || g.Yesterday.Step != "One" || g.DoneToday || g.Next.Title != "Two" || len(g.Week) != 7 {
+	if !g.Yesterday.Done || g.Yesterday.Step != "One" || g.DoneToday || g.Next.Title != "Two" {
 		t.Fatalf("got %+v", g)
 	}
 	h, err := b.s.History(ctx, b.u, "2027-01")
@@ -195,7 +194,7 @@ func TestReviewSeesStepsBetweenPieces(t *testing.T) {
 	b := newBook(t)
 	ctx := context.Background()
 	b.on(1, 4)
-	id := b.add(input("Write"))
+	id := b.add(project("Write"))
 	b.must(b.s.SetPieces(ctx, b.u, id, []goals.PieceInput{{Title: "A"}, {Title: "B"}}))
 	if g := b.review("week", "").Goals[0]; g.Verdict != "unknown" {
 		t.Fatalf("on the first day: %+v", g)

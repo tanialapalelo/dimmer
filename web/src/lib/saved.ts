@@ -6,7 +6,7 @@ import type { Shape } from './poster'
 // The board from the last visit, so the app opens at once and also without a
 // connection. The server stays the only place that counts.
 // Raise the number when Goal, Todo or Me changes, so an old shape is never read.
-const KEY = 'dimmer-board-6'
+const KEY = 'dimmer-board-7'
 
 export const today = () => new Date().toDateString()
 
@@ -15,7 +15,7 @@ interface Kept { me: Me; goals: Goal[]; todos: Todo[]; board: Arranged }
 /** The same goals on a new day: nothing is done yet. */
 export const nextDay = <T extends Kept>(kept: T): T => ({
   ...kept,
-  goals: kept.goals.map((g) => ({ ...g, doneToday: false, doneStep: '', yesterday: null, note: '' })),
+  goals: kept.goals.map((g) => ({ ...g, doneToday: false, doneLevel: '' as const, doneStep: '', added: 0, yesterday: null, note: '' })),
   todos: kept.todos.filter((t) => !t.done),
 })
 
@@ -102,7 +102,7 @@ export function forgetBoard(): void {
     localStorage.removeItem(LOOK)
     localStorage.removeItem(NOT_YET)
     dropTimer()
-    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-board-4', 'dimmer-board-5', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
+    for (const old of ['dimmer-board-1', 'dimmer-board-2', 'dimmer-board-3', 'dimmer-board-4', 'dimmer-board-5', 'dimmer-board-6', 'dimmer-picture-1', 'dimmer-low', 'dimmer-energy']) localStorage.removeItem(old)
   } catch {
     // Nothing could have been saved either.
   }
@@ -142,7 +142,7 @@ export function renameInLook(from: string, to: string): void {
 
 const NOT_YET = 'dimmer-not-yet'
 
-/** A goal and where it ends. A new target or new pieces ask again. */
+/** A goal and where it ends. A new target or new steps ask again. */
 export const finishOf = (goal: Goal) => `${goal.id}|${goal.target ?? ''}|${goal.pieces.length}`
 
 /** Goals that are all done, but that someone goes on with. */
