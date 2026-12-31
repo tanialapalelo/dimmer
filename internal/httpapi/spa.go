@@ -35,7 +35,7 @@ var lost = page{title: "Not found | Dimmer", about: "There is nothing at this ad
 // spaHandler serves the built web app. Real files (JS, CSS, icons) are served
 // as they are; any other path outside assets/ gets the page, with its own title
 // and, when the app has no such address, the status 404.
-func spaHandler(static fs.FS, site, contact string) http.Handler {
+func spaHandler(static fs.FS, site, contact string, ai bool) http.Handler {
 	index, err := []byte(nil), fs.ErrNotExist
 	if static != nil {
 		index, err = fs.ReadFile(static, "index.html")
@@ -70,7 +70,7 @@ func spaHandler(static fs.FS, site, contact string) http.Handler {
 		clean := path.Clean("/" + r.URL.Path)
 		name := strings.TrimPrefix(clean, "/")
 		if name == "" || name == "index.html" {
-			servePage(w, r, index, site, contact, "/")
+			servePage(w, r, index, site, contact, ai, "/")
 			return
 		}
 		// A folder is no file, and its list of files is nobody's business.
@@ -81,7 +81,7 @@ func spaHandler(static fs.FS, site, contact string) http.Handler {
 				http.NotFound(w, r)
 				return
 			}
-			servePage(w, r, index, site, contact, clean)
+			servePage(w, r, index, site, contact, ai, clean)
 			return
 		}
 
@@ -103,7 +103,7 @@ func spaHandler(static fs.FS, site, contact string) http.Handler {
 }
 
 // servePage fills in what index.html says about the address that was asked for.
-func servePage(w http.ResponseWriter, r *http.Request, index []byte, site, contact, at string) {
+func servePage(w http.ResponseWriter, r *http.Request, index []byte, site, contact string, ai bool, at string) {
 	p, known := pages[at]
 	status := http.StatusOK
 	if !known {
@@ -114,11 +114,15 @@ func servePage(w http.ResponseWriter, r *http.Request, index []byte, site, conta
 		robots = "noindex"
 		w.Header().Set("X-Robots-Tag", robots)
 	}
+	plans := "" // whether the privacy page has to speak of AI
+	if ai {
+		plans = "on"
+	}
 	year := strconv.Itoa(boardYear(time.Now()))
 	fill := func(text string) string { return html.EscapeString(strings.ReplaceAll(text, "{year}", year)) }
 	filled := strings.NewReplacer(
 		"%TITLE%", fill(p.title), "%ABOUT%", fill(p.about), "%URL%", html.EscapeString(site+at),
-		"%SITE%", html.EscapeString(site), "%ROBOTS%", robots, "%YEAR%", year, "%CONTACT%", html.EscapeString(contact),
+		"%SITE%", html.EscapeString(site), "%ROBOTS%", robots, "%YEAR%", year, "%CONTACT%", html.EscapeString(contact), "%AI%", plans,
 	).Replace(string(index))
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

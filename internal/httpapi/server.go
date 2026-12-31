@@ -150,7 +150,7 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/restore", d.restore)
 	mux.HandleFunc("GET /api/calendar/{file}", d.calendar) // the secret in the address opens it
 	mux.Handle("/api/", d.requireSession(private))         // new routes are private unless listed above
-	mux.Handle("/", spaHandler(d.Static, d.SiteURL, d.Contact))
+	mux.Handle("/", spaHandler(d.Static, d.SiteURL, d.Contact, d.Planner != nil))
 
 	return securityHeaders(http.NewCrossOriginProtection().Handler(mux))
 }
