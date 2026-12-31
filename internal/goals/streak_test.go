@@ -117,7 +117,7 @@ func TestHistoryOfAYear(t *testing.T) {
 	b.must(b.s.MarkDone(ctx, b.u, run, "", "medium", ""))
 	h, err := b.s.History(ctx, b.u, "2027")
 	b.must(err)
-	if len(h.Steps) != 3 || h.Steps[2] != (goals.DoneStep{GoalID: run, Date: "2027-12-31"}) || h.Earlier {
+	if len(h.Steps) != 3 || h.Steps[2].GoalID != run || h.Steps[2].Date != "2027-12-31" || h.Earlier {
 		t.Fatalf("got %+v", h)
 	}
 	if h, err = b.s.History(ctx, b.u, "2028"); err != nil || len(h.Steps) != 0 || !h.Earlier {

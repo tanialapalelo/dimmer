@@ -424,7 +424,12 @@ a.secondary { justify-self: start; text-decoration: none; }
 .todos [role='alert'] { grid-column: 1 / -1; padding: 0 20px 12px; }
 .add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .add > input, .add > [role='alert'] { grid-column: 1 / -1; }
-select.text { font: inherit; }
+.add .for { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.for .word { display: inline-flex; align-items: center; gap: 9px; text-align: left; line-height: 1.15; }
+.for .word:has(img) { padding-left: 5px; background: var(--goal); }
+.for .word[aria-pressed='true'] { background: var(--cream); }
+.for img { flex: none; width: 34px; height: 34px; border-radius: 50%; }
+.add .primary { justify-self: start; }
 .goal-form .all { display: contents; }
 .switch { display: grid; grid-template-columns: 1fr 1fr; background: var(--espresso); border: 1px solid var(--edge); border-radius: 26px; padding: 4px; }
 .switch button { min-height: 44px; border-radius: 22px; }
@@ -566,6 +571,7 @@ select.text { font: inherit; }
 .calendar ol > li button:focus-visible { outline-offset: -3px; }
 .calendar ol > li > b { display: grid; place-items: center; background: var(--cream); color: var(--night); font-weight: 400; font-size: 0.947rem; }
 .calendar [data-open] { outline: 3px solid var(--do); }
+:is(.that-day, .seven-days) li small { display: block; font-size: 0.895rem; font-style: italic; }
 .that-day { display: grid; gap: 8px; margin-top: 14px; }
 /* Everything that was done on a day, by name */
 :is(.that-day, .seven-days) ul { display: grid; gap: 6px; align-content: start; }
@@ -583,19 +589,38 @@ select.text { font: inherit; }
 .quarter > ul { display: grid; gap: 6px; }
 .quarter > ul > li { display: grid; gap: 8px; padding: 10px; border-radius: 16px; background: var(--goal); }
 .quarter h3 { font-style: normal; font-size: 1rem; }
-.quarter [role='img'] { display: grid; gap: 3px; }
-.quarter i { display: grid; place-items: center; height: 34px; border-radius: 6px; background: rgb(23 10 18 / 0.38); color: var(--night); font-style: normal; font-size: 0.895rem; }
+.quarter .weeks { display: grid; gap: 3px; }
+.quarter .weeks > * { display: grid; place-items: center; height: 34px; border-radius: 6px; background: rgb(23 10 18 / 0.38); color: var(--night); font-style: normal; font-size: 0.895rem; }
 .quarter [data-now] { outline: 1.5px solid var(--cream); }
 
 .year-days { margin-top: 14px; }
-.year-days ol { display: grid; gap: 4px; margin-top: 14px; }
-.year-days ol li { display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: center; font-size: 0.842rem; color: var(--soft); }
-.year-days ol div { display: grid; grid-template-columns: repeat(31, minmax(0, 1fr)); gap: 2px; }
-.year-days ol i { aspect-ratio: 1 / 1.6; border-radius: 2px; background: var(--espresso); }
-.year-days [data-now] { outline: 1.5px solid var(--cream); }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 14px; font-size: 0.895rem; }
-.legend li { display: flex; align-items: center; gap: 7px; overflow-wrap: anywhere; }
-.legend i { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.year-days .only { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.year-days .only .word { display: inline-flex; align-items: center; gap: 7px; text-align: left; }
+.year-days .only i, .scale i { flex: none; width: 13px; height: 13px; border-radius: 3px; }
+.year-days .only small { font-size: 0.842rem; font-style: italic; }
+.year-days .scale { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 12px; font-size: 0.895rem; }
+.year-days .scale span { display: inline-flex; align-items: center; gap: 6px; }
+.year-days ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 18px 16px; margin-top: 16px; }
+.year-days h3 { font-size: 1.105rem; }
+.year-days h3 button { min-height: 32px; font-style: italic; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
+.year-days ol > li:not(.under) > h3 { min-height: 32px; display: grid; align-items: center; justify-content: start; }
+.year-days .under { grid-column: 1 / -1; }
+.year-days .under .that-day { margin-top: 0; }
+.year-days ol > li > div:not(.that-day) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.year-days li > div > :is(i, button) { position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; border-radius: 5px; background: var(--espresso); color: var(--soft); font-style: normal; font-size: 0.737rem; }
+.year-days li > div > button { color: var(--night); }
+.year-days i[data-many='1'], .year-days button[data-many='1'] { background: #a34a63; }
+.year-days button[data-many='1'] { color: var(--cream); }
+.year-days i[data-many='2'], .year-days button[data-many='2'] { background: #d4808a; }
+.year-days i[data-many='3'], .year-days button[data-many='3'] { background: #efb59f; }
+.year-days i[data-many='4'], .year-days button[data-many='4'] { background: #fbeedd; }
+.year-days [data-now] { outline: 1.5px solid var(--cream); outline-offset: 1px; }
+.year-days button[aria-expanded='true'] { outline: 3px solid var(--do); }
+.peek { display: none; }
+@media (max-width: 479px) {
+  .year-days .only .word { padding-inline: 10px; font-size: 0.947rem; }
+  .year-days .only small { display: none; }
+}
 
 @media (min-width: 800px) {
   .share { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px 48px; max-width: 1240px; padding-inline: 32px; align-items: start; }
@@ -615,14 +640,15 @@ select.text { font: inherit; }
   .save { justify-content: flex-end; margin: 0 -32px; padding-inline: 32px; }
   .save button, .save .primary { flex: 0 1 220px; }
   .title input { min-height: 64px; font-size: 1.579rem; }
-  .year-days ol i { aspect-ratio: 1.5; }
+  .year-days ol { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 26px 28px; }
+  .year-days li > div > :is(i, button) { aspect-ratio: 1.25; font-size: 0.842rem; }
   .seven-days ol { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .seven-days h3 span { display: block; margin-top: 2px; }
   .seven-days ol > li { padding: 10px 8px; }
   .seven-days ul li { grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 0; }
   .seven-days ul img { min-height: 0; height: 34px; }
   .seven-days ul span { padding: 0 10px 8px; font-size: 0.947rem; }
-  .quarter i { height: 40px; }
+  .quarter .weeks > * { height: 40px; }
   .goals, .review { max-width: 1240px; padding-inline: 32px; }
   .goals > ol { margin: 0; }
   .opened { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 44px; padding: 76px 32px 48px; align-items: start; }
@@ -735,8 +761,15 @@ select.text { font: inherit; }
 }
 
 /* Under the mouse everything that can be tapped changes, so it shows that it can */
-button, a, input, textarea, select, .face span, .cells button, .check i, .tick i, .open, .pin, .tiles li { transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, scale 0.15s; }
+button, a, input, textarea, .face span, .cells button, .check i, .tick i, .open, .pin, .tiles li { transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, scale 0.15s; }
 @media (hover: hover) {
+  .year-days li > div > button:hover { z-index: 3; scale: 1.12; }
+  .quarter .weeks > button:hover { scale: 1.08; }
+  .year-days h3 button:hover { text-decoration-color: var(--cream); }
+  .year-days li > div > button:hover .peek { position: absolute; z-index: 4; bottom: calc(100% + 6px); left: 50%; translate: -50%; display: grid; gap: 2px; width: max-content; max-width: 220px; padding: 9px 13px; border: 1px solid var(--edge); border-radius: 12px; background: var(--night); color: var(--cream); font-size: 0.895rem; line-height: 1.25; text-align: left; pointer-events: none; }
+  .year-days button[data-side='left'] .peek { left: 0 !important; translate: 0 !important; }
+  .year-days button[data-side='right'] .peek { left: auto !important; right: 0; translate: 0 !important; }
+  .peek b { font-weight: 400; font-style: italic; }
   .month-pick .days button:hover:not(:disabled, [aria-pressed='true']) { background: var(--raised-over); box-shadow: inset 0 0 0 1px var(--cream); }
   :is(.secondary, .plain, .word, .more, .act, .date, .kinds button, .mix button):hover:not(:disabled, [aria-disabled='true'], [aria-pressed='true'], .danger, [data-on='true']) { border-color: var(--cream); background: var(--raised-over); box-shadow: 0 0 0 1px var(--cream); }
   .primary:hover:not(:disabled) { background: var(--do-over); box-shadow: 0 0 0 3px rgb(255 226 174 / 0.35); }

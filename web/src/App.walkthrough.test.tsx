@@ -97,12 +97,12 @@ it('asks again which goal the next to-do is for', async () => {
   const calls = fakeServer({ 'GET /api/me': { body: me }, 'GET /api/goals': { body: [goal('a', 'A')] }, 'POST /api/todos': {} })
   render(<App />)
   await user.type(await screen.findByLabelText('Add a to-do'), 'Buy shoes')
-  await user.selectOptions(screen.getByLabelText('For which goal?'), 'For: A')
+  await user.click(within(screen.getByRole('group', { name: 'For which goal?' })).getByRole('button', { name: 'A' }))
   await user.click(screen.getByRole('button', { name: 'Add' }))
   await waitFor(() => expect(screen.getByLabelText('Add a to-do')).toHaveValue(''))
   expect(calls.find((c) => c.route === 'POST /api/todos')?.body).toMatchObject({ goalId: 'a' })
   await user.type(screen.getByLabelText('Add a to-do'), 'Call mum')
-  expect(screen.getByLabelText('For which goal?')).toHaveDisplayValue('No goal')
+  expect(screen.getByRole('button', { name: 'No goal' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('keeps saying that a photo could not be opened after the others are saved', async () => {

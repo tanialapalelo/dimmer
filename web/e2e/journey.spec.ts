@@ -96,7 +96,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: 'Medium', exact: true }).click()
   // Something of one's own, next to the goal's step.
   await page.getByLabel('Add a to-do').fill('Buy running shoes')
-  await page.getByLabel('For which goal?').selectOption({ label: 'For: Run a 10K' })
+  await page.getByRole('group', { name: 'For which goal?' }).getByRole('button', { name: 'Run a 10K' }).click()
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Buy running shoes, Run a 10K' }).click()
   await expect(page.getByText('1 of 2 done')).toBeVisible()

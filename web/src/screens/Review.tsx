@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, messageOf, stepCount, type Goal, type GoalReview, type Period, type Review as Data } from '../lib/api'
+import { api, dayCount, messageOf, stepCount, type Goal, type GoalReview, type Period, type Review as Data } from '../lib/api'
 import { dateOf } from '../lib/month'
 import { colorsOf } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
@@ -44,6 +44,11 @@ export function Review({ goals, onSwitch, onEdit }: { goals: Goal[]; onSwitch: (
   }, [period, at, goals, tries])
 
   const data = loaded?.key === key ? loaded.data : undefined
+  const open = (to: Period, day: string) => {
+    setPeriod(to)
+    setAt(day)
+    document.querySelector('.periods')?.scrollIntoView({ block: 'center' })
+  }
   const nameOf = (id: string) => goals.find((g) => g.id === id)?.title ?? ''
   const count = (verdict: GoalReview['verdict']) => data?.goals.filter((g) => g.verdict === verdict).length ?? 0
   const summary = ([[count('reached'), 'reached'], [count('closer'), 'closer'], [count('going'), 'kept going'], [count('onplan'), 'on plan'], [count('still'), 'standing still'], [count('further'), 'further away']] as const).filter(([n]) => n).map(([n, word]) => `${n} ${t(word)}`).join(', ')
@@ -92,8 +97,8 @@ export function Review({ goals, onSwitch, onEdit }: { goals: Goal[]; onSwitch: (
       )}
       {data && period === 'week' && <DaysOfWeek goals={goals} from={data.from} to={data.to} />}
       {data && period === 'month' && <Calendar key={data.from} goals={goals} month={data.from.slice(0, 7)} />}
-      {data && period === 'quarter' && <Quarter goals={goals} from={data.from} to={data.to} />}
-      {data && period === 'year' && <Year goals={goals} year={data.from.slice(0, 4)} />}
+      {data && period === 'quarter' && <Quarter goals={goals} from={data.from} to={data.to} onWeek={(day) => open('week', day)} />}
+      {data && period === 'year' && <Year key={data.from} goals={goals} year={data.from.slice(0, 4)} onMonth={(day) => open('month', day)} />}
     </div>
     </>
   )
@@ -115,6 +120,7 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
     facts.push(r.pace === 'ahead' ? t('Ahead of an even pace') : t('On pace'))
   }
   if (goal.kind === 'project' && !r.planned && !r.done) facts.push(t('No new step planned'))
+  else if (goal.kind === 'project' && r.done) facts.push(t('Worked on it on {days}', { days: dayCount(r.done) })) // a day can finish several of its steps
   else facts.push(r.planned ? t('{done} of {steps}', { done: r.done, steps: stepCount(r.planned) }) : t('{steps}, and it rests', { steps: stepCount(r.done) }))
   return (
     <li data-verdict={r.verdict} style={tinted(color)}>

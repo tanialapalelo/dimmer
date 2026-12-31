@@ -1,4 +1,4 @@
-import { stepCount, type Goal } from '../lib/api'
+import { dayCount, type Goal } from '../lib/api'
 import { colorsOf } from '../lib/ideas'
 import { dateOf } from '../lib/month'
 import { shortDate } from '../lib/progress'
@@ -17,7 +17,7 @@ function weeksOf(from: string, to: string): string[] {
 }
 
 /** A row for each goal and a box for each week, with how many days it got a step. */
-export function Quarter({ goals, from, to }: { goals: Goal[]; from: string; to: string }) {
+export function Quarter({ goals, from, to, onWeek }: { goals: Goal[]; from: string; to: string; onWeek: (day: string) => void }) {
   const weeks = weeksOf(from, to)
   const colors = colorsOf(goals)
   const today = dateOf(new Date())
@@ -29,9 +29,9 @@ export function Quarter({ goals, from, to }: { goals: Goal[]; from: string; to: 
   })
   const columns = { gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }
   return (
-    <Past goals={goals} months={[from.slice(0, 4)]} from={from} to={to} look="quarter" title={t('Week by week')} about={(_, steps) => `${stepCount(steps)}. ${t('Each box is a week, with how many steps you did in it.')}`}>
+    <Past goals={goals} months={[from.slice(0, 4)]} from={from} to={to} look="quarter" title={t('Week by week')} about={(done) => t('Each box is a week, with on how many days you did something.') + (done.size ? ` ${t('Tap one to open that week.')}` : '')}>
       {(done) => {
-        const count = (g: Goal, monday: string) => [...done].filter(([date, list]) => date >= monday && date <= endOf(monday) && list.includes(g)).length
+        const count = (g: Goal, monday: string) => [...done].filter(([date, list]) => date >= monday && date <= endOf(monday) && list.some((e) => e.goal === g)).length
         return (
           <>
             <div className="months" aria-hidden="true" style={columns}>{months.map((m) => <span key={m.name} style={{ gridColumnStart: m.at }}>{m.name}</span>)}</div>
@@ -41,8 +41,14 @@ export function Quarter({ goals, from, to }: { goals: Goal[]; from: string; to: 
                 return (
                   <li key={g.id} style={tinted(colors.get(g.id))}>
                     <h3>{g.title}</h3>
-                    <div role="img" style={columns} aria-label={counts.some(Boolean) ? weeks.flatMap((w, i) => (counts[i] ? [`${shortDate(w)}: ${stepCount(counts[i])}`] : [])).join(', ') : t('No steps')}>
-                      {weeks.map((w, i) => <i key={w} data-now={(w <= today && today <= endOf(w)) || undefined} style={counts[i] ? { backgroundColor: `rgb(251 238 221 / ${0.45 + 0.55 * (counts[i] / 7)})` } : undefined}>{counts[i] || ''}</i>)}
+                    <div className="weeks" style={columns}>
+                      {weeks.map((w, i) => {
+                        const now = (w <= today && today <= endOf(w)) || undefined
+                        const n = counts[i]!
+                        if (!n) return <i key={w} data-now={now} />
+                        const name = `${g.title}, ${t('{from} to {to}', { from: shortDate(w), to: shortDate(endOf(w)) })}: ${dayCount(n)}`
+                        return <button key={w} type="button" data-now={now} aria-label={name} title={name} style={{ backgroundColor: `rgb(251 238 221 / ${0.45 + 0.55 * (n / 7)})` }} onClick={() => onWeek(w < from ? from : w)}>{n}</button>
+                      })}
                     </div>
                   </li>
                 )
