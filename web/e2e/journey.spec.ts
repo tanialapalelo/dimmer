@@ -243,11 +243,11 @@ test('three goals from ideas, a picture to share, in Indonesian, and leaving', a
   await page.getByRole('button', { name: 'Bahasa Indonesia' }).click()
   await page.getByRole('button', { name: 'Mulai papanku' }).click()
   // From here to a plan with one goal of each kind is meant to take about a minute, so it may only ask for a few taps.
-  for (const name of ['Dana darurat', 'Olahraga 3x seminggu', 'Liburan impian']) await page.getByRole('button', { name }).click()
+  for (const name of ['Dana darurat', 'Olahraga rutin', 'Liburan impian']) await page.getByRole('button', { name }).click()
   await page.getByRole('button', { name: 'Lanjut dengan 3 tujuan' }).click()
   await page.getByRole('button', { name: '500.000 IDR', exact: true }).click()
   await page.getByRole('button', { name: 'Tujuan berikutnya' }).click()
-  await page.getByRole('button', { name: 'Belum pernah' }).click()
+  await page.getByRole('button', { name: '2', exact: true }).click()
   await page.getByRole('button', { name: 'Tujuan berikutnya' }).click()
   await page.getByRole('button', { name: 'Lewati', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Ini rencanamu' })).toBeVisible()

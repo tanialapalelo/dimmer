@@ -4,7 +4,7 @@ import { dateOf } from '../lib/month'
 import { colorsOf } from '../lib/ideas'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
-import { amount, shortDate } from '../lib/progress'
+import { amount, outOf, shortDate } from '../lib/progress'
 import { Banner } from './Banner'
 import { Calendar } from './Calendar'
 import { DaysOfWeek } from './DaysOfWeek'
@@ -109,7 +109,7 @@ function Verdict({ goal, review: r, picture, color, period }: { goal: Goal; revi
   const facts: string[] = []
   if (goal.target !== null && r.value !== null) {
     const change = r.change ? `, ${r.change > 0 ? '+' : '−'}${amount(Math.abs(r.change), goal.unit)} ${t(`this ${period}`)}` : ''
-    facts.push(t('{now} of {target}', { now: amount(r.value, goal.unit), target: amount(goal.target, goal.unit) }) + change)
+    facts.push(outOf(r.value, goal.target, goal.unit) + change)
   } else if (r.before !== null && r.after !== null) {
     facts.push(t('{after}% of the steps done, from {before}%', { after: Math.round(r.after * 100), before: Math.round(r.before * 100) }))
   }

@@ -362,7 +362,7 @@ func message(id string, g goals.Goal, level string, others []goals.Goal, languag
 	if level == "low" {
 		m.Actions[1] = "later"
 	}
-	if g.Kind == goals.Number { // how much it was can only be filled in in the app
+	if g.Kind == goals.Number && !g.Ticks() { // how much it was can only be filled in in the app
 		m.Actions = []string{"later"}
 	}
 	if len(others) > 0 {

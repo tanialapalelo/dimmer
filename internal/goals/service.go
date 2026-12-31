@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image/jpeg"
 	"math"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -135,12 +136,21 @@ func (g Goal) Step(level, language string) string {
 		return say(language, "Add an amount")
 	case g.Kind == Project && g.StepMedium == "":
 		return g.Title
-	case level == "low":
+	case level == "low" && g.StepLow != "":
 		return g.StepLow
-	case level == "full":
+	case level == "full" && g.StepFull != "":
 		return g.StepFull
 	}
 	return g.StepMedium
+}
+
+var money = regexp.MustCompile(`^[A-Z]{3}$`)
+
+// Ticks reports whether a goal with a number has something to do on a day that
+// is ticked, like reading for a goal in books. Money, and days that each count
+// as one, only move with an amount.
+func (g Goal) Ticks() bool {
+	return g.Kind == Number && g.StepMedium != "" && g.Unit != "" && !money.MatchString(g.Unit) && !slices.Contains([]string{"day", "days", "hari"}, strings.ToLower(g.Unit))
 }
 
 // StepOf is one step of a goal on an energy level. A low day only starts on it.

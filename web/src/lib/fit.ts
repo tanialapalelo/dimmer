@@ -8,11 +8,12 @@ import { stepsOf, type Step } from './steps'
 import { t, type Text } from './words'
 
 /** A quick question about a goal. The rules here turn the answers into a plan; no AI is needed. */
-export type Ask = 'often' | 'days' | 'when' | 'exam' | 'start' | 'monthly' | 'extra' | 'give' | 'owe' | 'count'
+export type Ask = 'often' | 'times' | 'days' | 'when' | 'exam' | 'start' | 'monthly' | 'extra' | 'give' | 'owe' | 'count'
 export type Answers = Partial<Record<Ask, string>> & { currency?: Currency } // a value of an option, or a date
 
 export const QUESTIONS: Record<Ask, Text> = {
   often: 'How often do you do it now?',
+  times: 'How many times a week?',
   days: 'When does it fit best?',
   when: 'By when?',
   exam: 'When is it?',
@@ -45,6 +46,7 @@ const sums = (list: number[], unit: string) => list.map((n) => ({ value: String(
 export function optionsOf(ask: Ask, choice: Choice, money = currency()): { value: string; label: string }[] {
   switch (ask) {
     case 'often': return words([['never', 'Never'], ['sometimes', 'Sometimes'], ['often', 'Often']])
+    case 'times': return ['2', '3', '4', '5'].map((n) => ({ value: n, label: n }))
     case 'days': return words([['week', 'On weekdays'], ['weekend', 'At the weekend'], ['any', 'Any day']])
     case 'when': return [...words([['3', 'In 3 months'], ['6', 'In 6 months']]), { value: 'year', label: t('By the end of {year}', { year: boardYear() }) }]
     case 'exam': return words([['3', 'In 3 months'], ['6', 'In 6 months'], ['unknown', "I don't know yet"]])
@@ -109,6 +111,9 @@ const first = (list: string | undefined, at = 0) => {
   return all[Math.min(at, all.length - 1)]!
 }
 
+/** Whether its name says how often it comes. Then that is a promise, and only the person changes it. */
+const counted = (choice: Choice) => choice.asks.includes('times')
+
 /** The plan for a goal, from what someone answered. Without any answer it is a good start as well. */
 export function draftOf(choice: Choice, answers: Answers, others: number[][] = [], now = new Date()): Draft {
   const w = wordsOf(choice)
@@ -125,9 +130,13 @@ export function draftOf(choice: Choice, answers: Answers, others: number[][] = [
       if (often === 'never') Object.assign(draft, { low: first(w.low, 1), medium: first(w.low), full: first(w.medium) })
       if (often === 'often') Object.assign(draft, { low: first(w.medium), medium: first(w.full), full: first(w.full, 1) })
     } else {
+      if (answers.times) draft.perWeek = Number(answers.times)
       if (often === 'never') draft.perWeek = Math.min(2, draft.perWeek)
       if (often === 'often') draft.perWeek = Math.min(6, draft.perWeek + 1)
       draft.days = daysIn(answers.days, draft.perWeek, others)
+      // Someone who says four times gets four, also when only two of them fit at the weekend.
+      if (counted(choice)) for (const d of [3, 1, 5]) if (draft.days.length && draft.days.length < draft.perWeek) draft.days = [...draft.days, d].sort()
+      if (counted(choice)) draft.days = draft.days.slice(-draft.perWeek)
       if (draft.days.length) draft.perWeek = draft.days.length
     }
   } else {
@@ -151,13 +160,13 @@ export const named = (d: Draft): Draft => (d.ownTitle ? d : { ...d, title: title
 /** What a week can hold and still feel light: two things a day. */
 const LIGHT = 14
 
-/** With many goals the ones that come often get fewer days, one by one. Every day stays every day, and so do chosen days. */
+/** With many goals the ones that come often get fewer days, one by one, unless their name says how many. Every day stays every day, and so do chosen days. */
 export function lighten(drafts: Draft[], others: Goal[] = []): Draft[] {
   const result = [...drafts]
   const planned = others.reduce((sum, g) => sum + (g.reached || g.kind === 'project' ? 0 : g.perWeek), 0)
   for (;;) {
     const total = planned + result.reduce((sum, d) => sum + (d.choice.kind === 'project' ? 0 : d.perWeek), 0)
-    const i = result.reduce((most, d, at) => (d.choice.kind !== 'project' && d.days.length === 0 && d.perWeek > 1 && d.perWeek < 7 && d.perWeek > (result[most]?.perWeek ?? 1) ? at : most), -1)
+    const i = result.reduce((most, d, at) => (d.choice.kind !== 'project' && !counted(d.choice) && d.days.length === 0 && d.perWeek > 1 && d.perWeek < 7 && d.perWeek > (result[most]?.perWeek ?? 1) ? at : most), -1)
     if (total <= LIGHT || i < 0) return result
     result[i] = named({ ...result[i]!, perWeek: result[i]!.perWeek - 1 })
   }
@@ -207,10 +216,10 @@ export const inOther = (d: Draft, next: Currency): Draft => {
 /** What to save. */
 export function inputFrom(d: Draft): GoalInput & { key: string } {
   const { kind, topic } = d.choice
-  const habit = kind === 'habit'
+  const steps = kind === 'habit' || (kind === 'number' && d.medium.trim() !== '')
   return {
     key: d.key, kind, topic, title: d.title.trim(), why: '', line: d.line.trim(), perWeek: d.perWeek, days: d.days, deadline: d.deadline,
-    stepLow: habit ? d.low.trim() : '', stepMedium: habit ? d.medium.trim() : '', stepFull: habit ? d.full.trim() || d.medium.trim() : '',
+    stepLow: steps ? d.low.trim() : '', stepMedium: steps ? d.medium.trim() : '', stepFull: steps ? d.full.trim() || d.medium.trim() : '',
     start: kind === 'number' ? 0 : null, target: kind === 'number' ? readNumber(d.target) ?? null : null, unit: kind === 'number' ? d.unit.trim() : '',
   }
 }

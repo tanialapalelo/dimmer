@@ -15,6 +15,7 @@ export const GROUPS: [Group, Text][] = [
  * line: the first one is used, and "Try another" goes on to the next.
  */
 interface Words {
+  tile?: string // on its tile, where the number is still a question
   title: string // {n} is the amount, {d} the days a week
   line: string // on the board
   medium?: string // a habit: what they do
@@ -56,8 +57,8 @@ const count = (id: string, topic: Topic, photo: string, perWeek: number, counts:
 const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
   health: [
     habit('exercise', 'move', 'lift', 3,
-      { title: 'Exercise {d} times a week', line: 'I move, and I feel it.', medium: 'Work out for 20 minutes|Follow a workout video|Go to a class', low: 'Stretch for 5 minutes|Do 10 squats', full: 'Do a full workout|Work out for 45 minutes' },
-      { title: 'Olahraga {d}x seminggu', line: 'Aku bergerak, dan aku merasakannya.', medium: 'Olahraga 20 menit|Ikuti satu video latihan|Ikut satu kelas', low: 'Peregangan 5 menit|Squat 10 kali', full: 'Olahraga lengkap|Olahraga 45 menit' }),
+      { tile: 'Exercise every week', title: 'Exercise {d} times a week', line: 'I move, and I feel it.', medium: 'Work out for 20 minutes|Follow a workout video|Go to a class', low: 'Stretch for 5 minutes|Do 10 squats', full: 'Do a full workout|Work out for 45 minutes' },
+      { tile: 'Olahraga rutin', title: 'Olahraga {d}x seminggu', line: 'Aku bergerak, dan aku merasakannya.', medium: 'Olahraga 20 menit|Ikuti satu video latihan|Ikut satu kelas', low: 'Peregangan 5 menit|Squat 10 kali', full: 'Olahraga lengkap|Olahraga 45 menit' }, { asks: ['times', 'days'] }),
     habit('eat-well', 'food', 'salad', 7,
       { title: 'Eat a healthy meal every day', line: 'I eat well, most days.', medium: 'Eat one meal with plenty of vegetables|Cook one healthy meal|Bring my own lunch', low: 'Eat a piece of fruit|Drink a glass of water', full: 'Cook healthy meals for two days|Eat three good meals' },
       { title: 'Makan sehat tiap hari', line: 'Aku makan dengan baik hampir setiap hari.', medium: 'Makan sekali dengan banyak sayur|Masak satu menu sehat|Bawa bekal makan siang', low: 'Makan satu buah|Minum segelas air', full: 'Masak menu sehat untuk dua hari|Makan baik tiga kali' }),
@@ -150,8 +151,8 @@ const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
       { title: 'Finish my thesis', line: 'Page by page, it gets done.', steps: ['Write my question in one sentence', 'Agree on the plan with my supervisor', 'Read and note ten sources', 'Write the introduction', 'Write the method', 'Collect the data', 'Write the results', 'Write the conclusion', 'Fix the comments', 'Hand it in'] },
       { title: 'Selesaikan skripsi', line: 'Halaman demi halaman, akhirnya selesai.', steps: ['Tulis pertanyaannya dalam satu kalimat', 'Sepakati rencana dengan pembimbing', 'Baca dan catat sepuluh sumber', 'Tulis pendahuluan', 'Tulis metode', 'Kumpulkan data', 'Tulis hasil', 'Tulis kesimpulan', 'Perbaiki catatan pembimbing', 'Kumpulkan'] }),
     count('books', 'read', 'page', 3, [6, 12, 24],
-      { title: 'Read {n} books', line: 'I read before I scroll.', unit: 'books' },
-      { title: 'Baca {n} buku', line: 'Aku membaca sebelum membuka HP.', unit: 'buku' }, { asks: ['count'] }),
+      { tile: 'Read more books', title: 'Read {n} books', line: 'I read before I scroll.', unit: 'books', medium: 'Read for 20 minutes|Read 10 pages', low: 'Read 2 pages|Read for 5 minutes', full: 'Read a whole chapter|Read for an hour' },
+      { tile: 'Baca lebih banyak buku', title: 'Baca {n} buku', line: 'Aku membaca sebelum membuka HP.', unit: 'buku', medium: 'Baca 20 menit|Baca 10 halaman', low: 'Baca 2 halaman|Baca 5 menit', full: 'Baca satu bab|Baca satu jam' }, { asks: ['count'] }),
     habit('language', 'language', 'view', 3,
       { title: 'Practise a language', line: 'I say a little more every week.', medium: 'Practise for 20 minutes|Listen to one episode in it|Write five sentences in it', low: 'Repeat 5 words|Say one sentence out loud', full: 'Talk with someone in it|Watch a film in it' },
       { title: 'Latihan bahasa', line: 'Setiap minggu aku bisa bilang lebih banyak.', medium: 'Latihan 20 menit|Dengarkan satu episode|Tulis lima kalimat', low: 'Ulangi 5 kata|Ucapkan satu kalimat', full: 'Ngobrol dengan seseorang|Tonton satu film dalam bahasa itu' }),
@@ -164,8 +165,8 @@ const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
       { title: 'Pray on time', line: 'I stop for what matters.', medium: 'Pray on time today|Get ready before the call|Pray, then stay for two minutes', low: 'Pray one prayer on time|Set one alarm', full: 'Pray every prayer on time|Pray together with someone' },
       { title: 'Salat tepat waktu', line: 'Aku berhenti untuk yang penting.', medium: 'Salat tepat waktu hari ini|Siap-siap sebelum azan|Salat, lalu duduk dua menit', low: 'Satu salat tepat waktu|Pasang satu alarm', full: 'Semua salat tepat waktu|Salat berjamaah' }),
     count('quran', 'faith', 'night', 5, [10, 30, 60],
-      { title: 'Finish reading the Qur’an', line: 'A little every day, with my heart.', unit: 'juz' },
-      { title: 'Khatam Al-Qur’an', line: 'Sedikit setiap hari, dengan hati.', unit: 'juz' }, { counts: undefined, amount: 30, asks: ['when'] }),
+      { title: 'Finish reading the Qur’an', line: 'A little every day, with my heart.', unit: 'juz', medium: 'Read for 15 minutes|Read four pages', low: 'Read one page|Read a few verses', full: 'Read half a juz|Read for 45 minutes' },
+      { title: 'Khatam Al-Qur’an', line: 'Sedikit setiap hari, dengan hati.', unit: 'juz', medium: 'Mengaji 15 menit|Baca empat halaman', low: 'Baca satu halaman|Baca beberapa ayat', full: 'Baca setengah juz|Mengaji 45 menit' }, { counts: undefined, amount: 30, asks: ['when'] }),
     saving('umrah', 'travel', 'wing', { title: 'Save for umrah', line: 'I am on my way.' }, { title: 'Nabung umrah', line: 'Aku sedang menuju ke sana.' }, { amount: 30e6 }),
     project('hajj', 'faith', 'dusk',
       { title: 'Open hajj savings', line: 'I take the first step.', steps: ['Look up the official rules', 'Compare two banks', 'Get my papers ready', 'Open the account', 'Make the first deposit', 'Set a fixed amount for each month'] },
@@ -193,11 +194,11 @@ const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
       { title: 'Persiapan menikah', line: 'Kami menyiapkannya bersama dengan tenang.', steps: ['Bicarakan keinginan kami berdua', 'Tentukan anggaran', 'Tulis daftar tamu', 'Pilih tanggal', 'Pesan tempat', 'Urus dokumen nikah', 'Pilih katering', 'Pilih fotografer', 'Kirim undangan'] }, { asks: ['exam', 'start'] }),
     saving('wedding-fund', 'wedding', 'satin', { title: 'Save for the wedding', line: 'We save for our day.' }, { title: 'Nabung biaya nikah', line: 'Kami menabung untuk hari kami.' }, { amount: 24e6 }),
     count('meet-friends', 'people', 'latte', 1, [12, 24, 52],
-      { title: 'Meet friends {n} times', line: 'Good company, more often.', unit: 'times' },
-      { title: 'Ketemu teman {n} kali', line: 'Lebih sering bersama teman.', unit: 'kali' }, { asks: ['count'] }),
+      { tile: 'Meet friends more often', title: 'Meet friends {n} times', line: 'Good company, more often.', unit: 'times' },
+      { tile: 'Lebih sering ketemu teman', title: 'Ketemu teman {n} kali', line: 'Lebih sering bersama teman.', unit: 'kali' }, { asks: ['count'] }),
     count('new-friends', 'people', 'peony', 1, [3, 5, 10],
-      { title: 'Make {n} new friends', line: 'I say hello first.', unit: 'friends' },
-      { title: 'Tambah {n} teman baru', line: 'Aku menyapa lebih dulu.', unit: 'teman' }, { asks: ['count'] }),
+      { tile: 'Make new friends', title: 'Make {n} new friends', line: 'I say hello first.', unit: 'friends' },
+      { tile: 'Tambah teman baru', title: 'Tambah {n} teman baru', line: 'Aku menyapa lebih dulu.', unit: 'teman' }, { asks: ['count'] }),
     habit('date-night', 'people', 'rose', 1,
       { title: 'Regular date night', line: 'We still date.', medium: 'Have an evening for the two of us|Cook dinner together|Take a walk and talk', low: 'Have tea together without phones|Say one thing I like about you', full: 'Go somewhere new together|Plan a surprise' },
       { title: 'Kencan rutin', line: 'Kami tetap berkencan.', medium: 'Satu malam untuk berdua|Masak makan malam bersama|Jalan kaki sambil ngobrol', low: 'Minum teh berdua tanpa HP|Bilang satu hal yang kusuka darimu', full: 'Pergi ke tempat baru berdua|Siapkan kejutan' }),
@@ -211,8 +212,8 @@ const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
       { title: 'Liburan impian', line: 'Aku melihat lebih banyak dunia.', steps: ['Pilih tempatnya', 'Pilih tanggalnya', 'Tulis anggaran', 'Cek paspor dan visa', 'Pesan tiket', 'Pesan penginapan', 'Tulis yang ingin kulihat', 'Berkemas'] }),
     saving('trip-fund', 'travel', 'cove', { title: 'Save for a trip', line: 'Every bit brings me closer.' }, { title: 'Nabung liburan', line: 'Setiap tabungan membawaku lebih dekat.' }),
     count('new-places', 'travel', 'view', 1, [3, 5, 10],
-      { title: 'Visit {n} new places', line: 'There is always somewhere new.', unit: 'places' },
-      { title: 'Kunjungi {n} tempat baru', line: 'Selalu ada tempat baru.', unit: 'tempat' }, { amount: 3, asks: ['count'] }),
+      { tile: 'Visit new places', title: 'Visit {n} new places', line: 'There is always somewhere new.', unit: 'places' },
+      { tile: 'Kunjungi tempat baru', title: 'Kunjungi {n} tempat baru', line: 'Selalu ada tempat baru.', unit: 'tempat' }, { amount: 3, asks: ['count'] }),
     project('passport', 'travel', 'window',
       { title: 'Get a passport', line: 'The door is open.', steps: ['Look up what I need', 'Collect the documents', 'Book an appointment', 'Go to the office', 'Pick it up'] },
       { title: 'Bikin paspor', line: 'Pintunya terbuka.', steps: ['Cek syarat resminya', 'Kumpulkan dokumen', 'Buat janji di aplikasi resmi', 'Datang ke kantor imigrasi', 'Ambil paspornya'] }),
@@ -272,8 +273,8 @@ const LIST: Record<Group, Omit<Choice, 'group'>[]> = {
       { title: 'Find my style', line: 'I look like me.', steps: ['Save 10 looks I like', 'Write down what they share', 'Try on what I already have', 'Give away what isn’t me', 'Make three outfits', 'Buy one thing that is missing'] },
       { title: 'Temukan gayaku', line: 'Aku tampil sebagai diriku.', steps: ['Simpan 10 gaya yang kusuka', 'Tulis kesamaannya', 'Coba pakaian yang sudah ada', 'Berikan yang bukan gayaku', 'Buat tiga paduan', 'Beli satu barang yang kurang'] }),
     count('smoke-free', 'quit', 'cove', 7, [30, 100, 300],
-      { title: '{n} smoke-free days', line: 'I breathe easily.', unit: 'days' },
-      { title: '{n} hari bebas rokok', line: 'Napasku lega.', unit: 'hari' }, { asks: ['count'] }),
+      { tile: 'Stop smoking', title: '{n} smoke-free days', line: 'I breathe easily.', unit: 'days' },
+      { tile: 'Berhenti merokok', title: '{n} hari bebas rokok', line: 'Napasku lega.', unit: 'hari' }, { asks: ['count'] }),
   ],
 }
 
@@ -285,6 +286,9 @@ export const mix = (): Choice[] => MIX.map((id) => CHOICES.find((c) => c.id === 
 
 export const wordsOf = (c: Choice): Words => (language() === 'id' ? c.id_ : c.en)
 export const titleOf = (c: Choice, amount = c.amount, days = c.perWeek): string => wordsOf(c).title.replace('{n}', String(amount ?? '')).replace('{d}', String(days)).replace(' 1 times', ' once')
+
+/** Its name before the questions, without a number nobody chose yet. */
+export const tileOf = (c: Choice): string => wordsOf(c).tile ?? titleOf(c)
 
 const plain = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 /** Whether two names are the same to a person. */
@@ -302,7 +306,7 @@ export function search(text: string): Choice[] {
   const words = plain(text).split(' ').filter(Boolean)
   return CHOICES.filter((c) => {
     const group = GROUPS.find(([g]) => g === c.group)![1]
-    const all = plain([c.en.title, c.id_.title, c.en.medium ?? '', c.id_.medium ?? '', group, t(group)].join(' ').replaceAll('{n}', String(c.amount)).replaceAll('{d}', String(c.perWeek)))
+    const all = plain([c.en.title, c.id_.title, c.en.tile ?? '', c.id_.tile ?? '', c.en.medium ?? '', c.id_.medium ?? '', group, t(group)].join(' ').replaceAll('{n}', String(c.amount)).replaceAll('{d}', String(c.perWeek)))
     return words.every((w) => all.includes(w))
   })
 }

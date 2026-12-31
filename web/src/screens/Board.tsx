@@ -7,7 +7,7 @@ import { arrangedPins, pinsFor, titleOf, type Pin } from '../lib/pins'
 import type { Change } from '../lib/arrangement'
 import { Arrange } from './Arrange'
 import { Columns } from './Columns'
-import { Mix, Move, Pencil, Up } from './Icons'
+import { Forward, Mix, Move, Pencil, Up } from './Icons'
 import { Photo } from './Photo'
 import { Share } from './Share'
 import { Way } from './Way'
@@ -51,7 +51,7 @@ export function Board({ goals, me, board, opened, arranging, sharing, checking, 
       <Columns goals={goals} pins={pins}>
         {(pin, face) => {
           const goal = 'goal' in pin ? pin.goal : undefined
-          return goal ? <button aria-label={pin.kind === 'photo' ? titleOf(pin) : undefined} onClick={() => open(pin, goal.id)}>{face}</button> : face
+          return goal ? <button aria-label={pin.kind === 'photo' ? titleOf(pin) : undefined} onClick={() => open(pin, goal.id)}>{face}<i className="opens"><Forward /></i></button> : face
         }}
       </Columns>
       <div className="mix">

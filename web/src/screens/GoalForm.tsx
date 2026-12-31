@@ -8,6 +8,7 @@ import { Photo } from './Photo'
 import { Steps } from './Steps'
 import { TEMPLATES, ideaFor } from '../lib/ideas'
 import { sameTitle } from '../lib/catalog'
+import { hasSteps } from '../lib/units'
 import { currency, isCurrency, setCurrency } from '../lib/currency'
 import { guess } from '../lib/kinds'
 import { ready } from '../lib/photos'
@@ -173,7 +174,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
     if (busy || preparing || planning) return
     const wrong = problem()
     if (wrong) return explain(t(wrong[0]), wrong[1])
-    const number = kind === 'number' ? { start: readNumber(numbers.start || '0')!, target: readNumber(numbers.target)!, stepLow: goal ? input.stepLow : '', stepMedium: goal ? input.stepMedium : '', stepFull: goal ? input.stepFull : '' } : { start: null, target: null, unit: '' }
+    const number = kind === 'number' ? { start: readNumber(numbers.start || '0')!, target: readNumber(numbers.target)!, ...(hasSteps(input.unit) || goal ? {} : { stepLow: '', stepMedium: '', stepFull: '' }) } : { start: null, target: null, unit: '' }
     const complete = { ...input, stepFull: input.stepFull.trim() || input.stepMedium, ...number, days: kind === 'project' || rests ? [] : input.days }
     const pieces = inputOf(steps)
     const changed = JSON.stringify(pieces) !== JSON.stringify(inputOf(stepsFrom(goal?.pieces ?? [])))
@@ -271,6 +272,14 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
                   {goal && !rests && <Days legend={t('When do you want to add to it?')} days={days} own={input.days.length > 0} onChange={pickDays} />}
                 </div>
                 <div className="stack box"><Deadline value={input.deadline} onChange={pickDeadline} /></div>
+                {hasSteps(input.unit) && (
+                  <div className="stack box wide">
+                    <p className="soft">{t('What to do on a day, if you like. You tick it on Today, and add one when you finish it.')}</p>
+                    <label className="field">{t('What I do')}<input {...text('stepMedium', 120, idea.medium)} /></label>
+                    <label className="field">{t('On a low energy day')}<input {...text('stepLow', 120, idea.low)} /></label>
+                    <label className="field">{t('On a high energy day')}<input {...text('stepFull', 120, idea.full)} /></label>
+                  </div>
+                )}
               </>
             )}
             {kind === 'project' && <div className="stack box wide"><Deadline value={input.deadline} onChange={pickDeadline} /></div>}

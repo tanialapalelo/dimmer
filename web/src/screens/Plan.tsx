@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { stepCount, type Goal, type Kind } from '../lib/api'
+import { howMany } from '../lib/units'
 import { isCurrency, setCurrency } from '../lib/currency'
 import { another, anotherStep, inOther, missing, monthsUntil, named, type Draft, type Line } from '../lib/fit'
 import { ideaFor } from '../lib/ideas'
@@ -49,30 +50,31 @@ export function PlanView({ drafts, goals, breakUntil, saved, busy, error, onChan
       {rows.map(({ draft: d, days, steps }) => {
         const { kind } = d.choice
         const change = (next: (draft: Draft) => Draft) => onChange(d.id, next)
-        const line = (of: Line, label: Text, max: number) => (
-          <Row label={t(label)} onAnother={() => change((old) => another(old, of))}>
-            <input className="text" name={of} aria-label={t(label)} maxLength={max} value={d[of]} aria-invalid={error !== undefined && missing(d)?.[1] === of} inputMode={of === 'target' ? 'decimal' : undefined}
+        const line = (of: Line, label: string, max: number) => (
+          <Row label={label} onAnother={() => change((old) => another(old, of))}>
+            <input className="text" name={of} aria-label={label} maxLength={max} value={d[of]} aria-invalid={error !== undefined && missing(d)?.[1] === of} inputMode={of === 'target' ? 'decimal' : undefined}
               onChange={(e) => change((old) => (of === 'title' ? { ...old, title: e.target.value, ownTitle: true } : named({ ...old, [of]: e.target.value, ...(of === 'target' && { ownTarget: true }) })))} />
           </Row>
         )
+        const does = <>{line('medium', t('What I do'), 120)}{line('low', t('On a low energy day'), 120)}{line('full', t('On a high energy day'), 120)}</>
         const target = readNumber(d.target)
         return (
           <section key={d.id} id={`plan-${d.id}`} className="planned" aria-label={d.title} style={tinted(ideaFor({ title: '', topic: d.choice.topic }).color)}>
             <fieldset className="all" disabled={busy || saved.includes(d.id)}>
               <figure><Photo src={ready(d.choice.photo)} width="(min-width: 800px) 420px, 100vw" /><figcaption>{t(KINDS[kind])}</figcaption></figure>
               <div className="lines">
-                {line('title', 'Goal', 80)}
-                {kind === 'habit' && <>{line('medium', 'What I do', 120)}{line('low', 'On a low energy day', 120)}{line('full', 'On a high energy day', 120)}</>}
+                {line('title', t('Goal'), 80)}
+                {kind === 'habit' && does}
                 {kind === 'number' && (
                   <>
-                    {line('target', 'How much?', 20)}
+                    {line('target', howMany(d.choice.kind === 'number' && !isCurrency(d.choice.en.unit) ? d.unit : ''), 20)}
                     {isCurrency(d.choice.en.unit)
                       ? <Money value={d.unit} onPick={(next) => { setCurrency(next); change((old) => inOther(old, next)) }} onOther={(unit) => change((old) => ({ ...old, unit }))} />
-                      : <label className="field">{t('Unit')}<input name="unit" maxLength={12} value={d.unit} onChange={(e) => change((old) => ({ ...old, unit: e.target.value }))} /></label>}
-                    {target !== undefined && <p className="soft">{d.deadline && isCurrency(d.choice.en.unit) ? t('That is about {amount} a month. You start at 0.', { amount: amount(Math.ceil(target / monthsUntil(d.deadline)), d.unit) }) : t('You start at 0, and fill in on Today what you added.')}</p>}
+                      : d.choice.en.medium && does}
+                    {target !== undefined && <p className="soft">{d.deadline && isCurrency(d.choice.en.unit) ? t('That is about {amount} a month. You start at 0.', { amount: amount(Math.ceil(target / monthsUntil(d.deadline)), d.unit) }) : d.choice.en.medium ? t('You start at 0. On Today you tick what you did, and add one when you finish it.') : t('You start at 0, and fill in on Today what you added.')}</p>}
                   </>
                 )}
-                {line('line', 'Sentence on your board', 60)}
+                {line('line', t('Sentence on your board'), 60)}
                 {kind === 'habit' && <Days legend={t('On which days?')} days={days} own={d.days.length > 0} onChange={(next) => change((old) => named({ ...old, days: next, perWeek: next.length || old.perWeek }))} />}
                 {kind !== 'habit' && <Deadline value={d.deadline} onChange={(deadline) => change((old) => ({ ...old, deadline }))} />}
                 {kind === 'project' && (

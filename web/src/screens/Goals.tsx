@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { api, dayCount, messageOf, stepCount, timesAWeek, type Goal, type Piece } from '../lib/api'
 import { colorsOf } from '../lib/ideas'
 import { dateOf, weekday } from '../lib/month'
-import { picturesOf } from '../lib/photos'
+import { pictureOf, picturesOf } from '../lib/photos'
 import { amount, longDate, progressOf, rungs, shortDate, wayOf } from '../lib/progress'
 import { tinted } from '../lib/tinted'
+import { nextLine } from '../lib/week'
 import { Check, Down } from './Icons'
 import { Banner } from './Banner'
 import { DatePick } from './DatePick'
@@ -33,7 +34,7 @@ interface Props {
 
 /** Every goal in order of priority, from the big aim down to today's step. */
 export function Goals({ goals, ai, openId, form, title, checking, reload, onSwitch, onForm, onBack, breakUntil, onBreak }: Props) {
-  const [open, setOpen] = useState(openId ?? goals[0]?.id)
+  const [open, setOpen] = useState(openId ?? (goals.length === 1 ? goals[0]!.id : undefined))
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -78,12 +79,12 @@ export function Goals({ goals, ai, openId, form, title, checking, reload, onSwit
       <ol aria-label={t('Goals')}>
         {goals.map((g, i) => {
           const shown = open === g.id
+          const next = nextLine(g, today, 'medium')
           return (
             <li key={g.id} id={`goal-${g.id}`} className="goal" style={tinted(colors.get(g.id))}>
               <button className="strip" aria-expanded={shown} onClick={() => setOpen(shown ? undefined : g.id)}>
-                {pictures.get(g.id)!.slice(0, 4).map((src, j) => <Photo key={j} src={src} width="(min-width: 800px) 340px, 32vw" loading="lazy" />)}
-                <span className="tint" />
-                <span className="pool"><b>{g.title}</b><span>{g.reached ? t('reached') : g.perWeek === 0 ? t('resting') : g.kind === 'habit' ? timesAWeek(g.perWeek) : wayOf(g)}</span></span>
+                <Photo src={pictureOf(g, pictures)} width="(min-width: 800px) 620px, 60vw" loading="lazy" />
+                <span className="about"><b>{g.title}</b><span>{g.reached ? t('reached') : g.perWeek === 0 ? t('resting') : g.kind === 'habit' ? daysOf(g) : wayOf(g)}</span>{next && <span className="soft">{next}</span>}</span>
                 <i className="open"><Down /></i>
               </button>
               {shown && (
@@ -111,6 +112,9 @@ export function Goals({ goals, ai, openId, form, title, checking, reload, onSwit
     </>
   )
 }
+
+/** The days of a habit. How often it comes is mostly in its name already. */
+const daysOf = (g: Goal) => (g.usual.length === 7 ? t('Every day') : g.usual.length === 0 ? timesAWeek(g.perWeek) : g.usual.map((d) => weekday(d)).join(', '))
 
 interface LadderProps {
   goal: Goal

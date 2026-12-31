@@ -143,6 +143,7 @@ it('says when the date of a goal has passed', async () => {
   await user.click(screen.getByRole('button', { name: 'Goals' }))
   const passed = /has passed/
   const [a, b] = within(screen.getByRole('list', { name: 'Goals' })).getAllByRole('button', { name: /^[AB]/ })
+  await user.click(a!)
   expect(screen.getByText(passed)).toBeVisible()
   await user.click(b!)
   expect(screen.queryByText(passed)).toBeNull()
