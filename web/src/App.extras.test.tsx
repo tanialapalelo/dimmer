@@ -8,7 +8,7 @@ import * as push from './lib/push'
 import { setEnergy } from './lib/energy'
 import { clock, dropTimer } from './lib/timer'
 import { setLanguage } from './lib/words'
-import { fakeServer, goal } from './test/server'
+import { fakeServer, goal, piece } from './test/server'
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const me = (more = {}) => ({ body: { timezone: zone, pushKey: 'key', remindAt: '19:30', boardLines: [], ai: false, language: 'en', breakUntil: '', calendar: false, ...more } })
@@ -61,7 +61,7 @@ describe('the timer', () => {
     let done = false
     const calls = fakeServer({
       'GET /api/me': me(),
-      'GET /api/goals': () => ({ body: [goal('a', 'A', { doneToday: done, doneStep: done ? 'Piece' : '', next: { id: 'p1', title: 'Piece', done: false, pieces: [] } })] }),
+      'GET /api/goals': () => ({ body: [goal('a', 'A', { doneToday: done, doneStep: done ? 'Piece' : '', kind: 'project', next: piece('p1', 'Piece') })] }),
       'POST /api/goals/a/done': () => { done = true; return {} },
     })
     vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -96,13 +96,13 @@ describe('the timer', () => {
     expect(screen.getByRole('button', { name: '5 minutes' })).toBeVisible()
   })
 
-  it('starts the small step on a low day, without a piece', async () => {
+  it('starts 10 minutes of the step on a low day', async () => {
     setEnergy('low')
-    const calls = fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { next: { id: 'p1', title: 'Piece', done: false, pieces: [] } })] }, 'POST /api/goals/a/done': {} })
+    const calls = fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { kind: 'project', next: piece('p1', 'Piece') })] }, 'POST /api/goals/a/done': {} })
     render(<App />)
     await start()
     await user.click(screen.getByRole('button', { name: 'I did it' }))
-    await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/goals/a/done')!.body).toEqual({ level: 'low' }))
+    await waitFor(() => expect(calls.find((c) => c.route === 'POST /api/goals/a/done')!.body).toEqual({ level: 'low', pieceId: 'p1' }))
   })
 
   it('stays when saving fails, and says why', async () => {
@@ -157,10 +157,10 @@ describe('the timer', () => {
 
   it('shows the whole step on a day with much energy', async () => {
     setEnergy('full')
-    fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { next: { id: 'p1', title: 'Piece', done: false, pieces: [] } })] } })
+    fakeServer({ 'GET /api/me': me(), 'GET /api/goals': { body: [goal('a', 'A', { kind: 'project', next: piece('p1', 'Piece'), pieces: [piece('p1', 'Piece'), piece('p2', 'More')] })] } })
     render(<App />)
     await start()
-    expect(screen.getByText('Then: A full')).toBeVisible()
+    expect(screen.getByText('Then: More')).toBeVisible()
   })
 
   it('ignores a timer that cannot be read', async () => {

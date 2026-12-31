@@ -19,7 +19,7 @@ function examples(): Goal[] {
   const one = (topic: Topic, more: Partial<Goal> = {}): Goal => {
     const idea = ideaFor({ title: '', topic })
     return {
-      id: `example-${topic}`, title: idea.title, why: '', line: idea.line, stepLow: idea.low, stepMedium: idea.medium, stepFull: idea.full, perWeek: 3, deadline: null,
+      id: `example-${topic}`, kind: 'habit', days: [], usual: [], doneLevel: '', added: 0, lastAmount: null, title: idea.title, why: '', line: idea.line, stepLow: idea.low, stepMedium: idea.medium, stepFull: idea.full, perWeek: 3, deadline: null,
       start: null, target: null, unit: '', topic, steps: 0, doneToday: false, doneStep: '', photoVersion: 0, started: dateOf(new Date()), value: null, checkedIn: null,
       pieces: [], next: null, week: [], yesterday: null, reached: null, note: '', ...more,
     }

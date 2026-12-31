@@ -22,3 +22,5 @@ export function daysOf(month: string): { days: Date[]; empty: number } {
 
 export const monthName = (month: string) => firstDay(month).toLocaleDateString(locale(), { month: 'long', year: 'numeric' })
 export const dayName = (day: Date) => day.toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
+/** The name of a day of the week, 1 = Monday. 4 January 2027 is a Monday. */
+export const weekday = (day: number, weekday: 'long' | 'short' = 'long') => new Date(2027, 0, 3 + day).toLocaleDateString(locale(), { weekday })

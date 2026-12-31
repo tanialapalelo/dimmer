@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { sendWaiting } from './lib/arrangement'
-import { ApiError, api, type Arranged, type Goal, type Me, type Todo } from './lib/api'
+import { ApiError, api, type Arranged, type Goal, type Level, type Me, type Todo } from './lib/api'
 import { pictureOf, picturesOf } from './lib/photos'
 import { refreshReminders } from './lib/push'
 import { forgetBoard, keepNewLink, linkChanged, linkUnsaved, newLink, nextDay, onLinkChanged, saveBoard, savedBoard, setLinkUnsaved, today } from './lib/saved'
@@ -110,10 +110,10 @@ function Dimmer() {
     })
   }, [change, reload])
 
-  const stepSaved = (id: string, done: boolean, step: string) => {
+  const stepSaved = (id: string, done: boolean, step: string, level: Level | '' = '') => {
     if (done && timerNow()?.goalId === id) dropTimer()
     saved((old) => ({
-      goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, doneStep: done ? step : '', steps: g.steps + (done ? 1 : -1) } : g)),
+      goals: old.goals.map((g) => (g.id === id && g.doneToday !== done ? { ...g, doneToday: done, doneStep: done ? step : '', doneLevel: done ? level : '', steps: g.steps + (done ? 1 : -1) } : g)),
     }))
   }
 
@@ -254,7 +254,7 @@ function Dimmer() {
   if (goals.length === 0 || starting) {
     return (
       <main className="page" onSubmit={() => setStarting(true)}>
-        <GoalForm heading={t('Your first goal')} ai={me.ai} onCancel={() => { setOwn(false); setStarting(false); reload().catch(() => {}) }} onSaved={async () => { await reload(); setStarting(false); go({ tab: 'Today' }) }} />
+        <GoalForm heading={t('Your first goal')} ai={me.ai} goals={[]} breakUntil="" onCancel={() => { setOwn(false); setStarting(false); reload().catch(() => {}) }} onSaved={async () => { await reload(); setStarting(false); go({ tab: 'Today' }) }} />
       </main>
     )
   }

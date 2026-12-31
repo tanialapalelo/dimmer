@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import { api, messageOf, stepCount, stepFor, timesAWeek, type Goal, type Piece } from '../lib/api'
+import { api, messageOf, stepCount, timesAWeek, type Goal, type Piece } from '../lib/api'
 import { colorsOf } from '../lib/ideas'
-import { dateOf } from '../lib/month'
+import { dateOf, weekday } from '../lib/month'
 import { picturesOf } from '../lib/photos'
-import { amount, dueDates, longDate, progressOf, rungs, shortDate } from '../lib/progress'
+import { amount, longDate, progressOf, rungs, shortDate, wayOf } from '../lib/progress'
 import { tinted } from '../lib/tinted'
 import { Check, Down } from './Icons'
 import { Banner } from './Banner'
+import { DatePick } from './DatePick'
 import { Switch } from './Switch'
 import { GoalForm } from './GoalForm'
 import { Photo } from './Photo'
@@ -39,7 +40,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
 
   const editing = goals.find((g) => g.id === form)
   if (form === 'new' || editing) {
-    return <GoalForm key={form} ai={ai} heading={editing ? t('Edit goal') : t('New goal')} goal={editing} onCancel={onBack} onSaved={async () => { await reload(); onBack() }} />
+    return <GoalForm key={form} ai={ai} heading={editing ? t('Edit goal') : t('New goal')} goal={editing} goals={goals} breakUntil={breakUntil} onCancel={onBack} onSaved={async () => { await reload(); onBack() }} />
   }
 
   async function run(action: () => Promise<unknown>) {
@@ -64,7 +65,7 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
   const pictures = picturesOf(goals)
   const colors = colorsOf(goals)
   const today = new Date()
-  const week = goals.reduce((sum, g) => sum + (g.reached ? 0 : g.perWeek), 0)
+  const week = goals.reduce((sum, g) => sum + (g.reached || g.kind === 'project' ? 0 : g.perWeek), 0)
   return (
     <>
       <Banner of="goals"><h1>{t('Goals')}</h1></Banner>
@@ -80,14 +81,14 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
               <button className="strip" aria-expanded={shown} onClick={() => setOpen(shown ? undefined : g.id)}>
                 {pictures.get(g.id)!.slice(0, 4).map((src, j) => <Photo key={j} src={src} width="(min-width: 800px) 340px, 32vw" loading="lazy" />)}
                 <span className="tint" />
-                <span className="pool"><b>{g.title}</b><span>{g.reached ? t('reached') : g.perWeek ? timesAWeek(g.perWeek) : t('resting')}</span></span>
+                <span className="pool"><b>{g.title}</b><span>{g.reached ? t('reached') : g.perWeek === 0 ? t('resting') : g.kind === 'habit' ? timesAWeek(g.perWeek) : wayOf(g)}</span></span>
                 <i className="open"><Down /></i>
               </button>
               {shown && (
                 <div className="inside">
                   <Photo className="behind" src={pictures.get(g.id)![0]!} width="600px" loading="lazy" />
                   {(g.why || g.reached || progressOf(g) !== undefined) && <div>{g.why && <p className="why">{g.why}</p>}<Way goal={g} /></div>}
-                  {!g.reached && <Ladder goal={g} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} />}
+                  {!g.reached && <Ladder goal={g} disabled={checking} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} onDate={(piece, date, own) => run(() => api.dateStep(piece.id, date, own))} />}
                   <div className="row">
                     <button className="secondary" aria-label={t('Edit {goal}', { goal: g.title })} disabled={checking} onClick={() => onForm(g.id)}>{t('Edit')}</button>
                     <button className="secondary" aria-label={t('Move {goal} up', { goal: g.title })} disabled={checking || i === 0} onClick={() => move(i, -1)}>{t('More important')}</button>
@@ -110,12 +111,17 @@ export function Goals({ goals, ai, openId, form, checking, reload, onSwitch, onF
   )
 }
 
-function Ladder({ goal, onTick }: { goal: Goal; onTick: (piece: Piece) => void }) {
+interface LadderProps {
+  goal: Goal
+  disabled: boolean
+  onTick: (piece: Piece) => void
+  onDate: (piece: Piece, date: string | null, own: boolean) => void
+}
+
+/** What a goal comes down to: days for a habit, steps with dates, or a number for each week. */
+function Ladder({ goal, disabled, onTick, onDate }: LadderProps) {
   const steps = rungs(goal)
-  const due = dueDates(goal)
-  const tick = (p: Piece) => (
-    <button className="tick" role="checkbox" aria-checked={p.done} onClick={() => onTick(p)}><i>{p.done && <Check />}</i>{p.title}</button>
-  )
+  const late = goal.deadline !== null && goal.deadline < dateOf(new Date())
   return (
     <>
       {steps.length > 0 && (
@@ -123,21 +129,26 @@ function Ladder({ goal, onTick }: { goal: Goal; onTick: (piece: Piece) => void }
           {steps.map((s) => <div key={s.label}><dt>{t(s.label)}</dt><dd>{amount(s.value, goal.unit)} <span className="soft">{t('by {date}', { date: shortDate(s.date) })}</span></dd></div>)}
         </dl>
       )}
-      {steps.length === 0 && goal.deadline && <p className="soft">{t(goal.deadline < dateOf(new Date()) ? 'The date you picked, {date}, has passed. Pick a new one under Edit, or say that you reached this goal.' : 'By {date}', { date: longDate(goal.deadline) })}</p>}
+      {steps.length === 0 && goal.deadline && <p className="soft">{t(late ? 'The date you picked, {date}, has passed. Pick a new one under Edit, or say that you reached this goal.' : 'By {date}', { date: longDate(goal.deadline) })}</p>}
       {goal.pieces.length > 0 && (
-        <ol className="pieces" aria-label={t('Pieces of {goal}', { goal: goal.title })}>
-          {goal.pieces.map((p, i) => (
+        <ol className="pieces" aria-label={t('Steps of {goal}', { goal: goal.title })}>
+          {goal.pieces.map((p) => (
             <li key={p.id} data-done={p.done}>
-              <div>{p.pieces.length ? <h3>{p.title}</h3> : tick(p)}{due[i] && !p.done && <span className="soft">{t('by {date}', { date: shortDate(due[i]) })}</span>}</div>
-              {p.pieces.length > 0 && <ul>{p.pieces.map((s) => <li key={s.id} data-done={s.done}>{tick(s)}</li>)}</ul>}
+              {p.heading ? <h3>{p.title}</h3> : <button className="tick" role="checkbox" aria-checked={p.done} disabled={disabled} onClick={() => onTick(p)}><i>{p.done && <Check />}</i>{p.title}</button>}
+              {!p.heading && !p.done && goal.kind === 'project' && <DatePick name={p.title} date={p.due} own={p.own} disabled={disabled} onPick={(date, own) => onDate(p, date, own)} />}
             </li>
           ))}
         </ol>
       )}
       <dl className="rungs">
-        <div><dt>{t('The next step')}</dt><dd>{stepFor(goal, 'medium')}</dd></div>
-        <div><dt>{t('On a low day')}</dt><dd>{goal.stepLow}</dd></div>
-        {stepFor(goal, 'full') !== stepFor(goal, 'medium') && <div><dt>{t('On a high day')}</dt><dd>{goal.stepFull}</dd></div>}
+        {goal.kind === 'habit' && (
+          <>
+            <div><dt>{t('What I do')}</dt><dd>{goal.stepMedium}</dd></div>
+            <div><dt>{t('On a low day')}</dt><dd>{goal.stepLow}</dd></div>
+            {goal.stepFull !== goal.stepMedium && <div><dt>{t('On a high day')}</dt><dd>{goal.stepFull}</dd></div>}
+          </>
+        )}
+        {goal.kind !== 'project' && goal.usual.length > 0 && <div><dt>{t('Days')}</dt><dd>{goal.usual.map((d) => weekday(d)).join(', ')} <span className="soft">{goal.days.length ? t('you chose') : t('by Dimmer')}</span></dd></div>}
         <div><dt>{t('So far')}</dt><dd>{stepCount(goal.steps)}</dd></div>
       </dl>
     </>

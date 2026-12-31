@@ -14,8 +14,12 @@ A vision board that sends you one small step a day, sized to your energy.
   again.
 - **Your own calendar**: a private link shows the planned steps of the next four
   weeks in Google Calendar, Apple Calendar or Outlook.
-- **Goals**: a big goal broken down to the smallest piece. A number is split
-  into quarters, months and weeks. The next open piece becomes today's step.
+- **Goals**: there are three kinds. Something you do every week, on days that
+  Dimmer picks or that you choose. Something you finish step by step, where
+  every step has a date: Dimmer spreads them until the deadline, a date you
+  change yourself stays, and the others move along. Or a number to reach, where
+  you type what you added and Dimmer splits the rest into quarters, months and
+  weeks. A step can always move to tomorrow, the weekend or another day.
   "Am I closer?" shows per week, month, quarter or year whether each goal came
   closer, stood still or moved away, and whether the important ones came first.
   A goal you reached stays on your board and asks for nothing more.
@@ -28,14 +32,15 @@ A vision board that sends you one small step a day, sized to your energy.
   have the same arrangement, and a goal can be hidden from the picture only.
 
 A new board starts with photos to tap: as many goals as you like, with their
-steps written for you. A goal of your own needs three answers: what, by when and how often.
+steps written for you. A goal of your own needs a name; Dimmer fills in the
+rest, and you can change every line of it.
 For 30 subjects, from paying off a debt to finishing a thesis, Dimmer knows steps in English and Indonesian. With an Anthropic
-API key, "Plan it with AI" breaks it into pieces that you check before saving.
+API key, "Plan it with AI" breaks it into steps that you check before saving.
 It sends the goal's name, its date and the times a week to Claude, only when
-you press the button. Without a key, Dimmer suggests pieces from the words in
+you press the button. Without a key, Dimmer suggests steps from the words in
 the name.
 
-You choose one time and how often a week; Dimmer picks the days for your goals,
+You choose one time for the reminder. Dimmer picks the days that you leave open,
 with at most 3 steps on a day and at least one day a week for every goal. It
 sends one notification a day, with **Done** and **Low energy** on it. The most
 important goal comes first, and after Done the next one of that day takes its
