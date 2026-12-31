@@ -1,5 +1,6 @@
 import type { Goal, GoalInput } from './api'
 import { titleOf, wordsOf, type Choice } from './catalog'
+import { GIVE, MONTHLY, OWE, currency, inMoney, isCurrency, type Currency } from './currency'
 import { ideaFor } from './ideas'
 import { dateOf } from './month'
 import { amount, boardYear, readNumber, written } from './progress'
@@ -8,7 +9,7 @@ import { t, type Text } from './words'
 
 /** A quick question about a goal. The rules here turn the answers into a plan; no AI is needed. */
 export type Ask = 'often' | 'days' | 'when' | 'exam' | 'start' | 'monthly' | 'extra' | 'give' | 'owe' | 'count'
-export type Answers = Partial<Record<Ask, string>> // a value of an option, or a date
+export type Answers = Partial<Record<Ask, string>> & { currency?: Currency } // a value of an option, or a date
 
 export const QUESTIONS: Record<Ask, Text> = {
   often: 'How often do you do it now?',
@@ -23,23 +24,32 @@ export const QUESTIONS: Record<Ask, Text> = {
   count: 'How many?',
 }
 
-const MONTHLY = [250_000, 500_000, 1_000_000, 2_000_000]
-const GIVE = [50_000, 100_000, 250_000, 500_000]
-const OWE = [1_000_000, 5_000_000, 10_000_000, 25_000_000]
+const SUMS: Partial<Record<Ask, (c: Currency) => number[]>> = { monthly: (c) => MONTHLY[c], extra: (c) => MONTHLY[c], give: GIVE, owe: OWE }
+export const isMoney = (ask: Ask) => ask in SUMS
+export const moneyFor = (answers: Answers): Currency => answers.currency ?? currency()
+
+/** The same answers in other money: the second amount stays the second one. */
+export function otherMoney(answers: Answers, next: Currency): Answers {
+  const result: Answers = { ...answers, currency: next }
+  for (const ask of Object.keys(SUMS) as Ask[]) {
+    const at = SUMS[ask]!(moneyFor(answers)).indexOf(Number(answers[ask]))
+    if (at >= 0) result[ask] = String(SUMS[ask]!(next)[at])
+  }
+  return result
+}
+
 const words = (list: [string, Text][]) => list.map(([value, label]) => ({ value, label: t(label) }))
 const sums = (list: number[], unit: string) => list.map((n) => ({ value: String(n), label: amount(n, unit) }))
 
 /** The buttons under a question. */
-export function optionsOf(ask: Ask, choice: Choice): { value: string; label: string }[] {
+export function optionsOf(ask: Ask, choice: Choice, money = currency()): { value: string; label: string }[] {
   switch (ask) {
     case 'often': return words([['never', 'Never'], ['sometimes', 'Sometimes'], ['often', 'Often']])
     case 'days': return words([['week', 'On weekdays'], ['weekend', 'At the weekend'], ['any', 'Any day']])
     case 'when': return [...words([['3', 'In 3 months'], ['6', 'In 6 months']]), { value: 'year', label: t('By the end of {year}', { year: boardYear() }) }]
     case 'exam': return words([['3', 'In 3 months'], ['6', 'In 6 months'], ['unknown', "I don't know yet"]])
     case 'start': return words([['new', 'I still have to start'], ['begun', 'I just began'], ['half', 'I am halfway']])
-    case 'monthly': case 'extra': return sums(MONTHLY, 'IDR')
-    case 'give': return sums(GIVE, 'IDR')
-    case 'owe': return sums(OWE, 'IDR')
+    case 'monthly': case 'extra': case 'give': case 'owe': return sums(SUMS[ask]!(money), money)
     case 'count': return (choice.counts ?? []).map((n) => ({ value: String(n), label: String(n) }))
   }
 }
@@ -62,6 +72,7 @@ export interface Draft {
   days: number[] // empty lets Dimmer choose
   deadline: string | null
   target: string
+  ownTarget?: boolean // typed
   unit: string
   steps: Step[]
 }
@@ -101,10 +112,11 @@ const first = (list: string | undefined, at = 0) => {
 /** The plan for a goal, from what someone answered. Without any answer it is a good start as well. */
 export function draftOf(choice: Choice, answers: Answers, others: number[][] = [], now = new Date()): Draft {
   const w = wordsOf(choice)
+  const money = w.unit === 'IDR' ? moneyFor(answers) : undefined
   const draft: Draft = {
     id: choice.id, choice, key: crypto.randomUUID(), title: '', ownTitle: false, line: w.line,
     low: first(w.low), medium: first(w.medium), full: first(w.full),
-    perWeek: choice.perWeek, days: [], deadline: null, target: '', unit: w.unit ?? '', steps: [],
+    perWeek: choice.perWeek, days: [], deadline: null, target: '', unit: money ?? w.unit ?? '', steps: [],
   }
   if (choice.kind === 'habit') {
     const { often } = answers
@@ -124,7 +136,7 @@ export function draftOf(choice: Choice, answers: Answers, others: number[][] = [
   if (choice.kind === 'number') {
     const each = Number(answers.monthly ?? answers.extra ?? answers.give)
     const total = Number(answers.count ?? answers.owe)
-    draft.target = written(each ? each * monthsUntil(draft.deadline!, now) : total || choice.amount!)
+    draft.target = written(each ? each * monthsUntil(draft.deadline!, now) : total || (money ? inMoney(choice.amount!, 'IDR', money) : choice.amount!))
   }
   if (choice.kind === 'project') {
     const all = w.steps!
@@ -164,8 +176,9 @@ function suggestions(d: Draft, line: Line): string[] {
     case 'medium': return [...w.medium!.split('|'), idea.medium]
     case 'full': return [...w.full!.split('|'), idea.full]
     case 'target': {
-      const { counts, amount: usual } = d.choice
-      return (counts ?? (d.choice.id === 'quran' ? [30, 60, 15] : [usual!, usual! * 2, usual! / 2])).map((n) => written(n))
+      const { counts } = d.choice
+      const usual = isCurrency(d.unit) ? inMoney(d.choice.amount!, 'IDR', d.unit) : d.choice.amount!
+      return (counts ?? (d.choice.id === 'quran' ? [30, 60, 15] : [1, 2, 0.5].map((n) => usual * n))).map((n) => written(n))
     }
   }
 }
@@ -174,7 +187,7 @@ function suggestions(d: Draft, line: Line): string[] {
 export function another(d: Draft, line: Line): Draft {
   const all = [...new Set(suggestions(d, line))]
   const next = all[(all.indexOf(d[line]) + 1) % all.length]!
-  return line === 'title' ? { ...d, title: next, ownTitle: true } : named({ ...d, [line]: next })
+  return line === 'title' ? { ...d, title: next, ownTitle: true } : named({ ...d, [line]: next, ...(line === 'target' && { ownTarget: false }) })
 }
 
 /** Another way to do a step: a short start, with someone, and then as it was. */
@@ -183,6 +196,12 @@ export function anotherStep(title: string): string {
   const now = ways.findIndex((way) => title.startsWith(way))
   const own = now < 0 ? title : title.slice(ways[now]!.length)
   return `${ways[now + 1] ?? ''}${own}`.slice(0, 120)
+}
+
+/** The plan in other money. An amount Dimmer made moves to a round one there; what someone typed stays. */
+export const inOther = (d: Draft, next: Currency): Draft => {
+  const target = readNumber(d.target)
+  return named({ ...d, unit: next, target: !d.ownTarget && target && isCurrency(d.unit) ? written(inMoney(target, d.unit, next)) : d.target })
 }
 
 /** What to save. */

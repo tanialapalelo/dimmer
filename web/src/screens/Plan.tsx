@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { stepCount, type Goal, type Kind } from '../lib/api'
-import { another, anotherStep, missing, monthsUntil, named, type Draft, type Line } from '../lib/fit'
+import { isCurrency, setCurrency } from '../lib/currency'
+import { another, anotherStep, inOther, missing, monthsUntil, named, type Draft, type Line } from '../lib/fit'
 import { ideaFor } from '../lib/ideas'
 import { ready } from '../lib/photos'
 import { amount, readNumber } from '../lib/progress'
@@ -8,6 +9,7 @@ import { usualDays } from '../lib/spread'
 import { withDates, type Others } from '../lib/steps'
 import { tinted } from '../lib/tinted'
 import { t, type Text } from '../lib/words'
+import { Money } from './Currency'
 import { Days } from './Days'
 import { Deadline } from './Deadline'
 import { Photo } from './Photo'
@@ -50,7 +52,7 @@ export function PlanView({ drafts, goals, breakUntil, saved, busy, error, onChan
         const line = (of: Line, label: Text, max: number) => (
           <Row label={t(label)} onAnother={() => change((old) => another(old, of))}>
             <input className="text" name={of} aria-label={t(label)} maxLength={max} value={d[of]} aria-invalid={error !== undefined && missing(d)?.[1] === of} inputMode={of === 'target' ? 'decimal' : undefined}
-              onChange={(e) => change((old) => (of === 'title' ? { ...old, title: e.target.value, ownTitle: true } : named({ ...old, [of]: e.target.value })))} />
+              onChange={(e) => change((old) => (of === 'title' ? { ...old, title: e.target.value, ownTitle: true } : named({ ...old, [of]: e.target.value, ...(of === 'target' && { ownTarget: true }) })))} />
           </Row>
         )
         const target = readNumber(d.target)
@@ -64,8 +66,10 @@ export function PlanView({ drafts, goals, breakUntil, saved, busy, error, onChan
                 {kind === 'number' && (
                   <>
                     {line('target', 'How much?', 20)}
-                    <label className="field">{t('Unit')}<input name="unit" maxLength={12} value={d.unit} onChange={(e) => change((old) => ({ ...old, unit: e.target.value }))} /></label>
-                    {target !== undefined && <p className="soft">{d.deadline && d.choice.en.unit === 'IDR' ? t('That is about {amount} a month. You start at 0.', { amount: amount(Math.ceil(target / monthsUntil(d.deadline)), d.unit) }) : t('You start at 0, and fill in on Today what you added.')}</p>}
+                    {isCurrency(d.choice.en.unit)
+                      ? <Money value={d.unit} onPick={(next) => { setCurrency(next); change((old) => inOther(old, next)) }} onOther={(unit) => change((old) => ({ ...old, unit }))} />
+                      : <label className="field">{t('Unit')}<input name="unit" maxLength={12} value={d.unit} onChange={(e) => change((old) => ({ ...old, unit: e.target.value }))} /></label>}
+                    {target !== undefined && <p className="soft">{d.deadline && isCurrency(d.choice.en.unit) ? t('That is about {amount} a month. You start at 0.', { amount: amount(Math.ceil(target / monthsUntil(d.deadline)), d.unit) }) : t('You start at 0, and fill in on Today what you added.')}</p>}
                   </>
                 )}
                 {line('line', 'Sentence on your board', 60)}

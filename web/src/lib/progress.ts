@@ -1,5 +1,6 @@
 import { stepCount, type Goal, type Level } from './api'
 import { dateOf } from './month'
+import { CURRENCIES, isCurrency } from './currency'
 import { locale, t } from './words'
 
 const DAY = 86_400_000
@@ -19,7 +20,10 @@ export function readNumber(text: string): number | undefined {
   return /^-?\d+([.,]\d+)?$/.test(t) ? Number(t.replace(',', '.')) : undefined
 }
 
-export const amount = (n: number, unit: string) => (unit ? `${number(n)} ${unit}` : number(n))
+const CENTS = CURRENCIES.filter((c) => c !== 'IDR' && c !== 'JPY') as string[]
+/** Money keeps its cents, when there are any. */
+const exact = (n: number) => n.toLocaleString(locale(), { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 })
+export const amount = (n: number, unit: string) => (unit ? `${CENTS.includes(unit) ? exact(n) : number(n)} ${unit}` : number(n))
 /** Without the year when it is this one. */
 export const shortDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: day(date).getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
 export const longDate = (date: string) => day(date).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' })
@@ -52,7 +56,7 @@ export function rungs(goal: Goal, now = new Date()): Rung[] {
     ['This week', plus(today, 6 - ((today.getDay() + 6) % 7))],
   ]
   // Nobody saves exactly 992,898, so big numbers are round ones.
-  const step = Math.abs(target) >= 1000 ? 10 ** (Math.floor(Math.log10(Math.abs(target))) - 2) : 0
+  const step = Math.abs(target) >= 1000 ? 10 ** (Math.floor(Math.log10(Math.abs(target))) - 2) : isCurrency(goal.unit) ? 1 : 0
   const round = (n: number) => (step ? Math.round(n / step) * step : n)
   const result: Rung[] = [{ label: 'The goal', date: goal.deadline, value: target }]
   let last = left

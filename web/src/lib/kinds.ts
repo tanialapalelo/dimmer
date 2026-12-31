@@ -1,4 +1,5 @@
 import type { Kind } from './api'
+import { currency, isCurrency } from './currency'
 import { ideaFor, known } from './ideas'
 import { readNumber } from './progress'
 
@@ -27,13 +28,14 @@ export function guess(title: string): Guess {
   if (found) {
     const [, money, digits, times, word = ''] = found
     const amount = (readNumber(digits!.replace(/[.,]$/, '')) ?? 0) * (times ? TIMES[times.toLowerCase()]! : 1)
-    const about = ideaFor({ title })
+    const about = { ...ideaFor({ title }) }
+    if (about.unit === 'IDR') about.unit = currency() // the money of this person
     // "10K" is how far when it is about running, and how much when it is about money.
-    const distance = /^k$/i.test(times ?? '') && about.unit !== 'IDR' && !money
+    const distance = /^k$/i.test(times ?? '') && !isCurrency(about.unit) && !money
     const year = !times && !money && amount >= 1900 && amount < 2200
     const place = /\b(top|level|band|jam|at|before|sebelum|ielts|toefl|s)\s*$/i.test(title.slice(0, found.index))
     if (amount > 0 && !distance && !year && !place && (money || times || (word && !NOT_COUNTED.test(word)))) {
-      const unit = money ? currency(money) : times ? about.unit ?? 'IDR' : word.toLowerCase()
+      const unit = money ? signed(money) : times ? (/^(rb|ribu|jt|juta|miliar|milyar)$/i.test(times) && currency() !== 'MYR' ? 'IDR' : about.unit ?? currency()) : word.toLowerCase()
       return { kind: 'number', amount, unit: unit.slice(0, 12) }
     }
   }
@@ -41,4 +43,4 @@ export function guess(title: string): Guess {
   return { kind: FINISH.test(title) ? 'project' : 'habit' }
 }
 
-const currency = (sign: string) => ({ '$': 'USD', '€': 'EUR', '£': 'GBP' })[sign] ?? (/^rp/i.test(sign) ? 'IDR' : sign.toUpperCase())
+const signed = (sign: string) => ({ '$': 'USD', '€': 'EUR', '£': 'GBP' })[sign] ?? (/^rp/i.test(sign) ? 'IDR' : sign.toUpperCase())

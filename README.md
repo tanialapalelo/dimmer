@@ -70,6 +70,9 @@ The photos in `web/src/photos` come from Unsplash, under the Unsplash License.
 
 You need [Docker](https://docs.docker.com/get-started/get-docker/) and
 [Git](https://git-scm.com/downloads). No account, and nothing to fill in.
+Docker Desktop has everything. With Colima on a Mac, also run
+`brew install docker-compose docker-buildx`, do what they say under "Caveats",
+and start it with `colima start`.
 
 ```bash
 git clone https://github.com/tanialapalelo/dimmer.git

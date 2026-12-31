@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { ApiError, api, messageOf, photoUrl, stepCount, type Goal, type GoalInput, type Kind } from '../lib/api'
 import { Banner } from './Banner'
+import { Money } from './Currency'
 import { Days } from './Days'
 import { Deadline } from './Deadline'
 import { Photo } from './Photo'
 import { Steps } from './Steps'
 import { TEMPLATES, ideaFor } from '../lib/ideas'
+import { sameTitle } from '../lib/catalog'
+import { currency, isCurrency, setCurrency } from '../lib/currency'
 import { guess } from '../lib/kinds'
 import { ready } from '../lib/photos'
 import { tinted } from '../lib/tinted'
@@ -21,9 +24,11 @@ const EMPTY: GoalInput = { kind: 'habit', title: '', why: '', line: '', stepLow:
 const KINDS: [Kind, Text, Text][] = [
   ['habit', 'Do it every week', 'Like: go for a run on Monday and Thursday'],
   ['project', 'Finish it step by step', 'Like: get a passport. 1. Collect the documents, 2. Book an appointment, 3. Pick it up'],
-  ['number', 'Reach a number', 'Like: save 10 million, or read 12 books'],
+  ['number', 'Reach a number', 'Like: save for a trip, or read 12 books'],
 ]
 
+/** The unit of an idea; money is the money of this person. */
+const unitOf = (unit = '') => (isCurrency(unit) ? currency() : unit)
 /** What Dimmer writes for you, until you write something yourself. */
 type Filled = 'line' | 'stepLow' | 'stepMedium' | 'stepFull' | 'unit'
 
@@ -78,7 +83,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
     const fill = (key: Filled, text: string) => (own[key] ? {} : { [key]: title.trim() ? text : '' })
     setInput((old) => ({
       ...old, title, kind, topic: planned ? old.topic : '',
-      ...fill('line', idea.line), ...fill('stepLow', idea.low), ...fill('stepMedium', idea.medium), ...fill('stepFull', idea.full), ...fill('unit', found.unit ?? idea.unit ?? ''),
+      ...fill('line', idea.line), ...fill('stepLow', idea.low), ...fill('stepMedium', idea.medium), ...fill('stepFull', idea.full), ...fill('unit', found.unit ?? unitOf(idea.unit)),
       ...(own.deadline ? {} : { deadline: deadlineFor(kind) }), ...(own.perWeek ? {} : { perWeek: found.perWeek ?? perWeekFor(kind) }),
     }))
     if (!own.target) setNumbers((old) => ({ ...old, target: written(found.amount ?? null) }))
@@ -91,7 +96,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
     const idea = ideaFor(input)
     if (!steps.some((s) => s.title)) setSteps(stepsOf(idea.steps))
     if (kind === 'habit' && !input.stepMedium) setInput((old) => ({ ...old, stepLow: old.stepLow || idea.low, stepMedium: idea.medium, stepFull: old.stepFull || idea.full }))
-    if (kind === 'number' && !input.unit) set('unit', idea.unit ?? '')
+    if (kind === 'number' && !input.unit) set('unit', unitOf(idea.unit))
   }
   // AI only fills in the form. Nothing is saved until the person saves the goal.
   async function plan() {
@@ -150,6 +155,7 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
 
   function problem(): [Text, string] | undefined {
     if (!input.title.trim()) return ['Name your goal.', 'title']
+    if (!goal && !savedId.current && goals.some((g) => !g.reached && sameTitle(g.title, input.title))) return ['You already have this goal. Give it another name, or change the one you have.', 'title']
     if (kind === 'habit' && !input.stepMedium.trim()) return ['Fill in what you do.', 'stepMedium']
     if (kind === 'habit' && !input.stepLow.trim()) return ['Add a small step for low days.', 'stepLow']
     if (kind === 'project' && inputOf(steps).every((s) => s.heading)) return ['Add a step.', 'pieces']
@@ -251,9 +257,10 @@ export function GoalForm({ heading, title: startTitle = '', ai, goal, goals, bre
                 <div className="stack box">
                   <div className="three">
                     <label className="field">{t('How much?')}<input inputMode="decimal" name="target" value={numbers.target} onChange={(e) => { setNumbers({ ...numbers, target: e.target.value }); setOwn((old) => ({ ...old, target: true })) }} /></label>
-                    <label className="field">{t('Unit')}<input {...text('unit', 12, t('IDR, km'))} /></label>
+                    <label className="field">{t('Unit')}<input {...text('unit', 12, t('USD, km'))} /></label>
                     <label className="field">{goal ? t('Started at') : t('I have now')}<input inputMode="decimal" name="start" placeholder="0" value={numbers.start} onChange={(e) => setNumbers({ ...numbers, start: e.target.value })} /></label>
                   </div>
+                  {isCurrency(input.unit) && <Money value={input.unit} onPick={(next) => { setCurrency(next); setOwn((old) => ({ ...old, unit: true })); set('unit', next) }} />}
                   {goal?.kind === 'number' && <label className="field">{t('I have now')}<input inputMode="decimal" name="now" value={numbers.now} onChange={(e) => setNumbers({ ...numbers, now: e.target.value })} /></label>}
                   {target !== undefined && start !== undefined && <p className="soft">{t('From {from} to {to}.', { from: amount(start, ''), to: amount(target, input.unit) })} {t('On Today you fill in what you added, and Dimmer counts.')}</p>}
                   {goal && !rests && <Days legend={t('When do you want to add to it?')} days={days} own={input.days.length > 0} onChange={pickDays} />}
