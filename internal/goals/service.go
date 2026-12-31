@@ -603,7 +603,7 @@ func (s *Service) NotToday(ctx context.Context, userID, goalID string) error {
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
-		return s.PutOff(ctx, tx, goalID, today)
+		return s.PutOff(ctx, tx, goalID, today, today)
 	}))
 }
 
@@ -737,7 +737,7 @@ func clean(in Input) (Input, error) {
 	if !validNumber(*in.Target) || !validNumber(*in.Start) {
 		return in, &InvalidError{"target", "That number is too large."}
 	}
-	if *in.Target == *in.Start {
+	if math.Abs(*in.Target-*in.Start) < 0.001 { // closer than anyone counts, and too close to divide by
 		return in, &InvalidError{"target", "Pick a number that differs from where you are now."}
 	}
 	return in, nil

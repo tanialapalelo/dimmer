@@ -126,20 +126,26 @@ func roomNear(day, least time.Time, limit *time.Time, full func(time.Time) bool)
 }
 
 // spread chooses the dates again of a goal's steps that Dimmer may choose.
-// Call it after anything about them changed.
-func (s *Service) spread(ctx context.Context, tx pgx.Tx, goalID string, today time.Time) error {
-	var userID string
+// Call it after anything about them changed. day may be earlier than today, for
+// a step that was ticked or put off later, but no step gets a date that is over.
+func (s *Service) spread(ctx context.Context, tx pgx.Tx, goalID string, day time.Time) error {
+	var userID, tz string
 	var started time.Time
 	var deadline, lastDone *time.Time
-	err := tx.QueryRow(ctx, `SELECT g.user_id::text, (g.created_at AT TIME ZONE u.timezone)::date, g.deadline,
+	err := tx.QueryRow(ctx, `SELECT g.user_id::text, u.timezone, (g.created_at AT TIME ZONE u.timezone)::date, g.deadline,
 			(SELECT max(done_on) FROM pieces p WHERE p.goal_id = g.id)
-		FROM goals g JOIN users u ON u.id = g.user_id WHERE g.id = $1 AND g.kind = 'project'`, goalID).Scan(&userID, &started, &deadline, &lastDone)
+		FROM goals g JOIN users u ON u.id = g.user_id WHERE g.id = $1 AND g.kind = 'project'`, goalID).Scan(&userID, &tz, &started, &deadline, &lastDone)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // another kind has no dates
 		}
 		return err
 	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return err
+	}
+	today := later(day, LocalDate(s.now().In(loc)))
 	rows, err := tx.Query(ctx, "SELECT id::text, due, due_own FROM pieces WHERE goal_id = $1 AND NOT heading AND done_on IS NULL ORDER BY position", goalID)
 	if err != nil {
 		return err
@@ -264,7 +270,7 @@ func (s *Service) Move(ctx context.Context, userID, goalID, to string) error {
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
-		if err := s.move(ctx, tx, goalID, today, &date); err != nil {
+		if err := s.move(ctx, tx, goalID, today, today, &date); err != nil {
 			return err
 		}
 		return weighWeek(ctx, tx, userID, today, false)
@@ -272,19 +278,20 @@ func (s *Service) Move(ctx context.Context, userID, goalID, to string) error {
 }
 
 // PutOff takes a goal's step off a day inside tx, and lets Dimmer find another.
+// day is before today when an old notification is answered.
 // The caller has checked whose goal it is.
-func (s *Service) PutOff(ctx context.Context, tx pgx.Tx, goalID string, day time.Time) error {
-	return s.move(ctx, tx, goalID, day, nil)
+func (s *Service) PutOff(ctx context.Context, tx pgx.Tx, goalID string, day, today time.Time) error {
+	return s.move(ctx, tx, goalID, day, today, nil)
 }
 
-func (s *Service) move(ctx context.Context, tx pgx.Tx, goalID string, day time.Time, to *time.Time) error {
+func (s *Service) move(ctx context.Context, tx pgx.Tx, goalID string, day, today time.Time, to *time.Time) error {
 	var kind string
 	if err := tx.QueryRow(ctx, "SELECT kind FROM goals WHERE id = $1", goalID).Scan(&kind); err != nil {
 		return missing(err)
 	}
 	if kind == Project {
 		if to == nil {
-			to = new(day.AddDate(0, 0, 1))
+			to = new(later(day.AddDate(0, 0, 1), today))
 		}
 		// The same step as next chooses.
 		if _, err := tx.Exec(ctx, `UPDATE pieces SET due = $2, due_own = true WHERE id = (SELECT id FROM pieces

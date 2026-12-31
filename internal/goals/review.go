@@ -106,6 +106,11 @@ func (s *Service) CheckIn(ctx context.Context, userID, day string, items []Check
 				ON CONFLICT (goal_id, local_date) DO UPDATE SET value = excluded.value, feeling = excluded.feeling`, c.GoalID, date, c.Value, c.Feeling); err != nil {
 				return err
 			}
+			// This number is the truth now. What was added before it can still be
+			// undone until tomorrow, and must not change it then.
+			if _, err := tx.Exec(ctx, "DELETE FROM amounts WHERE goal_id = $1 AND local_date BETWEEN $2 AND $3", c.GoalID, today.AddDate(0, 0, -1), date); err != nil {
+				return err
+			}
 		}
 		return nil
 	}))
