@@ -18,6 +18,14 @@ mkdir -p "$DIR"
 file="$DIR/dimmer-$(date -u +%Y%m%dT%H%M%SZ).dump"
 trap 'rm -f "$file.part"' EXIT
 
+# A full disk would stop everything else on the server too.
+need=$(docker exec "$CONTAINER" psql -U dimmer -d "$DATABASE" -Atc "SELECT pg_database_size(current_database()) / 1024 + 1048576")
+free=$(df -Pk "$DIR" | awk 'NR == 2 { print $4 }')
+if [ "$free" -lt "$need" ]; then
+	echo "no backup made: $free kB free in $DIR, $need kB needed" >&2
+	exit 1
+fi
+
 docker exec "$CONTAINER" pg_dump -U dimmer -d "$DATABASE" -Fc >"$file.part"
 # A copy that can't be read is no copy.
 docker exec -i "$CONTAINER" pg_restore --list <"$file.part" >/dev/null

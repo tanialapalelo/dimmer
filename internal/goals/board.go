@@ -107,7 +107,7 @@ func (s *Service) AddBoardPhoto(ctx context.Context, userID, photoID string, dat
 		if len(have) >= MaxBoardPhotos {
 			return ErrBoardPhotos
 		}
-		if err := roomFor(ctx, tx, userID, "", data); err != nil {
+		if err := s.roomFor(ctx, tx, userID, "", data); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "INSERT INTO board_photos (user_id, id, photo, added_at) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING", userID, photoID, data, s.now())
@@ -130,9 +130,10 @@ func (s *Service) DeleteBoardPhoto(ctx context.Context, userID, photoID string) 
 	return s.one(ctx, "delete board photo", "DELETE FROM board_photos WHERE user_id = $1 AND id = $2", userID, photoID)
 }
 
-// roomFor checks that a photo fits with the user's others. The photo of goal
-// replaced doesn't count, because the new one takes its place.
-func roomFor(ctx context.Context, tx pgx.Tx, userID, replaced string, data []byte) error {
+// roomFor checks that a photo fits with the user's others, and with those of
+// everyone. The photo of goal replaced doesn't count, because the new one takes
+// its place.
+func (s *Service) roomFor(ctx context.Context, tx pgx.Tx, userID, replaced string, data []byte) error {
 	var others int
 	if err := tx.QueryRow(ctx, `SELECT (SELECT COALESCE(sum(octet_length(photo)), 0) FROM goals WHERE user_id = $1 AND id::text <> $2)
 		+ (SELECT COALESCE(sum(octet_length(photo)), 0) FROM board_photos WHERE user_id = $1)`, userID, replaced).Scan(&others); err != nil {
@@ -140,6 +141,14 @@ func roomFor(ctx context.Context, tx pgx.Tx, userID, replaced string, data []byt
 	}
 	if others+len(data) > MaxPhotosBytes {
 		return ErrPhotos
+	}
+	var all int64
+	if err := tx.QueryRow(ctx, `SELECT (SELECT COALESCE(sum(octet_length(photo)), 0) FROM goals WHERE id::text <> $1)
+		+ (SELECT COALESCE(sum(octet_length(photo)), 0) FROM board_photos)`, replaced).Scan(&all); err != nil {
+		return err
+	}
+	if all+int64(len(data)) > s.AllPhotos {
+		return ErrPhotosFull
 	}
 	return nil
 }

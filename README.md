@@ -164,7 +164,7 @@ set `TRUST_PROXY=true` only when nginx is the only way in and replaces
 |---|---|
 | People | 500, or `MAX_PEOPLE` |
 | Goals, open to-dos | 20 and 100 per person; 200 new to-dos a day |
-| Photos | 1 MB each, 30 of your own on the board, 12 MB together with those of goals, 40 uploads an hour |
+| Photos | 1 MB each, 30 of your own on the board, 12 MB together with those of goals, 40 uploads an hour; 2 GB for everyone |
 | Changes | 120 a minute per person |
 | AI plans | 5 a day per person, 60 a day for everyone |
 | Getting in | 20 new boards per address an hour and 60 a day, 10 wrong restore links in 15 minutes |
