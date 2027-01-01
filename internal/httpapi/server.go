@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/tanialapalelo/dimmer/internal/account"
 	"github.com/tanialapalelo/dimmer/internal/goals"
 	"github.com/tanialapalelo/dimmer/internal/planner"
@@ -195,6 +197,7 @@ func user(r *http.Request) account.User {
 func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid *goals.InvalidError
 	var tooBig *http.MaxBytesError
+	var db *pgconn.PgError
 	switch {
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid", Message: invalid.Message, Field: invalid.Field})
@@ -237,6 +240,9 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "bad_subscription", "This browser's notifications aren't supported.")
 	case errors.Is(err, reminder.ErrAnswer):
 		writeError(w, http.StatusBadRequest, "bad_answer", "The answer must be done, low or later.")
+	case errors.As(err, &db) && db.Code == "22021":
+		// Text with a character the database can't hold, which no app sends.
+		writeError(w, http.StatusBadRequest, "bad_request", "The request could not be read.")
 	case errors.Is(err, context.Canceled):
 		// The visitor left; there is nobody to answer.
 	default:

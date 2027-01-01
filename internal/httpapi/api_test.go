@@ -222,6 +222,11 @@ func TestGoalJourney(t *testing.T) {
 	}
 	c.want(204, "DELETE", own, nil)
 	stranger.want(404, "DELETE", "/api/goals/"+id, nil)
+	stranger.want(400, "POST", "/api/goals", map[string]any{"key": id, "title": "Mine", "stepLow": "a", "stepMedium": "b", "stepFull": "c", "perWeek": 3})
+	// A character the database can't hold is a bad request, and no error of ours.
+	c.want(400, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low", "pieceId": "\x00"})
+	c.want(400, "POST", "/api/todos", map[string]any{"id": id, "title": "x", "goalId": "\x00"})
+	c.want(400, "POST", "/api/checkins", map[string]any{"items": []any{map[string]any{"goalId": "\x00", "value": 1}}})
 
 	c.want(204, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "low"})
 	c.want(400, "POST", "/api/goals/"+id+"/done", map[string]string{"level": "huge"})
