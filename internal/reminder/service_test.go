@@ -146,6 +146,40 @@ func TestTravelNeverRemindsTwiceOnOneDate(t *testing.T) {
 	}
 }
 
+func TestALaterTimeTodayRemindsAgain(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	u, _ := w.person("Asia/Jakarta", "phone")
+	w.tick()
+	old := w.push.sent[0].message.ReminderID
+	accounts := account.New(w.pool, 500, func() time.Time { return w.now })
+	at := func(clock string) { t.Helper(); w.must(accounts.SetPreferences(ctx, u, clock, nil)) }
+	sent := func(want int) {
+		t.Helper()
+		w.tick()
+		w.tick()
+		if len(w.push.sent) != want {
+			t.Fatalf("sent %d, want %d", len(w.push.sent), want)
+		}
+	}
+	w.now = w.now.Add(time.Minute) // 19:31
+	at("19:30")                    // the same time
+	sent(1)
+	at("19:00") // over for today, though it is less than an hour ago
+	sent(1)
+	at("19:33")
+	sent(1)
+	w.now = w.now.Add(2 * time.Minute)
+	sent(2)
+	// The buttons of both still work, and a step that is done is not asked for again.
+	if _, err := w.svc.Answer(ctx, u, "en", old, "done"); err != nil {
+		t.Fatal(err)
+	}
+	at("19:40")
+	w.now = w.now.Add(7 * time.Minute)
+	sent(2)
+}
+
 func TestDeletingAGoalNeverRemindsTwice(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()
