@@ -95,6 +95,9 @@ legend { padding: 0; margin-bottom: 8px; }
 .notice { background: var(--espresso); padding: 20px; border-radius: 18px; }
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > input, .field > textarea, .text { width: 100%; min-height: 48px; padding: 10px 14px; border: 1px solid #a87d8b; border-radius: 14px; background: var(--well); font-size: 1rem; }
+/* Safari on iPhone gives a time a width of its own, wider than a small panel, and centers it */
+.field > input[type='time'] { appearance: none; min-width: 0; max-width: 180px; text-align: left; }
+.field > input[type='time']::-webkit-date-and-time-value { text-align: left; }
 .field > textarea { line-height: 1.5; resize: vertical; }
 .three { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 1fr); gap: 8px; align-items: end; }
 .three input { padding: 10px; }

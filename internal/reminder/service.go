@@ -101,7 +101,7 @@ func (s *Service) Tick(ctx context.Context) error {
 func (s *Service) remind(ctx context.Context, p person, date time.Time) error {
 	var sent bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM reminders
-		WHERE user_id = $1 AND local_date = $2 AND delivered_at IS NOT NULL)`, p.ID, date).Scan(&sent); err != nil {
+		WHERE user_id = $1 AND local_date = $2 AND follows IS NULL AND NOT replaced AND delivered_at IS NOT NULL)`, p.ID, date).Scan(&sent); err != nil {
 		return fmt.Errorf("reminder: check today: %w", err)
 	}
 	if sent {
@@ -156,7 +156,7 @@ func (s *Service) deliver(ctx context.Context, p person, date time.Time, goalID 
 	var attempt int
 	err := s.pool.QueryRow(ctx, `INSERT INTO reminders AS r (user_id, goal_id, local_date, level, sent_at, leased_until, piece_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $8::text::uuid)
-		ON CONFLICT (user_id, local_date) WHERE follows IS NULL DO UPDATE
+		ON CONFLICT (user_id, local_date) WHERE follows IS NULL AND NOT replaced DO UPDATE
 			SET level = EXCLUDED.level, piece_id = EXCLUDED.piece_id, sent_at = EXCLUDED.sent_at, leased_until = EXCLUDED.leased_until, attempts = r.attempts + 1
 			WHERE r.goal_id IS NOT DISTINCT FROM EXCLUDED.goal_id AND r.delivered_at IS NULL AND r.answer IS NULL
 				AND r.attempts < $7 AND r.leased_until <= $5
@@ -226,7 +226,7 @@ func (s *Service) sendOne(ctx context.Context, sub push.Subscription, m push.Mes
 // SendTest sends one message to every browser of the user, for checking that
 // notifications arrive. It reports how many push services accepted it.
 func (s *Service) SendTest(ctx context.Context, userID, language string) (int, error) {
-	return s.sendAll(ctx, userID, push.Message{ReminderID: TestID, Title: say(language, "This is a test"), Body: say(language, "Try a button below."), Actions: []string{"done", "low"}, Language: language})
+	return s.sendAll(ctx, userID, push.Message{ReminderID: TestID, Title: say(language, "This is a test"), Body: say(language, "If there are buttons below, try one."), Actions: []string{"done", "low"}, Language: language})
 }
 
 // TestID marks the test message, whose answers are not saved.
@@ -238,7 +238,7 @@ const TestID = "test"
 func (s *Service) lastAnswered(ctx context.Context, goalID string, before time.Time) ([]bool, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.answer IS NOT NULL OR EXISTS
 			(SELECT 1 FROM done_steps d WHERE d.goal_id = r.goal_id AND d.local_date >= r.local_date)
-		FROM reminders r WHERE r.goal_id = $1 AND r.local_date < $3 AND (r.delivered_at IS NOT NULL OR r.answer IS NOT NULL) ORDER BY r.local_date DESC LIMIT $2`, goalID, silentLimit, before)
+		FROM reminders r WHERE r.goal_id = $1 AND r.local_date < $3 AND NOT r.replaced AND (r.delivered_at IS NOT NULL OR r.answer IS NOT NULL) ORDER BY r.local_date DESC LIMIT $2`, goalID, silentLimit, before)
 	if err != nil {
 		return nil, fmt.Errorf("reminder: read answers: %w", err)
 	}
