@@ -59,7 +59,7 @@ type Deps struct {
 	testLimit, requestLimit, changeLimit, photoLimit, exportLimit, calendarLimit *ratelimit.Limiter
 	planLimit                                                                    *ratelimit.Limiter // per address: new boards must not use up the plans of everyone
 	proxyWarning                                                                 *sync.Once
-	exporting                                                                    chan struct{}
+	exporting, uploading                                                         chan struct{}
 }
 
 const (
@@ -87,6 +87,7 @@ func New(d Deps) http.Handler {
 	d.calendarLimit = ratelimit.New(60, time.Hour) // calendar apps look a few times a day
 	d.proxyWarning = new(sync.Once)
 	d.exporting = make(chan struct{}, 1)
+	d.uploading = make(chan struct{}, 8)
 
 	private := http.NewServeMux()
 	private.HandleFunc("GET /api/me", d.me)
@@ -225,6 +226,9 @@ func (d Deps) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusUnsupportedMediaType, "bad_photo", "That photo couldn't be saved. Try a different one.")
 	case errors.Is(err, goals.ErrPhotos):
 		writeError(w, http.StatusConflict, "too_many_photos", "Your photos take up all the room there is. Delete one first.")
+	case errors.Is(err, goals.ErrPhotosFull):
+		d.Logger.Warn("no room for more photos", "limit_bytes", goals.MaxAllPhotosBytes)
+		writeError(w, http.StatusInsufficientStorage, "photos_full", "Dimmer has no room for more photos right now. The photos from Dimmer still work.")
 	case errors.Is(err, goals.ErrBoardPhotos):
 		writeError(w, http.StatusConflict, "too_many_photos", "Your board holds 30 photos of your own. Delete one first.")
 	case errors.Is(err, goals.ErrPins):

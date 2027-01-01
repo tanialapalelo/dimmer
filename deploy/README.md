@@ -44,8 +44,10 @@ and the privacy page says so as soon as it is on.
 
 ## Backups
 
-`backup.sh` saves the whole database, photos included, and keeps 14 days. Run it
-every night, and set `BACKUP_REMOTE` so a copy leaves the server:
+`backup.sh` saves the whole database, photos included, and keeps 14 days. It
+stops when the disk has too little room. Run it every night, and set
+`BACKUP_REMOTE` so a copy leaves the server. A backup holds everything people
+wrote, so make that an [encrypted](https://rclone.org/crypt/) remote of rclone:
 
 ```cron
 0 2 * * * root BACKUP_REMOTE=remote:dimmer /path/to/dimmer/deploy/backup.sh
@@ -83,8 +85,8 @@ fill the places, so look at the number below now and then.
 - **No more new people:** set `MAX_PEOPLE=0` and run step 3 again. Those who
   have a board keep it.
 - **More room:** raise it, but look at the disk first. One person can fill at
-  most 12 MB with photos, and every backup holds all of them. 500 people who all
-  do that need 6 GB, and 14 backups 84 GB.
+  most 12 MB with photos and everyone together 2 GB. Every backup holds all of
+  them, so 14 backups need at most about 28 GB.
 
 See how many people there are and what they take:
 
