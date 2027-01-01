@@ -268,7 +268,9 @@ test('three goals from ideas, a picture to share, in Indonesian, and leaving', a
   await expect(poster).not.toHaveAttribute('src', before!)
   await expect(page.getByRole('button', { name: 'Tampilkan lagi: Olahraga 2x seminggu' })).toBeVisible()
   await page.getByRole('button', { name: 'Laptop' }).click()
-  await expect.poll(() => poster.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1920, 1080])
+  // Made for the screen of this device when it is a laptop, and for a common one otherwise
+  const high = await page.evaluate(() => (matchMedia('(pointer: coarse)').matches ? 1200 : Math.round((1920 * Math.min(screen.width, screen.height)) / Math.max(screen.width, screen.height))))
+  await expect.poll(() => poster.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([1920, high])
   const picture = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Simpan gambar' }).click()
   expect((await picture).suggestedFilename()).toMatch(/^dimmer-20\d\d\.jpg$/)
