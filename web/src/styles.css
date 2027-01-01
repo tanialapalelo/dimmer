@@ -230,7 +230,7 @@ nav button[aria-current] { background: var(--cream); color: var(--night); }
 .pin button:focus-visible { outline-offset: -5px; border-radius: 16px; }
 .pin img { height: auto; transition: scale 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
 :is(.pin[data-say='true'] > button, .pin[data-say='true']:not(:has(> button)))::after { content: ''; position: absolute; inset: 25% 0 0; background: linear-gradient(transparent, rgb(20 7 12 / 0.55) 45%, rgb(20 7 12 / 0.9)); }
-.say { position: absolute; z-index: 1; inset: auto 14px 16px; font-style: italic; font-size: clamp(1.105rem, 6vw, 1.474rem); line-height: 1.08; text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 1px 3px rgb(14 6 4 / 0.8); }
+.say { position: absolute; z-index: 1; inset: auto 14px 16px; font-style: italic; font-size: min(clamp(1.105rem, 6vw, 1.474rem), 14cqi); line-height: 1.08; text-wrap: balance; overflow-wrap: anywhere; text-shadow: 0 1px 3px rgb(14 6 4 / 0.8); }
 /* Only what can be opened has an arrow, so nobody has to search for it */
 .opens { position: absolute; z-index: 1; right: 10px; bottom: 10px; width: 32px; height: 32px; display: grid; place-items: center; border: 1px solid var(--cream); border-radius: 50%; background: rgb(23 10 18 / 0.7); color: var(--cream); }
 .opens svg { width: 18px; height: 18px; }
@@ -271,11 +271,11 @@ nav button[aria-current] { background: var(--cream); color: var(--night); }
 .templates { max-width: 1240px; margin: 0 auto; padding: 0 12px 40px; }
 .templates > p { padding: 0 8px; }
 .tiles { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
-.tiles li { position: relative; overflow: hidden; aspect-ratio: 4 / 5; border-radius: 16px; background: var(--goal); }
+.tiles li { position: relative; overflow: hidden; container-type: inline-size; aspect-ratio: 4 / 5; border-radius: 16px; background: var(--goal); }
 .tiles li button { position: absolute; inset: 0; width: 100%; text-align: left; }
 .tiles li button:focus-visible { outline-offset: -5px; border-radius: 16px; }
 .tiles li button::after { content: ''; position: absolute; inset: 30% 0 0; background: linear-gradient(transparent, rgb(20 7 12 / 0.88)); }
-.tiles li b { position: absolute; z-index: 1; inset: auto 14px 14px; font-weight: 400; font-style: italic; font-size: 1.263rem; line-height: 1.1; text-wrap: balance; text-shadow: 0 1px 3px rgb(14 6 4 / 0.8); }
+.tiles li b { position: absolute; z-index: 1; inset: auto 14px 14px; font-weight: 400; font-style: italic; font-size: min(1.263rem, 15cqi); line-height: 1.1; text-wrap: balance; text-shadow: 0 1px 3px rgb(14 6 4 / 0.8); }
 .tiles li i { position: absolute; z-index: 1; top: 10px; right: 10px; display: grid; place-items: center; width: 34px; height: 34px; border: 1.5px solid var(--cream); border-radius: 50%; background: rgb(23 10 18 / 0.6); }
 .tiles li small { position: absolute; z-index: 1; top: 10px; left: 10px; padding: 3px 12px; border-radius: 14px; background: var(--cream); color: var(--night); font-size: 0.842rem; }
 .tiles li i .icon { width: 20px; stroke-width: 2; opacity: 0; }
@@ -545,8 +545,13 @@ a.secondary { justify-self: start; text-decoration: none; }
 
 .review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .periods { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 -10px; }
-.periods .row { flex-wrap: nowrap; gap: 4px; }
+.periods .row { min-width: 0; justify-content: center; gap: 4px; } /* two lines only when someone has very large text */
 .periods .word { padding: 6px clamp(6px, 2.4vw, 14px); font-size: clamp(0.842rem, 4.5vw, 1rem); }
+@media (max-width: 379px) {
+  .periods { gap: 4px; }
+  .periods .row { gap: 3px; }
+  .periods .word { padding-inline: 5px; font-size: 0.895rem; }
+}
 .arrow { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--edge); border-radius: 50%; background: var(--raised); }
 .arrow .icon { width: 20px; }
 .arrow[aria-disabled='true'] { opacity: 0.3; }
