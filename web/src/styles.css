@@ -600,7 +600,7 @@ a.secondary { justify-self: start; text-decoration: none; }
 .seven-days ol { display: grid; gap: 8px; margin-top: 14px; }
 .seven-days ol > li { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 16px; background: var(--espresso); }
 .seven-days ol > li[aria-current] { outline: 1.5px solid var(--cream); }
-.seven-days ol > li[data-later] { opacity: 0.6; }
+.seven-days ol > li[data-later] { opacity: 0.68; }
 .seven-days h3 span { font-style: normal; font-size: 0.895rem; color: var(--soft); white-space: nowrap; }
 .quarter { margin-top: 14px; }
 .quarter .months { display: grid; margin: 14px 10px 4px; font-size: 0.842rem; color: var(--soft); }

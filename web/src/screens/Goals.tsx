@@ -94,8 +94,8 @@ export function Goals({ goals, ai, openId, form, title, checking, reload, onSwit
                   {!g.reached && <Ladder goal={g} disabled={checking} onTick={(piece) => run(() => api.tickPiece(piece.id, !piece.done))} onDate={(piece, date, own) => run(() => api.dateStep(piece.id, date, own))} />}
                   <div className="row">
                     <button className="secondary" aria-label={t('Edit {goal}', { goal: g.title })} disabled={checking} onClick={() => onForm(g.id)}>{t('Edit')}</button>
-                    <button className="secondary" aria-label={t('Move {goal} up', { goal: g.title })} disabled={checking || i === 0} onClick={() => move(i, -1)}>{t('More important')}</button>
-                    <button className="secondary" aria-label={t('Move {goal} down', { goal: g.title })} disabled={checking || i === goals.length - 1} onClick={() => move(i, 1)}>{t('Less important')}</button>
+                    <button className="secondary" aria-label={t('More important: {goal}', { goal: g.title })} disabled={checking || i === 0} onClick={() => move(i, -1)}>{t('More important')}</button>
+                    <button className="secondary" aria-label={t('Less important: {goal}', { goal: g.title })} disabled={checking || i === goals.length - 1} onClick={() => move(i, 1)}>{t('Less important')}</button>
                     <button className="secondary" aria-label={g.reached ? t('Put {goal} back in my plan', { goal: g.title }) : t('I reached {goal}', { goal: g.title })} disabled={checking} onClick={() => run(() => api.setReached(g.id, !g.reached))}>{g.reached ? t('Back in my plan') : t('I reached this goal')}</button>
                   </div>
                 </div>

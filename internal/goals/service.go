@@ -403,6 +403,10 @@ func (s *Service) Create(ctx context.Context, userID string, in Input) (Goal, er
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::text::date, $10, $11, $12, $13, $14, COALESCE($15, gen_random_uuid()), $16, $17, $18) RETURNING id`,
 			userID, in.Title, in.Why, in.Line, in.StepLow, in.StepMedium, in.StepFull, in.PerWeek, in.Deadline, in.Start, in.Target, in.Unit, last+1, s.now(), key, in.Topic, in.Kind, in.Days).Scan(&g.ID)
 	})
+	var db *pgconn.PgError
+	if errors.As(err, &db) && db.Code == "23505" {
+		return Goal{}, &InvalidError{"key", "is taken"} // by a goal of someone else
+	}
 	return g, wrap("create", err)
 }
 

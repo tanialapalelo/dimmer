@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="%LANG%">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -16,7 +16,9 @@
     <meta name="count" content="%COUNT%" />
     <meta name="robots" content="%ROBOTS%" />
     <link rel="canonical" href="%URL%" vite-ignore />
+    <!--LANGUAGES-->
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="%LOCALE%" />
     <meta property="og:site_name" content="Dimmer" />
     <meta property="og:title" content="%TITLE%" />
     <meta property="og:description" content="%ABOUT%" />
@@ -36,6 +38,8 @@
         "description": "A vision board that turns goals into one small step a day, sized to your energy.",
         "applicationCategory": "LifestyleApplication",
         "operatingSystem": "Any",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "browserRequirements": "Requires JavaScript",
         "inLanguage": ["en", "id"]
       }
@@ -44,8 +48,8 @@
   <body>
     <div id="root"></div>
     <noscript>
-      <h1>Dimmer: your %YEAR% vision board, one small step a day</h1>
-      <p>Put what you want on a board of pictures. Dimmer breaks it into small steps, picks the days and fits them to your energy. Once a week it shows whether each goal is closer or further away.</p>
+      <h1>%TITLE%</h1>
+      <p>%ABOUT%</p>
       <p>Dimmer needs JavaScript. Turn it on in your browser, then load this page again. <a href="/privacy">What Dimmer saves</a></p>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
