@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Rejects commit messages that don't follow Conventional Commits, and any
 # Co-Authored-By trailer. Enable once per clone:  git config core.hooksPath .githooks
-# The factory workflows enable it too, so agent commits follow the same rule.
 set -euo pipefail
 
 msg_file="$1"
