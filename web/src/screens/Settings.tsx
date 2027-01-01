@@ -132,7 +132,7 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
       <Panel look="language" title={t('Language')}>
         <Language onPick={(code) => run(async () => { await api.setLanguage(code); await reload(); return '' })} />
       </Panel>
-      <CalendarLink on={me.calendar || calendar !== ''} link={calendar} onMake={makeCalendar} onEnd={endCalendar} />
+      <CalendarLink on={me.calendar || calendar !== ''} link={calendar} time={me.remindAt} onMake={makeCalendar} onEnd={endCalendar} />
       <InstallSettings />
       <Panel look="link" title={t('Move to another phone')}>
         <p>{t('A restore link opens your board on another phone. Anyone who has it can open your board, so keep it private. A new link turns off the old one, but phones that already opened it stay signed in.')}</p>
