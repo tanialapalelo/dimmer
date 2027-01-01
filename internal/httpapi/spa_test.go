@@ -49,7 +49,7 @@ func TestStatusOfEveryKindOfAddress(t *testing.T) {
 
 func TestPagesTellSearchEnginesWhatTheyAre(t *testing.T) {
 	front := get(t, "/").Body.String()
-	for _, want := range []string{"vision board with one small step a day</title>", `href="https://dimmer.example/"`, `content="index, follow`, `https://dimmer.example/og.jpg`, `name="ai" content="on"`, `name="count" content="an-id"`} {
+	for _, want := range []string{"vision board app, one small step a day</title>", `href="https://dimmer.example/"`, `content="index, follow`, `https://dimmer.example/og.jpg`, `name="ai" content="on"`, `name="count" content="an-id"`} {
 		if !strings.Contains(front, want) {
 			t.Errorf("front page misses %s: %s", want, front)
 		}
