@@ -3,11 +3,12 @@ import { CopyLink } from './CopyLink'
 import { Panel } from './Panel'
 
 /** The planned steps in the calendar app someone already uses. link is only known right after it was made. */
-export function CalendarLink({ on, link, onMake, onEnd }: { on: boolean; link: string; onMake: () => void; onEnd: () => void }) {
+export function CalendarLink({ on, link, time, onMake, onEnd }: { on: boolean; link: string; time: string; onMake: () => void; onEnd: () => void }) {
   const address = `${window.location.origin}/api/calendar/${link}.ics`
   return (
     <Panel look="calendar" title={t('In your own calendar')}>
-      <p>{t('See your planned steps in Google Calendar, Apple Calendar or Outlook, four weeks ahead. Changes follow by themselves, usually within a day.')}</p>
+      <p>{t('See your planned steps in Google Calendar, Apple Calendar or Outlook, four weeks ahead. What you change in Dimmer follows there by itself, usually within a day. What you change in that calendar does not come back to Dimmer.')}</p>
+      <p>{t('The times only show an order. The first step of a day is at your reminder time, {time}, and each next one is half an hour later, the most important goal first. Do them whenever it suits you.', { time })}</p>
       {link && (
         <>
           <CopyLink key={link} label={t('Your calendar link')} link={address} />
