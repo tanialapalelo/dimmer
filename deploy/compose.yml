@@ -4,7 +4,7 @@ name: dimmer-live
 
 services:
   db:
-    image: postgres:17.9-alpine
+    image: postgres:17.12-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: dimmer
