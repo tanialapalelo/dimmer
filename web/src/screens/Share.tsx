@@ -30,8 +30,13 @@ const frameOf = ({ shape, more, year }: Look, onScreen: number): Frame => {
   const { columns, least, most } = SHAPES[shape]
   return { shape, year, columns: Math.min(most, Math.max(least, columns + more)) }
 }
-/** Hiding a goal hides everything of it: its sentence, its photo and its progress. */
-const hiddenBy = (pin: Pin) => ('goal' in pin && pin.goal ? pin.goal.id : pin.id)
+/** What hides this pin: its goal with everything of it, or only the pin itself. */
+function hiddenBy(pin: Pin, hidden: string[]): string | undefined {
+  if ('goal' in pin && pin.goal && hidden.includes(pin.goal.id)) return pin.goal.id
+  return hidden.includes(pin.id) ? pin.id : undefined
+}
+/** Whether a pin may be on the picture. */
+const allowed = (pin: Pin, look: Look) => !hiddenBy(pin, look.hidden) && (look.progress || pin.kind !== 'way')
 
 /** The board as one picture, for friends or for the lock screen. It has the same arrangement as the board. */
 export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
@@ -45,7 +50,7 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
   const onScreen = useColumns()
   const picture = useMemo(() => {
     const frame = frameOf(look, onScreen)
-    const visible = pins.on.filter((p) => !look.hidden.includes(hiddenBy(p)))
+    const visible = pins.on.filter((p) => allowed(p, look))
     const n = fitting(visible, frame)
     return { frame, shown: visible.slice(0, n), rest: visible.slice(n), colors: colorsOf(goals), ...layOut(visible.slice(0, n), frame) }
   }, [pins.on, look, onScreen, goals])
@@ -96,8 +101,9 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(t("Sharing didn't work here. Save the picture instead."))
     }
   }
-  const hidden = [...pins.on, ...pins.off].filter((p, i, all) => look.hidden.includes(hiddenBy(p)) && all.findIndex((o) => hiddenBy(o) === hiddenBy(p)) === i)
-  const waiting = [...rest, ...pins.off.filter((p) => !look.hidden.includes(hiddenBy(p)))]
+  const hidden = new Map([...pins.off, ...pins.on].reverse().flatMap((p) => { const by = hiddenBy(p, look.hidden); return by ? [[by, p] as const] : [] })) // one for each goal
+  const waiting = [...rest, ...pins.off.filter((p) => allowed(p, look))]
+  const hide = (id: string) => change({ hidden: [...look.hidden, id] })
   const device = thisScreen()?.kind
   const sizeNote = look.shape === device ? 'Exactly as large as the screen you are on, for your wallpaper.'
     : look.shape === 'phone' ? 'Fits most phones. Open Dimmer on your phone to make it exactly as large as that screen.'
@@ -105,6 +111,7 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
   const part = (n: number, of: number) => `${(n / of) * 100}%`
   return (
     <section className="share" data-chosen={pin !== undefined}>
+      <div className="making">
       <div className="stack">
         <h1>{t('Your board as a picture')}</h1>
         <p>{t('Tap something on the picture to move or resize it. Your board changes with it.')}</p>
@@ -119,6 +126,7 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
           </div>
         )}
         <button className="tick" role="checkbox" aria-checked={look.year} onClick={() => change({ year: !look.year })}><i>{look.year && <Check />}</i>{t('Show the year')}</button>
+        <button className="tick" role="checkbox" aria-checked={look.progress} onClick={() => change({ progress: !look.progress })}><i>{look.progress && <Check />}</i>{t('Show progress and next steps')}</button>
         {(saveError || error) && <p role="alert">{saveError || error}</p>}
         <div className="row">
           {canShare && <button className="primary" disabled={!ready} onClick={() => void share()}>{t('Share picture')}</button>}
@@ -136,12 +144,13 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
           ))}
         </ul>
       </div>
-      {hidden.length > 0 && (
+      </div>
+      {hidden.size > 0 && (
         <section className="stack spare">
           <h2>{t('Hidden from the picture')}</h2>
           <p>{t('Still on your board. Tap one to show it again.')}</p>
           <ul className="tiles">
-            {hidden.map((p) => { const name = 'goal' in p && p.goal ? p.goal.title : titleOf(p); return <li key={p.id}><button onClick={() => change({ hidden: look.hidden.filter((id) => id !== hiddenBy(p)) })} aria-label={t('Show again: {name}', { name })}>{'src' in p && <img src={p.src} alt="" loading="lazy" />}<b>{name}</b></button></li> })}
+            {[...hidden].map(([by, p]) => { const name = 'goal' in p && p.goal?.id === by ? p.goal.title : titleOf(p); return <li key={by}><button onClick={() => change({ hidden: look.hidden.filter((id) => id !== by) })} aria-label={t('Show again: {name}', { name })}>{'src' in p && <img src={p.src} alt="" loading="lazy" />}<b>{name}</b></button></li> })}
           </ul>
         </section>
       )}
@@ -160,7 +169,8 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
           <div className="row">
             <button className="secondary" disabled={pin.height <= LEAST_HEIGHT} onClick={() => size(-HEIGHT_STEP)}>{t('Shorter')}</button>
             <button className="secondary" disabled={pin.height >= MOST_HEIGHT} onClick={() => size(HEIGHT_STEP)}>{t('Taller')}</button>
-            <button className="secondary" onClick={() => change({ hidden: [...look.hidden, hiddenBy(pin)] })}>{'goal' in pin && pin.goal ? t('Hide this goal') : t('Hide')}</button>
+            <button className="secondary" onClick={() => hide(pin.id)}>{t('Hide')}</button>
+            {'goal' in pin && pin.goal && <button className="secondary" onClick={() => hide(pin.goal!.id)}>{t('Hide all of this goal')}</button>}
             <button className="primary" onClick={() => setChosen(undefined)}>{t('Done')}</button>
           </div>
         </div>

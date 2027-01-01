@@ -364,7 +364,7 @@ describe('sharing', () => {
   it('hides a goal from every picture, but not from the board', async () => {
     const { draw, calls } = await sharing()
     await user.click(screen.getByRole('button', { name: 'Secret line' }))
-    await user.click(screen.getByRole('button', { name: 'Hide this goal' }))
+    await user.click(screen.getByRole('button', { name: 'Hide all of this goal' }))
     const left = ['say-a', 'photo-a', 'way-a', wordsId('Small steps count.')]
     expect(drawn(draw)).toEqual(left)
     for (const name of ['Phone', 'More photos', 'Story', 'Post', 'Square', 'Laptop', 'Whole board']) {
@@ -384,6 +384,21 @@ describe('sharing', () => {
     expect(drawn(again.draw)).toEqual(arranged.pins!.map((p) => p.id))
   })
 
+  it('leaves out the steps and keeps the photos', async () => {
+    const { draw, calls } = await sharing()
+    const all = arranged.pins!.map((p) => p.id)
+    await user.click(screen.getByRole('button', { name: 'Secret, progress' }))
+    await user.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(drawn(draw)).toEqual(all.filter((id) => id !== 'way-b')) // only that one
+    await user.click(screen.getByRole('button', { name: 'Show again: Secret, progress' }))
+    expect(drawn(draw)).toEqual(all)
+
+    await user.click(screen.getByRole('checkbox', { name: 'Show progress and next steps' }))
+    expect(drawn(draw)).toEqual(all.filter((id) => !id.startsWith('way-')))
+    expect(screen.queryByRole('button', { name: /^(Put on the picture|Show again): .*progress/ })).toBeNull()
+    expect(saved(calls)).toEqual([]) // the board keeps them
+  })
+
   it('keeps a sentence hidden when its words change', async () => {
     await sharing()
     await user.click(screen.getByRole('button', { name: 'Small steps count.' }))
@@ -401,7 +416,7 @@ describe('sharing', () => {
     let finish: (blob: Blob) => void = () => {}
     draw.mockReturnValue(new Promise((done) => { finish = done }))
     await user.click(screen.getByRole('button', { name: 'Secret line' }))
-    await user.click(screen.getByRole('button', { name: 'Hide this goal' }))
+    await user.click(screen.getByRole('button', { name: 'Hide all of this goal' }))
     expect(screen.getByRole('button', { name: 'Save picture' })).toBeDisabled()
     finish(new Blob(['y']))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save picture' })).toBeEnabled())
