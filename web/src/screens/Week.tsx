@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, messageOf, type Goal, type Level } from '../lib/api'
 import { tickOf } from '../lib/units'
 import { dateOf } from '../lib/month'
+import { once } from '../lib/once'
 import { daysAfter } from '../lib/spread'
 import { tinted } from '../lib/tinted'
 import { countWeek, markOf, nextLine, weekDays } from '../lib/week'
@@ -56,7 +57,7 @@ export function Week({ goals: all, now, level, colors, disabled, reload, onAmoun
     const mark = markOf(g, date, now)
     if (on && mark !== 'done') setBefore((old) => ({ ...old, [g.id + date]: mark }))
     const day = date === yesterday ? date : undefined
-    if (on && tickOf(g) === 'day') return api.addAmount(g.id, crypto.randomUUID(), 1, day)
+    if (on && tickOf(g) === 'day') return once(g.id + date, (id) => api.addAmount(g.id, id, 1, day))
     return on ? api.markDone(g.id, day ? 'medium' : level, g.next?.id, day) : api.undoDone(g.id, day)
   })
   const nameOf = (date: string, long = true) => new Date(`${date}T00:00:00`).toLocaleDateString(locale(), long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short' })

@@ -3,6 +3,7 @@ import { api, doneStepOf, extraFor, messageOf, stepCount, stepFor, type Goal, ty
 import { LEVELS, energyToday, setEnergy } from '../lib/energy'
 import { dateOf } from '../lib/month'
 import { colorsOf, ideaFor } from '../lib/ideas'
+import { once } from '../lib/once'
 import { tinted } from '../lib/tinted'
 import { pictureOf, picturesOf } from '../lib/photos'
 import { amount, looksReached, shortDate, wayOf } from '../lib/progress'
@@ -82,7 +83,7 @@ export function Today({ goals, todos, link, pushKey, onStep, onAmount, onNote, o
         save={async (on) => {
           if (!on && g.kind === 'number') return undo()
           if (ticks === 'day') {
-            await api.addAmount(g.id, crypto.randomUUID(), 1)
+            await once(g.id + today, (id) => api.addAmount(g.id, id, 1))
             return onAmount(g.id, 1)
           }
           await (on ? api.markDone(g.id, level, g.next?.id) : api.undoDone(g.id))

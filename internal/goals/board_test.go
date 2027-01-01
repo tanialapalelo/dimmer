@@ -121,6 +121,29 @@ func TestBoardLimits(t *testing.T) {
 	}
 }
 
+func TestPhotosOfEveryoneShareOneLimit(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := context.Background()
+	s := goals.New(pool, time.Now)
+	first, second := user(t, pool, "UTC"), user(t, pool, "UTC")
+	photo := jpegBytes(t, 10)
+	s.AllPhotos = int64(2 * len(photo))
+	g, err := s.Create(ctx, first, input("Run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(s.SetPhoto(ctx, first, g.ID, photo), s.AddBoardPhoto(ctx, first, photoID(1), photo)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddBoardPhoto(ctx, second, photoID(2), photo); !errors.Is(err, goals.ErrPhotosFull) {
+		t.Errorf("no room left: %v", err)
+	}
+	// Changing a photo takes no more room, and deleting one makes room.
+	if err := errors.Join(s.SetPhoto(ctx, first, g.ID, photo), s.DeleteBoardPhoto(ctx, first, photoID(1)), s.AddBoardPhoto(ctx, second, photoID(2), photo)); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestAGoalThatRests(t *testing.T) {
 	pool := testdb.New(t)
 	ctx := context.Background()

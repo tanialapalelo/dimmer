@@ -532,6 +532,8 @@ export const INDONESIAN = {
   'You have 20 goals, which is the most you can keep.': 'Kamu sudah punya 20 tujuan, itu jumlah paling banyak.',
   'Your goals changed. Reload and try again.': 'Tujuanmu sudah berubah. Muat ulang, lalu coba lagi.',
   'Your photos take up all the room there is. Delete one first.': 'Tempat untuk fotomu sudah penuh. Hapus satu dulu.',
+  'Dimmer has no room for more photos right now. The photos from Dimmer still work.': 'Dimmer belum punya tempat untuk foto baru. Foto dari Dimmer tetap bisa dipakai.',
+  'Many photos are being saved right now. Try again in a minute.': 'Sedang banyak foto yang disimpan. Coba lagi semenit lagi.',
   'Your board holds 30 photos of your own. Delete one first.': 'Papanmu memuat 30 foto milikmu sendiri. Hapus satu dulu.',
   "The board couldn't be saved. Reload and try again.": 'Papan gagal disimpan. Muat ulang, lalu coba lagi.',
 
