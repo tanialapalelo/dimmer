@@ -10,10 +10,11 @@ import { SHAPES, drawPoster, fitting, layOut, type Frame, type Loaded, type Shap
 import { boardYear } from '../lib/progress'
 import { saveFile } from '../lib/save'
 import { saveLook, savedLook, type Look } from '../lib/saved'
+import { thisScreen } from '../lib/screen'
 import { t } from '../lib/words'
 import { Check } from './Icons'
 
-const NAMES = { board: 'Whole board', phone: 'Phone', post: 'Post', square: 'Square', laptop: 'Laptop' } as const
+const NAMES = { board: 'Whole board', phone: 'Phone', tablet: 'Tablet', laptop: 'Laptop', story: 'Story', post: 'Post', square: 'Square' } as const
 
 interface Props {
   goals: Goal[]
@@ -97,6 +98,10 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
   }
   const hidden = [...pins.on, ...pins.off].filter((p, i, all) => look.hidden.includes(hiddenBy(p)) && all.findIndex((o) => hiddenBy(o) === hiddenBy(p)) === i)
   const waiting = [...rest, ...pins.off.filter((p) => !look.hidden.includes(hiddenBy(p)))]
+  const device = thisScreen()?.kind
+  const sizeNote = look.shape === device ? 'Exactly as large as the screen you are on, for your wallpaper.'
+    : look.shape === 'phone' ? 'Fits most phones. Open Dimmer on your phone to make it exactly as large as that screen.'
+    : look.shape === 'laptop' ? 'Fits most laptops. Open Dimmer on your laptop to make it exactly as large as that screen.' : undefined
   const part = (n: number, of: number) => `${(n / of) * 100}%`
   return (
     <section className="share" data-chosen={pin !== undefined}>
@@ -104,8 +109,9 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
         <h1>{t('Your board as a picture')}</h1>
         <p>{t('Tap something on the picture to move or resize it. Your board changes with it.')}</p>
         <div className="row" role="group" aria-label={t('Shape')}>
-          {(Object.keys(NAMES) as Shape[]).map((shape) => <button key={shape} className="word" aria-pressed={look.shape === shape} onClick={() => change({ shape, more: 0 })}>{t(NAMES[shape])}</button>)}
+          {(Object.keys(NAMES) as Shape[]).filter((shape) => shape !== 'tablet' || device === 'tablet' || look.shape === shape).map((shape) => <button key={shape} className="word" aria-pressed={look.shape === shape} onClick={() => change({ shape, more: 0 })}>{t(NAMES[shape])}</button>)}
         </div>
+        {sizeNote && <p className="soft">{t(sizeNote)}</p>}
         {look.shape !== 'board' && (
           <div className="row">
             <button className="word" disabled={frame.columns <= SHAPES[look.shape].least} onClick={() => change({ more: look.more - 1 })}>{t('Bigger photos')}</button>
@@ -120,7 +126,7 @@ export function Share({ goals, me, board, mixed, checking, onChange }: Props) {
           {unsaved && <button className="secondary" onClick={retry}>{t('Try again')}</button>}
         </div>
       </div>
-      <div className="poster" aria-busy={!ready && !error} style={{ aspectRatio: `${width} / ${height}`, width: look.shape === 'board' ? 'min(100%, 620px)' : `min(100%, 620px, max(100dvh - 290px, 400px) * ${width / height})` }}>
+      <div className="poster" aria-busy={!ready && !error} style={{ aspectRatio: `${width} / ${height}`, width: look.shape === 'board' ? 'min(100%, var(--most))' : `min(100%, var(--most), max(100dvh - 290px, 400px) * ${width / height})` }}>
         {made && <img src={made.url} alt={t('Your board as a picture')} />}
         <ul aria-label={t('On the picture')}>
           {tiles.map((tile) => (

@@ -1,6 +1,7 @@
 import { goal } from '../test/server'
 import { YEAR_ON_BOARD, inColumns, pinsFor, placed, resized } from './pins'
-import { SHAPES, balanced, fitting, layOut, wrap, type Frame } from './poster'
+import { SHAPES, balanced, fitting, layOut, sizeOf, wrap, type Frame } from './poster'
+import { screenFrom } from './screen'
 
 const board = (n: number) => pinsFor(Array.from({ length: n }, (_, i) => goal(`g${i}`, `Goal ${i}`)), ['Calm.'], 1, ['p1'])
 const shapes = Object.keys(SHAPES) as (keyof typeof SHAPES)[]
@@ -13,7 +14,8 @@ function columnsOf({ tiles }: ReturnType<typeof layOut>) {
 }
 
 describe.each(shapes)('a picture for %s', (shape) => {
-  const { width, height, columns, least, most } = SHAPES[shape]
+  const { columns, least, most } = SHAPES[shape]
+  const { width, height } = sizeOf(shape)
 
   it.each([1, 4, 20])('is full with %i goals, however many columns, from the top of the board', (n) => {
     for (const year of [true, false]) for (let c = least; c <= most; c++) {
@@ -34,6 +36,23 @@ describe.each(shapes)('a picture for %s', (shape) => {
     expect(tile).toMatchObject({ x: 14, y: 14, width: width - 28, height: height - 28 })
     expect(layOut([], { shape, columns, year: true }).tiles).toEqual([])
   })
+})
+
+it.each([
+  ['iPhone 14', 390, 844, 3, true, 'phone', [1170, 2532]],
+  ['iPhone SE', 375, 667, 2, true, 'phone', [1080, 1921]], // never smaller than usual
+  ['Android on its side', 915, 412, 2.625, true, 'phone', [1082, 2402]],
+  ['iPad', 820, 1180, 2, true, 'tablet', [1640, 2360]],
+  ['MacBook Air', 1470, 956, 2, false, 'laptop', [2940, 1912]],
+  ['a wide monitor', 2560, 1080, 1, false, 'laptop', [2560, 1080]],
+] as const)('makes the picture as large as the screen of %s', (_, width, height, density, finger, kind, pixels) => {
+  const screen = screenFrom(width, height, density, finger)
+  expect(screen.kind).toBe(kind)
+  const size = sizeOf(kind, screen)
+  const real = [size.width * size.scale, size.height * size.scale]
+  real.forEach((n, i) => expect(Math.abs(n - pixels[i]!)).toBeLessThanOrEqual(1))
+  expect(sizeOf('story', screen)).toEqual({ width: 1080, height: 1920, scale: 1 })
+  expect(sizeOf(kind === 'phone' ? 'laptop' : 'phone', screen).scale).toBe(1) // another device: the common size
 })
 
 it.each([2, 4, 6])('shows the whole board like the screen does, in %i columns', (columns) => {

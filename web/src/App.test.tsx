@@ -367,7 +367,7 @@ describe('sharing', () => {
     await user.click(screen.getByRole('button', { name: 'Hide this goal' }))
     const left = ['say-a', 'photo-a', 'way-a', wordsId('Small steps count.')]
     expect(drawn(draw)).toEqual(left)
-    for (const name of ['Phone', 'More photos', 'Post', 'Square', 'Laptop', 'Whole board']) {
+    for (const name of ['Phone', 'More photos', 'Story', 'Post', 'Square', 'Laptop', 'Whole board']) {
       await user.click(screen.getByRole('button', { name }))
       expect(drawn(draw)).toEqual(left)
     }

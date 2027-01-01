@@ -1,16 +1,28 @@
 import { stepFor } from './api'
 import { YEAR_ON_BOARD, inColumns, sayOf, type Pin } from './pins'
 import { percentOf, progressOf, wayOf } from './progress'
+import { thisScreen, type Screen } from './screen'
 import { fromServer, t } from './words'
 
-/** What the picture is for: a lock screen or story, a post, a square, or a wide screen. */
+/** What the picture is for. The first three are for a screen: these are common sizes, and sizeOf fits them to this device. */
 export const SHAPES = {
-  phone: { width: 1080, height: 1920, columns: 3, least: 1, most: 4 },
+  phone: { width: 1080, height: 2340, columns: 3, least: 1, most: 4 },
+  tablet: { width: 1440, height: 1920, columns: 4, least: 2, most: 5 },
+  laptop: { width: 1920, height: 1200, columns: 5, least: 2, most: 7 },
+  story: { width: 1080, height: 1920, columns: 3, least: 1, most: 4 },
   post: { width: 1080, height: 1350, columns: 3, least: 1, most: 4 },
   square: { width: 1080, height: 1080, columns: 3, least: 1, most: 4 },
-  laptop: { width: 1920, height: 1080, columns: 5, least: 2, most: 7 },
 } as const
 export type Shape = 'board' | keyof typeof SHAPES // 'board' is all of it, as high as it gets
+
+/** The picture is laid out on `width` by `height`, and drawn `scale` times as large. */
+export function sizeOf(shape: keyof typeof SHAPES, screen: Screen | undefined = thisScreen()): { width: number; height: number; scale: number } {
+  const { width, height } = SHAPES[shape]
+  if (!screen || screen.kind !== shape) return { width, height, scale: 1 }
+  const [wide, high] = shape === 'laptop' ? [screen.long, screen.short] : [screen.short, screen.long]
+  return { width, height: Math.round((width * high) / wide), scale: Math.max(1, wide / width) }
+}
+
 const GAP = 14
 export const HEART = 'M17 23C8 16 4 12 5 7c1-4 8-5 12 1 4-6 11-5 12-1 1 5-4 9-12 16z'
 
@@ -30,7 +42,7 @@ const yearRoom = (frame: Frame) => (frame.year ? Math.round(Math.min(columnWidth
 export function fitting(pins: Pin[], frame: Frame): number {
   if (frame.shape === 'board') return pins.length
   const width = columnWidth(frame)
-  const room = (SHAPES[frame.shape].height * frame.columns - yearRoom(frame)) / width
+  const room = (sizeOf(frame.shape).height * frame.columns - yearRoom(frame)) / width
   let used = 0
   for (const [i, pin] of pins.entries()) {
     const next = used + pin.height + GAP / width
@@ -50,7 +62,7 @@ export function layOut(pins: Pin[], wanted: Frame): { width: number; height: num
   let columns = inColumns(pins, frame.columns, frame.year ? start : 0)
   if (columns.some((c) => c.length === 0)) columns = inColumns(pins, frame.columns, 0) // no part of the picture stays empty
   const used = pins.reduce((sum, pin) => sum + pin.height * width + GAP, 0) + (year || GAP) + GAP * (frame.columns - 1)
-  const height = frame.shape === 'board' ? Math.round(used / frame.columns) : SHAPES[frame.shape].height
+  const height = frame.shape === 'board' ? Math.round(used / frame.columns) : sizeOf(frame.shape).height
   const tiles = columns.flatMap((column, i) => {
     const top = i === 0 && year ? year : GAP
     const room = height - top - GAP * column.length
@@ -93,7 +105,8 @@ export async function drawPoster(pins: Pin[], frame: Frame, year: number, colors
     document.fonts.load('500 40px "EB Garamond Variable"'),
   ])
   const canvas = document.createElement('canvas')
-  const scale = Math.min(1, MOST_SIDE / Math.max(width, height), Math.sqrt(MOST_PIXELS / (width * height)))
+  const wanted = frame.shape === 'board' ? 1 : sizeOf(frame.shape).scale
+  const scale = Math.min(wanted, MOST_SIDE / Math.max(width, height), Math.sqrt(MOST_PIXELS / (width * height)))
   canvas.width = Math.round(width * scale)
   canvas.height = Math.round(height * scale)
   const ctx = canvas.getContext('2d')
