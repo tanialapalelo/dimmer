@@ -267,6 +267,7 @@ describe('the calendar link', () => {
     render(<App />)
     await settings()
     expect(screen.queryByRole('button', { name: 'Turn off the calendar link' })).toBeNull()
+    expect(screen.getByText(/at your reminder time, \d\d:\d\d, and each next one/)).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Make a calendar link' }))
     const address = `${window.location.origin}/api/calendar/secret.ics`
     expect(await screen.findByLabelText('Your calendar link')).toHaveValue(address)

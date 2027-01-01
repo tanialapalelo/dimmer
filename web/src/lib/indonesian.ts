@@ -581,7 +581,8 @@ export const INDONESIAN = {
 
   // The steps in another calendar
   'In your own calendar': 'Di kalendermu sendiri',
-  'See your planned steps in Google Calendar, Apple Calendar or Outlook, four weeks ahead. Changes follow by themselves, usually within a day.': 'Lihat langkah yang direncanakan di Google Calendar, Apple Calendar, atau Outlook, sampai empat minggu ke depan. Perubahan menyusul sendiri, biasanya dalam sehari.',
+  'See your planned steps in Google Calendar, Apple Calendar or Outlook, four weeks ahead. What you change in Dimmer follows there by itself, usually within a day. What you change in that calendar does not come back to Dimmer.': 'Lihat langkah yang direncanakan di Google Calendar, Apple Calendar, atau Outlook, sampai empat minggu ke depan. Yang kamu ubah di Dimmer ikut berubah di sana, biasanya dalam sehari. Yang kamu ubah di kalender itu tidak masuk ke Dimmer.',
+  'The times only show an order. The first step of a day is at your reminder time, {time}, and each next one is half an hour later, the most important goal first. Do them whenever it suits you.': 'Jamnya hanya menunjukkan urutan. Langkah pertama di satu hari ada di jam pengingatmu, {time}, dan setiap langkah berikutnya setengah jam kemudian, mulai dari tujuan yang paling penting. Kerjakan kapan saja kamu sempat.',
   'Your calendar link': 'Link kalendermu',
   'Google Calendar, on a computer: next to Other calendars choose +, then From URL, and paste the link.': 'Google Calendar, di komputer: di sebelah Kalender lain pilih +, lalu Dari URL, dan tempel linknya.',
   'Apple Calendar, on a Mac: File, New Calendar Subscription. On an iPhone: Calendars, Add Calendar, Add Subscription Calendar. Then paste the link.': 'Apple Calendar, di Mac: File, Langganan Kalender Baru. Di iPhone: Kalender, Tambah Kalender, Tambah Kalender Langganan. Lalu tempel linknya.',
