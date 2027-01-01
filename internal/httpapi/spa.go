@@ -24,8 +24,8 @@ type page struct {
 
 // The addresses the app has. {year} is the year a new board is for.
 var pages = map[string]page{
-	"/": {title: "Dimmer: a {year} vision board with one small step a day",
-		about: "Make a vision board for {year}. Dimmer turns every goal into small steps, picks the days, fits them to your energy and shows whether you are getting closer."},
+	"/": {title: "Dimmer: {year} vision board app, one small step a day",
+		about: "Make a free {year} vision board, without signing up. Dimmer turns your goals and resolutions into small steps, picks the days and shows if you get closer."},
 	"/id": {language: "id", title: "Dimmer: vision board {year}, satu langkah kecil tiap hari",
 		about: "Buat vision board untuk {year}. Dimmer memecah resolusimu jadi langkah kecil, memilihkan harinya, menyesuaikan dengan energimu, dan menunjukkan apakah kamu makin dekat."},
 	"/privacy": {title: "Privacy | Dimmer",
