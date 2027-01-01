@@ -272,6 +272,13 @@ func (d Deps) savePhoto(w http.ResponseWriter, r *http.Request, save func(ctx co
 		writeError(w, http.StatusTooManyRequests, "slow_down", "That's enough photos for now. Try again in an hour.")
 		return
 	}
+	select { // a few at a time: each photo is held in memory until it is saved
+	case d.uploading <- struct{}{}:
+		defer func() { <-d.uploading }()
+	case <-time.After(20 * time.Second): // the server stops reading after 30
+		writeError(w, http.StatusServiceUnavailable, "busy", "Many photos are being saved right now. Try again in a minute.")
+		return
+	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, goals.MaxPhotoBytes))
 	if err != nil {
 		d.fail(w, r, err)

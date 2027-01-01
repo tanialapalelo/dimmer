@@ -28,7 +28,10 @@ const (
 	MaxPhotoBytes = 1 << 20
 	// MaxPhotosBytes is how much one person's photos may take together.
 	MaxPhotosBytes = 12 << 20
-	maxPhotoSide   = 4096
+	// MaxAllPhotosBytes is how much the photos of everyone may take together,
+	// so that a script can't fill the disk.
+	MaxAllPhotosBytes = 2 << 30
+	maxPhotoSide      = 4096
 )
 
 // Errors a handler turns into an answer.
@@ -38,6 +41,8 @@ var (
 	ErrPhoto    = errors.New("goals: the photo must be a JPEG of a normal size")
 	ErrTooMany  = errors.New("goals: too many goals")
 	ErrPhotos   = errors.New("goals: the photos take too much room together")
+	// ErrPhotosFull means the photos of everyone take too much room together.
+	ErrPhotosFull = errors.New("goals: no room for more photos")
 )
 
 // Topics are what a goal can be about. The app has photos for each.
@@ -166,11 +171,13 @@ func StepOf(step, level, language string) string {
 type Service struct {
 	pool *pgxpool.Pool
 	now  func() time.Time
+	// AllPhotos is MaxAllPhotosBytes, or less in a test.
+	AllPhotos int64
 }
 
 // New returns a Service.
 func New(pool *pgxpool.Pool, now func() time.Time) *Service {
-	return &Service{pool: pool, now: now}
+	return &Service{pool: pool, now: now, AllPhotos: MaxAllPhotosBytes}
 }
 
 // List returns the user's goals, highest priority first.
@@ -472,7 +479,7 @@ func (s *Service) SetPhoto(ctx context.Context, userID, goalID string, data []by
 		if err := lockGoal(ctx, tx, userID, goalID); err != nil {
 			return err
 		}
-		if err := roomFor(ctx, tx, userID, strings.ToLower(goalID), data); err != nil {
+		if err := s.roomFor(ctx, tx, userID, strings.ToLower(goalID), data); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, "UPDATE goals SET photo = $2, photo_updated_at = $3 WHERE id = $1", goalID, data, s.now())
@@ -681,7 +688,7 @@ func wrap(what string, err error) error {
 	if BadID(err) {
 		return ErrNotFound
 	}
-	if err == nil || errors.Is(err, ErrPhotos) || errors.Is(err, ErrBoardPhotos) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrTooManyTodos) {
+	if err == nil || errors.Is(err, ErrPhotos) || errors.Is(err, ErrPhotosFull) || errors.Is(err, ErrBoardPhotos) || errors.Is(err, ErrNotFound) || errors.Is(err, ErrOrder) || errors.Is(err, ErrTooMany) || errors.Is(err, ErrTooManyTodos) {
 		return err
 	}
 	return fmt.Errorf("goals: %s: %w", what, err)
