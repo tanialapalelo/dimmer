@@ -160,7 +160,7 @@ test('a goal from setup to another phone', async ({ page, browser }) => {
   await page.getByRole('button', { name: /^Book an appointment: / }).click()
   const year = new Date().getFullYear() + 1
   await page.getByRole('button', { name: String(year), exact: true }).click()
-  while (!(await page.getByText(`February ${year}`, { exact: true }).isVisible())) await page.getByRole('button', { name: new Date().getMonth() > 1 ? 'Previous month' : 'Next month' }).click()
+  while (!(await page.getByText(`February ${year}`, { exact: true }).isVisible())) await page.getByRole('button', { name: (await page.getByText(`January ${year}`, { exact: true }).isVisible()) ? 'Next month' : 'Previous month' }).click()
   await page.getByRole('button', { name: `14 February ${year}` }).click()
   await expect(page.getByRole('button', { name: /^Book an appointment: 14 Feb.*chosen by you/ })).toBeVisible()
   await page.getByRole('button', { name: 'Save goal' }).click()

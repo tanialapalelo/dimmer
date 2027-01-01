@@ -105,7 +105,7 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
       await renewReminders(pushKey) // the old subscription is dead; get a new one
       await api.testPush()
     }
-    return t('Sent. Close Dimmer and try both buttons on the notification.')
+    return t((window.Notification as { maxActions?: number } | undefined)?.maxActions ? 'Sent. Close Dimmer and try both buttons on the notification.' : 'Sent. Close Dimmer to see it.')
   })
 
   return (
@@ -123,7 +123,7 @@ export function Settings({ me, reload, onNewLink, onLeft }: { me: Me; reload: ()
           <button className="secondary" onClick={test}>{t('Send a test notification')}</button>
           <button className="plain" onClick={turnOff}>{t('Turn off reminders')}</button>
         </Reminders>
-        <p>{t('One time for everything. Dimmer picks the days and the step, by your priorities.')}</p>
+        <p>{t('One reminder a day, at one time, for all goals that are planned that day. It starts with the most important one and leaves out what is done.')}</p>
         <div className="row" role="group" aria-label={t('Time of the daily step')}>
           {TIMES.map(([value, name]) => <button key={value} className="word" aria-pressed={time === value} onClick={() => pickTime(value)}>{t(name)}, {value}</button>)}
         </div>

@@ -300,6 +300,8 @@ func (s *Service) SetTimezone(ctx context.Context, userID, timezone string) erro
 const MaxBoardLines = 12
 
 // SetPreferences saves the reminder time and the extra sentences on the board.
+// Another time that is still to come today brings a reminder then, also when
+// today's was sent already.
 func (s *Service) SetPreferences(ctx context.Context, userID, remindAt string, lines []string) error {
 	if _, err := time.Parse("15:04", remindAt); err != nil || len(remindAt) != 5 || len(lines) > MaxBoardLines {
 		return ErrBoard
@@ -314,7 +316,17 @@ func (s *Service) SetPreferences(ctx context.Context, userID, remindAt string, l
 			cleaned = append(cleaned, line)
 		}
 	}
-	if _, err := s.pool.Exec(ctx, "UPDATE users SET remind_at = $2, board_lines = $3 WHERE id = $1", userID, remindAt, cleaned); err != nil {
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE reminders r SET replaced = true FROM users u
+			WHERE u.id = $1 AND r.user_id = u.id AND u.remind_at <> $2 AND r.follows IS NULL AND NOT r.replaced
+				AND r.local_date = ($3::timestamptz AT TIME ZONE u.timezone)::date
+				AND to_char($3::timestamptz AT TIME ZONE u.timezone, 'HH24:MI') <= $2`, userID, remindAt, s.now()); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "UPDATE users SET remind_at = $2, board_lines = $3 WHERE id = $1", userID, remindAt, cleaned)
+		return err
+	})
+	if err != nil {
 		return fmt.Errorf("account: set preferences: %w", err)
 	}
 	return nil
