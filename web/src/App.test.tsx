@@ -1462,10 +1462,10 @@ describe('board and goals', () => {
 
   it('moves a goal down by sending the whole order', async () => {
     const calls = await open('Goals', four().slice(0, 3), { 'PUT /api/goals/order': {} })
-    expect(screen.queryByRole('button', { name: 'Move A up' })).toBeNull() // with more goals none is open at first
+    expect(screen.queryByRole('button', { name: 'More important: A' })).toBeNull() // with more goals none is open at first
     await user.click(within(screen.getByRole('list', { name: 'Goals' })).getByRole('button', { name: /^A/ }))
-    expect(screen.getByRole('button', { name: 'Move A up' })).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: 'Move A down' }))
+    expect(screen.getByRole('button', { name: 'More important: A' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Less important: A' }))
     expect(calls).toContainEqual({ route: 'PUT /api/goals/order', body: { ids: ['B', 'A', 'C'] } })
   })
 

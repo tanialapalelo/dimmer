@@ -42,3 +42,19 @@ it.each(['en', 'id'] as const)('recognizes its own ideas by name: %s', (language
     expect(idea.line.length).toBeLessThanOrEqual(60)
   }
 })
+
+it('starts in Indonesian on the front page for people who search in it, unless another language was chosen', async () => {
+  localStorage.removeItem('dimmer-language')
+  window.history.replaceState(null, '', '/id')
+  try {
+    vi.resetModules()
+    expect((await import('./words')).language()).toBe('id')
+    localStorage.setItem('dimmer-language', 'en')
+    vi.resetModules()
+    expect((await import('./words')).language()).toBe('en')
+  } finally {
+    localStorage.removeItem('dimmer-language')
+    window.history.replaceState(null, '', '/')
+    document.documentElement.lang = 'en'
+  }
+})

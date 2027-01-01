@@ -13,6 +13,7 @@ function first(): Language {
   } catch {
     // Not remembered, so the phone's own language decides.
   }
+  if (window.location.pathname === '/id') return 'id' // the front page for people who search in Indonesian
   return /^(id|in)\b/i.test(navigator.language) ? 'id' : 'en'
 }
 
