@@ -113,12 +113,13 @@ export interface Look {
   shape: Shape
   more: number // columns more or fewer than usual
   year: boolean
+  progress: boolean // the cards with how far a goal is and what comes next
   hidden: string[] // left out of the picture, but still on the board: IDs of goals and pins
 }
 const LOOK = 'dimmer-picture-2'
 
 export function savedLook(): Look {
-  const plain: Look = { shape: 'board', more: 0, year: true, hidden: [] }
+  const plain: Look = { shape: 'board', more: 0, year: true, progress: true, hidden: [] }
   try {
     return { ...plain, ...(JSON.parse(localStorage.getItem(LOOK) ?? '{}') as Partial<Look>) }
   } catch {

@@ -350,14 +350,15 @@ nav button[aria-current] { background: var(--cream); color: var(--night); }
   .your-plan .start button { flex: 0 1 260px; }
 }
 
-.share { --most: 620px; display: grid; gap: 28px; max-width: 900px; margin: 0 auto; padding: calc(72px + env(safe-area-inset-top)) 20px 40px; }
+.share { --most: 620px; display: grid; gap: 40px; max-width: 900px; margin: 0 auto; padding: calc(72px + env(safe-area-inset-top)) 20px 40px; }
+.making { display: grid; gap: 28px; min-width: 0; }
 .poster { position: relative; justify-self: center; overflow: hidden; border-radius: 14px; outline: 1px solid var(--edge); background: var(--espresso); }
 .poster[aria-busy='true'] img { opacity: 0.8; }
 .poster li { position: absolute; cursor: grab; }
 .poster li button { display: block; width: 100%; height: 100%; border-radius: 9px; }
 .poster li button:focus-visible { outline-offset: -3px; }
 .poster li button[aria-pressed='true'] { border: 4px solid var(--cream); box-shadow: inset 0 0 0 2px var(--night), 0 0 0 2px var(--night); }
-.share[data-chosen='true'] { padding-bottom: 170px; }
+.share[data-chosen='true'] { padding-bottom: 250px; }
 .share .stack { justify-items: start; }
 .spare { width: 100%; }
 .spare .tiles { width: 100%; }
@@ -643,9 +644,9 @@ a.secondary { justify-self: start; text-decoration: none; }
 }
 
 @media (min-width: 800px) {
-  .share { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px 48px; max-width: 1240px; padding-inline: 32px; align-items: start; }
+  .share { max-width: 1240px; padding-inline: 32px; }
+  .making { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 48px; align-items: start; }
   .year-days ol { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 24px; }
-  .spare { grid-column: 1 / -1; }
   .tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
   .plan { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 36px 44px; }
   .wide { grid-column: 1 / -1; }
@@ -764,9 +765,9 @@ a.secondary { justify-self: start; text-decoration: none; }
   .big img, .focus .big { min-height: 0; max-height: calc(100dvh - var(--nav) - env(safe-area-inset-bottom) - 76px); }
   .big h1 { font-size: 1.789rem; }
 }
-/* The choices stay in sight next to a high picture */
+/* The choices stay in sight next to a high picture, and stop where it ends */
 @media (min-width: 800px) and (min-height: 700px) {
-  .share > .stack:first-child { position: sticky; top: 72px; }
+  .making > .stack { position: sticky; top: 72px; }
 }
 /* Wide: the list and the week side by side */
 @media (min-width: 1000px) {
